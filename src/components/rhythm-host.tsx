@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getSocket } from "@/lib/socket";
+import { getSocket, getSocketServerUrl } from "@/lib/socket";
+import { takeSongs } from "@/lib/songs/tv";
 import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
 import type { Side } from "@/lib/evening";
@@ -18,6 +19,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
   const canvasRef = useRef<HTMLCanvasElement>(null), showRef = useRef<Show | null>(null), pickRef = useRef<HTMLInputElement>(null), leadRef = useRef<string | null>(null), sessionPaused = useRef(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [coming, setComing] = useState("");
   const paused = Boolean(session?.paused), lead = session?.controllerId ?? null;
 
   useEffect(() => {
@@ -45,12 +47,13 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
 
     const ping = () => { const sent = performance.now(); socket.volatile.emit("rhythm_ping", {}, server => show.sync.add(sent, server, performance.now())); };
     const tell = (id: string) => socket.emit("rhythm_status", show.status(id, id === leadRef.current));
+    const songs = takeSongs(socket, show, getSocketServerUrl(), setComing);
     const canvas = canvasRef.current!;
     const resize = () => { const dpr = Math.min(window.devicePixelRatio || 1, 2, 2560 / Math.max(1, canvas.offsetWidth)); canvas.width = canvas.offsetWidth * dpr; canvas.height = canvas.offsetHeight * dpr; };
     resize();
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      show.frame(); draw(canvas, show.view());
+      show.frame(); draw(canvas, show.view()); songs.tick();
       if (now - pinged > (show.sync.ready ? 1000 : 150)) { pinged = now; ping(); }
       if (now - sentAt > 100) { sentAt = now; for (const id of show.ids) tell(id); if (show.screen === "setup") dirty = true; }
       else for (const id of soon) tell(id);
@@ -63,7 +66,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
     const wake = () => void show.wake(), visible = () => show.setHidden(document.hidden);
     window.addEventListener("keydown", onKey); window.addEventListener("keydown", wake); window.addEventListener("pointerdown", wake); window.addEventListener("resize", resize); document.addEventListener("visibilitychange", visible);
     return () => {
-      cancelAnimationFrame(raf); quiet(); show.close(); showRef.current = null;
+      cancelAnimationFrame(raf); songs.stop(); quiet(); show.close(); showRef.current = null;
       socket.off("player_joined", joined); socket.off("player_left", left); socket.off("player_away", gone); socket.off("player_back", back);
       socket.off("player_rhythm_swipe", swipe); socket.off("player_rhythm_action", action);
       window.removeEventListener("keydown", onKey); window.removeEventListener("keydown", wake); window.removeEventListener("pointerdown", wake); window.removeEventListener("resize", resize); document.removeEventListener("visibilitychange", visible);
@@ -135,7 +138,8 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
         </div></div>}
 
       {s.needSound && <div className={styles.sound} role="alert"><b>Sound is off</b><span>Press OK on the TV&apos;s own remote, or click here once.</span></div>}
-      {s.note && <div className={styles.note} role="status">{s.note}</div>}
+      {s.note ? <div className={styles.note} role="status">{s.note}</div>
+        : coming && (s.screen === "songs" || s.screen === "results" || s.screen === "remove") && <div className={styles.note} role="status">{coming}</div>}
       {dropping && <div className={styles.sound}><b>Drop your music here</b></div>}
     </div>}
   </div>;

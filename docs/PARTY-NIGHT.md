@@ -11,7 +11,7 @@
    - The page doesn't open? Press **Phone can't connect?** on the TV, then **Try the next address**, and scan again. The browser remembers what you chose.
    - No address works? Let ports 3000, 3001 and 8090 through this computer's firewall, for your home network only (8090 is Tower Tumble). Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
-6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
+6. **ArrowJam.** Choose it, press **Add music** on a phone (or click **Add my music** on the TV's computer) and pick your songs. **[you]** Try it once with a real iPhone and a real Android phone: a music file and a video. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
 7. On the main remote the menus are swiped, not pressed: swipe to move (hold to keep going), tap for OK. Try it in the game menu.
 8. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
 9. The game keeps the TV's screen on while its page is open as `http://localhost:3000`. **[you]** Leave the TV for longer than its sleep time once to see that it works; if not, turn off sleep, screen saver and automatic lock. Put two or three phone chargers near the sofa.
@@ -24,6 +24,8 @@
 4. Yesterday's points still there? On your phone: **☰**, **Scores**, **Start a new evening**, **Yes, back to 0**.
 
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
+
+**Guests' own music:** in ArrowJam, between songs, every phone has **Add music**: a music file or a video from the phone, only its sound counts. Keep the phone on until it says **On the TV**.
 
 **What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **Menu ☰** (resume, restart, return to lobby), change the TV's volume, and between games, under **☰**: hide or reset the **Scores**, and **Pass the remote** to somebody else. If that phone disappears, the next player gets the remote by itself. Choosing a game, the **Menu ☰** and the set-up of PolarBash, WormBlitz and Ghost House are swiped: swipe to choose, tap for OK; in the Menu ☰, left and right change the volume.
 
@@ -41,7 +43,7 @@ The game keeps running on this computer. The other one (for example a friend's l
 What is different:
 
 - **Tower Tumble doesn't work** from another computer (its tile says why). All the other games do.
-- **Your own songs** are added on the laptop, from the laptop's files, and stay in its browser. So do the set-up and the evening score. All of it is tied to the address: if this computer gets a new one, they are not there. Fix the address in your router, and keep copies of the songs.
+- **Your own songs** are added from the phones, or on the laptop from the laptop's files, and stay in the laptop's browser. So do the set-up and the evening score. All of it is tied to the address: if this computer gets a new one, they are not there. Fix the address in your router, and keep copies of the songs.
 - The QR code shows this computer's address by itself.
 
 ## A good order
@@ -81,5 +83,7 @@ What is different:
 | TV: "Lost Tower Tumble. Reconnecting…" | It starts again by itself in a few seconds. |
 | Tower Tumble waits for somebody who isn't ready | **Start now** at the top of the main remote, or **Enter** on the TV's keyboard. If nobody on one side is there, the computer plays it. |
 | TV: other room, 0 players | The game is open in two tabs. Close the new one. |
+| Phone: "Connection lost" while adding music | Keep the phone on and on the same Wi-Fi, then **Try again**. With `npm run party` the phone also needs port 3001. |
+| Phone: "The TV can't read that file" | Use an MP3. A song needs at least 20 seconds and a clear beat. |
 | Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
 | A game takes too long | **Menu ☰**, swipe to **Return to lobby**, tap, swipe to **Yes**, tap. |

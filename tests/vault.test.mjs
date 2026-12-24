@@ -67,3 +67,14 @@ test('what is stored is checked on reading, sizes read well, files are compared 
   assert.equal(readBeats({ version: 1, onset: new Float32Array(4), loud: new Float32Array(3) }), null); assert.deepEqual([space(1234567), space(84e6), space(1.94e9)], ['1.2 MB', '84 MB', '1.9 GB']);
   const x = new Uint8Array(3000).fill(1), y = x.slice(); y[2999] = 2; assert.equal(await same(new Blob([x]), new Blob([x.slice()]), 1000), true); assert.equal(await same(new Blob([x]), new Blob([y]), 1000), false);
 });
+test('a song from a phone is answered when its arrows are made; one that can’t be used doesn’t stay in the list', async () => {
+  const shelf = new Shelf(), l = library(shelf);
+  assert.deepEqual(await l.receive(file(1)), { why: '', title: 'Song 1', text: '' });
+  assert.equal((await l.receive(file(1))).why, 'there'); assert.equal((await l.receive(file(1, 'Copy.mp3'))).why, 'there');
+  const bad = await l.receive(new File(['junk'], 'clip.mp4')); assert.equal(bad.why, 'no'); assert.match(bad.text, /^The TV can't read/); await settled(l);
+  assert.deepEqual(titles(l), ['Song 1']); assert.equal(shelf.files.size, 1);
+  l.allowed = false; let done = false; const later = l.receive(file(2)).then(x => { done = true; return x; });
+  await new Promise(r => setTimeout(r, 450)); assert.equal(done, false); assert.equal(l.own[1].state, 'waiting', 'no arrows while a song plays');
+  l.allowed = true; void l.work(); assert.equal((await later).why, '');
+  l.add(Array.from({ length: OWN.most }, (_, i) => new File([`junk ${i}`], `${i}.mp3`))); assert.equal((await l.receive(file(3))).why, 'full');
+});

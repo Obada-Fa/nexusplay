@@ -30,8 +30,8 @@
 .idle { opacity: .25; } .mark { height: 150px; animation: pop .4s ease-out forwards; } @keyframes pop { from { transform: scale(1.12); } to { transform: scale(1); opacity: .4; } }
 .verdict { font-size: 28px; font-weight: 900; min-height: 1.4em; } .eyes { font-size: 16px; font-weight: 700; color: #ffffffd0; text-align: center; }
 @media (orientation: landscape) and (max-height: 480px) {
-  .menu { flex-direction: row; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .levels button { min-height: 46px; }
-  .menu.leading { gap: 10px; padding: 6px 8px; } .leading .top { width: 236px; align-self: center; } .leading .top h2 { font-size: 17px; } .leading .about { display: none; } .leading .result strong { display: block; margin: 0; } .leading .levels { gap: 5px; } .leading .levels button { font-size: 13px; }
+  .menu { flex-direction: row; align-items: safe center; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .levels button { min-height: 46px; }
+  .menu.leading { gap: 10px; padding: 6px 8px; } .leading .top { width: 236px; align-self: safe center; max-height: 100%; overflow-y: auto; touch-action: pan-y; } .leading .top h2 { font-size: 17px; } .leading .about { display: none; } .leading .result strong { display: block; margin: 0; } .leading .levels { gap: 5px; } .leading .levels button { font-size: 13px; }
   .swipe { gap: 8px; padding: 34px 48px; } .focus b { font-size: 26px; -webkit-line-clamp: 2; } .focus span { font-size: 14px; margin-top: 2px; -webkit-line-clamp: 1; } .how strong { font-size: 15px; }
   .pad { padding: 8px 20px 10px; } .middle { flex-direction: row; gap: 26px; } .middle em { font-size: 90px; line-height: 110px; } .mark, .idle { height: 110px; } .mark svg, .idle svg { height: 110px; }
 }

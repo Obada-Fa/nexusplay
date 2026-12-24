@@ -41,7 +41,19 @@ export interface SlitherStatus {
   again: number;
 }
 
+/** Why a song from a phone didn't make it, as a code. "" is: it did. */
+export type SongOffer = { ok: true; id: string; ticket: string } | { ok: false; why: string };
+export interface SongState { state: "offered" | "sending" | "waiting" | "done" | "join"; why?: string; text?: string }
+export interface SongReady { id: string; key: string; from: string; name: string; size: number; modified: number }
+
 export interface ClientToServerEvents {
+  // Music from a phone to the TV (src/lib/songs/relay.js). The file itself goes over HTTP.
+  song_offer: (payload: { roomCode: string; name: string; size: number; modified: number }, ack: (answer: SongOffer) => void) => void;
+  song_status: (payload: { id: string }, ack: (state: SongState) => void) => void;
+  song_cancel: (payload: { id: string }) => void;
+  song_taking: (payload: { open: boolean }) => void;
+  song_taken: (payload: { id: string }) => void;
+  song_result: (payload: { id: string; why: "" | "there" | "full" | "no"; text: string }) => void;
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
@@ -113,6 +125,10 @@ export interface ClientToServerEvents {
 
 // ─── Server → Client events ───────────────────────────────────────────────────
 export interface ServerToClientEvents {
+  song_incoming: (payload: { id: string; from: string }) => void;
+  song_ready: (payload: SongReady) => void;
+  /** complete: it had already arrived whole. */
+  song_gone: (payload: { id: string; complete: boolean }) => void;
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;

@@ -144,14 +144,18 @@ node --test tests/slither*.mjs
 ## ArrowJam: playing your own songs
 
 1. Open the game on the TV's computer at `http://localhost:3000` and choose **ArrowJam**.
-2. Click **Add my music** with the mouse and pick one or more files, or drag them onto the page. MP3 and WAV always work; M4A, OGG and FLAC work in Chrome. A song may last 20 seconds to 15 minutes and be 200 MB.
+2. **From a phone:** between songs every player's phone has **Add music**. It opens the phone's own file chooser; pick one or more music files or videos (only the sound counts). The phone shows how far each one is, then **On the TV**, or why not. Keep the phone on until it is sent. A song that is playing is never disturbed: whatever is being sent waits until it is over.
+   **On the TV's computer:** click **Add my music** with the mouse and pick files, or drag them onto the page.
+   MP3 and WAV always work; M4A, OGG, FLAC and the sound of MP4, MOV and WebM videos work in Chrome and Brave. A song may last 20 seconds to 15 minutes and be 200 MB.
 3. The TV makes the arrows itself, in a few seconds per song. Pick the song with the main remote.
 4. Arrows too fast, too slow or beside the beat? Choose **Fix the arrows**: half or double speed, tap along, earlier or later. This TV remembers it for that song.
 
-The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart; nothing is uploaded or sent anywhere. Things to know:
+The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart. Nothing goes to the internet: a song from a phone goes over the home network to the game server, which holds it in a temporary file until the TV has it. Things to know:
 - Always open the TV page in the same browser at the same address: `http://localhost:3000` and `http://192.168.…:3000` each have their own songs. A private window forgets them.
 - At most 100 songs and 2 GB together. The list shows how much space they take and says so when something can't be kept.
 - **Remove songs** (press → on one of your songs) removes that song or all of them, after asking. Your own files are never touched.
 - Keep your own copies: a browser may clear what it stored when the disk is nearly full.
+
+How sending is protected (`src/lib/songs/relay.js`): only a seated player of the room gets a permission, for one file, for a short time; the TV fetches it with a key of its own. Sizes are counted while the file arrives, files are named by the server, pages from elsewhere are refused, and the temporary file goes as soon as the TV has it, when anything fails, and at the next start after a crash. It is plain `http`, like the rest of the game, so use your own Wi-Fi. With `npm run party`, the server expects the pages on port 3000 (`PAGE_PORT` if you serve them elsewhere).
 
 The first song starts with **Set up this TV**: a beat plays and everybody swipes up along with it, so the game knows how late the TV's sound is. Do it again after changing the TV, soundbar or picture mode. If the TV says that sound is off, press any key on it once.
