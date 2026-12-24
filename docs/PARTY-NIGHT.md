@@ -12,7 +12,7 @@
    - No address works? Let ports 3000, 3001 and 8090 through this computer's firewall, for your home network only (8090 is Tower Tumble). Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
 6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
-7. On the main remote, ArrowJam's screens are one swipe area: swipe to move (hold to keep going), tap for OK.
+7. On the main remote the menus are swiped, not pressed: swipe to move (hold to keep going), tap for OK. Try it in the game menu.
 8. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
 9. The game keeps the TV's screen on while its page is open as `http://localhost:3000`. **[you]** Leave the TV for longer than its sleep time once to see that it works; if not, turn off sleep, screen saver and automatic lock. Put two or three phone chargers near the sofa.
 
@@ -25,7 +25,7 @@
 
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 
-**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself.
+**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself. Choosing a game, the **☰ Menu** and the set-up of PolarBash and WormBlitz are swiped: swipe to choose, tap for OK; in the ☰ Menu, left and right change the volume.
 
 ## Another computer as the TV
 
@@ -80,4 +80,4 @@ What is different:
 | Tower Tumble waits for somebody who isn't ready | **Start now** at the top of the main remote, or **Enter** on the TV's keyboard. If nobody on one side is there, the computer plays it. |
 | TV: other room, 0 players | The game is open in two tabs. Close the new one. |
 | Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
-| A game takes too long | **☰ Menu**, **Return to lobby**, **Confirm return to lobby**. |
+| A game takes too long | **☰ Menu**, swipe to **Return to lobby**, tap, swipe to **Yes**, tap. |

@@ -11,7 +11,7 @@ Playing the games comes first: no changes to DashZone or PongArena until the pla
 | D7 | DashZone often feels unfair: "the thing jumps and it lands on the spike right away". Known from the code: a group of obstacles may leave as little as 4 frames (0.07 s) to start the jump in solo and 7 (0.12 s) in a race, and nothing checks whole sequences of groups. | measuring first (playtest) | M |
 | P9 | PongArena is "boring" and "very slow". Known from the code: one against one, the ball needs about 4 s to cross a wide screen at the serve and 2 s at top speed. | measuring first (playtest) | M |
 | C33 | The look of the whole console is rejected: "very AI-ish, glowy, smooth, edgy", with emojis. New design for the console, all games and the phones; the functions stay. In the code now: about 105 glow, blur, shadow and gradient effects in 16 files, and 56 emojis. | needs a design plan with the owner | L |
-| C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | ready | M |
+| C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | done: the game menu, the pause menu and the set-up of PolarBash and WormBlitz are one swipe area (swipe = one step, hold = repeat, tap = OK). READY, the top bar, Score, Pass remote and in-game controls stay buttons; Tower Tumble's lobby is that game's own page. Tried with emulated touch, not yet on real phones | M |
 
 **Design rule from the owner, for everything new:** no glow, neon, blur, glass, shiny gradients, sci-fi purple and blue, or emojis.
 

@@ -18,33 +18,17 @@ import { SessionMenu } from "@/components/session-menu";
 import { NoServer, useUnreachable } from "@/components/no-server";
 import { RulesPhone } from "@/components/rules-card";
 import { PhoneVolume } from "@/components/volume";
-import { EveningButton } from "@/components/evening-board";
+import { GalleryRemote } from "@/components/gallery-remote";
+import { SwipeSetup } from "@/components/swipe-setup";
+import { latest, wrap, type Sent } from "@/lib/swipe-menu";
+import swipeStyles from "@/components/swipe-area.module.css";
 import type { VolumeAction } from "@/lib/sound/level";
 import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Remote Control (Gallery browsing) ───────────────────────────────────────
 function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted, evening }: { evening: SessionState["evening"]; interrupted: string; player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
-  const [flashDir, setFlashDir] = useState<string | null>(null);
-
-  const handleLeft = useCallback(() => {
-    getSocket().emit("gallery_navigate", { roomCode, direction: "left" });
-    setFlashDir("left");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
-  const handleRight = useCallback(() => {
-    getSocket().emit("gallery_navigate", { roomCode, direction: "right" });
-    setFlashDir("right");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
-  const handleSelect = useCallback(() => {
-    getSocket().emit("gallery_select", { roomCode });
-    setFlashDir("select");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
+  if (!lead) return <GalleryRemote player={player} roomCode={roomCode} galleryIndex={galleryIndex} interrupted={interrupted} evening={evening} />;
   const game = GAMES[galleryIndex] ?? GAMES[0];
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 landscape:py-2 px-4 select-none touch-none overscroll-none bg-[#06060e]">
@@ -56,60 +40,15 @@ function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted, even
         />
         <span className="text-white/80 font-bold text-sm">{player.name}</span>
         <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
-      </div>{!lead && <EveningButton roomCode={roomCode} evening={evening} />}</div>
+      </div></div>
 
-      {/* Main D-Pad */}
       <div className="flex-1 flex flex-col items-center justify-center gap-6">
         {interrupted && <p className="max-w-[340px] text-center text-xs text-amber-200/90">The TV is back, but {interrupted} was stopped. Everyone kept their seat.</p>}
         <div className="text-center" aria-live="polite">
-          <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{lead ? `${lead} is choosing` : "Choose a game"}</p>
+          <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{lead} is choosing</p>
           <p className="text-3xl font-black mt-1" style={{ color: game.color }}>{game.name}</p>
         </div>
-
-        {lead ? <p className="text-sm text-white/60 text-center">You&apos;re in. Your controls appear when the game starts.</p> : <>
-        <div className="relative flex flex-col items-center gap-3">
-          <div className="flex items-center gap-3">
-            {/* LEFT */}
-            <button
-              onClick={handleLeft}
-              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
-                ${flashDir === "left"
-                  ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/60 hover:bg-white/[0.08] hover:text-white/70"
-                }`}
-            >
-              ←
-            </button>
-
-            {/* CENTER SELECT */}
-            <button
-              onClick={handleSelect}
-              className={`w-20 h-20 rounded-full border-2 flex items-center justify-center transition-all duration-100 console-btn-press
-                ${flashDir === "select"
-                  ? "bg-violet-500 border-violet-300 text-white shadow-[0_0_40px_rgba(139,92,246,0.7)] scale-90"
-                  : "bg-gradient-to-b from-violet-600 to-violet-800 border-violet-500/40 text-white/90 shadow-[0_0_20px_rgba(139,92,246,0.25)]"
-                }`}
-            >
-              <span className="text-[11px] font-black uppercase tracking-wider">Start</span>
-            </button>
-
-            {/* RIGHT */}
-            <button
-              onClick={handleRight}
-              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
-                ${flashDir === "right"
-                  ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/60 hover:bg-white/[0.08] hover:text-white/70"
-                }`}
-            >
-              →
-            </button>
-          </div>
-
-        </div>
-
-        <p className="text-white/60 text-[11px] font-mono tracking-wider">← → BROWSE · START TO PLAY</p>
-        </>}
+        <p className="text-sm text-white/60 text-center">You&apos;re in. Your controls appear when the game starts.</p>
       </div>
 
       <div />
@@ -232,7 +171,8 @@ function JoystickController({ roomCode }: { roomCode: string }) {
 }
 
 // ─── PolarBash Controller (Polar Push) ──────────────────────────────────────
-function PolarController({ player, roomCode, status }: { player: Player; roomCode: string; status: PolarStatus | null }) {
+function PolarController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: PolarStatus | null; main: boolean }) {
+  const picked = useRef<Sent | null>(null);
   const stickRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState(false);
@@ -283,6 +223,21 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
 
   if (status.phase === "lobby") {
     const stageIdx = POLAR_STAGES.findIndex(st => st.name === status.stage);
+    if (main && status.lead) {
+      const cls = POLAR_CLASSES.find(c => c.id === status.cls) ?? POLAR_CLASSES[0];
+      const pick = (dir: 1 | -1) => {
+        if (status.ready) return;
+        const ids: string[] = POLAR_CLASSES.map(c => c.id), value = ids[wrap(ids.indexOf(latest(picked.current, status.cls, performance.now())), dir, ids.length)];
+        picked.current = { value, at: performance.now() };
+        act({ kind: "class", value });
+      };
+      return <SwipeSetup name="PolarBash" head={header} rows={[
+        { id: "stage", label: "Stage", value: status.stage, note: `Stage ${stageIdx + 1} of ${POLAR_STAGES.length}`, change: dir => act({ kind: "stage", dir }) },
+        { id: "bear", label: "Your bear", value: cls.name, note: status.ready ? "Cancel Ready to change your bear" : polarAbout(cls.id), change: pick },
+      ]}>
+        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "I'm ready"}</button>
+      </SwipeSetup>;
+    }
     return shell(<>
       {header}
       <div className="w-full flex flex-col items-center gap-4 landscape:gap-1">
@@ -296,7 +251,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
           {POLAR_CLASSES.map(c => (
             <button key={c.id} className={status.cls === c.id ? "on" : ""} disabled={status.ready} onClick={() => act({ kind: "class", value: c.id })}>
               <b>{c.icon} {c.name}</b>
-              <span>{c.id === "allround" ? "Balanced push and speed" : c.id === "heavy" ? "Huge push, slow, hard to move" : c.id === "speedy" ? "Fast, quick stamina, light push" : "Shrugs off hits fastest"}</span>
+              <span>{polarAbout(c.id)}</span>
             </button>
           ))}
         </div>
@@ -345,6 +300,8 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
   </>);
 }
 
+const polarAbout = (id: string) => id === "allround" ? "Balanced push and speed" : id === "heavy" ? "Huge push, slow, hard to move" : id === "speedy" ? "Fast, quick stamina, light push" : "Shrugs off hits fastest";
+
 function emitPolar(roomCode: string, action: { kind: "ready" } | { kind: "class"; value: string } | { kind: "stage"; dir: 1 | -1 }) {
   getSocket().emit("polar_action", { roomCode, action });
 }
@@ -362,7 +319,7 @@ function HoldButton({ k, roomCode, className, children, style }: { k: WormsKey; 
   );
 }
 
-function WormsController({ player, roomCode, status }: { player: Player; roomCode: string; status: WormsStatus | null }) {
+function WormsController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: WormsStatus | null; main: boolean }) {
   const [sheet, setSheet] = useState(false);
   const act = useCallback((action: WormsAction) => getSocket().emit("worms_input", { roomCode, action }), [roomCode]);
   useEffect(() => {
@@ -409,6 +366,12 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
       </div>
     );
     if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">All 4 teams are taken. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line.</p></div><div /></>);
+    if (main && status.isHost) {
+      const set = (id: "theme" | "worms" | "time" | "cpus", label: string, value: string) => ({ id, label, value, change: (dir: 1 | -1) => act({ kind: "lobby", what: id, dir }) });
+      return <SwipeSetup name="WormBlitz" head={header} rows={[set("theme", "Map", status.theme), set("worms", "Worms", `${status.wormsPer} per team`), set("time", "Turn", `${status.turnTime} seconds`), set("cpus", "CPU teams", status.cpus ? String(status.cpus) : "none")]}>
+        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "Ready for war"}</button>
+      </SwipeSetup>;
+    }
     return shell(<>
       {header}
       <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
@@ -667,11 +630,11 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   // ── PolarBash ─────────────────────────────────────────────────────────
   if (gameName === "PolarBash") {
-    return <PolarController player={player} roomCode={roomCode} status={polarStatus} />;
+    return <PolarController player={player} roomCode={roomCode} status={polarStatus} main={!lead} />;
   }
 
   if (gameName === "WormBlitz") {
-    return <WormsController player={player} roomCode={roomCode} status={wormsStatus} />;
+    return <WormsController player={player} roomCode={roomCode} status={wormsStatus} main={!lead} />;
   }
 
   // Live telemetry is sent only to this player's phone.
@@ -868,7 +831,7 @@ function JoinForm() {
           <button autoFocus onClick={() => setPassing(false)}>Keep it</button>
         </div>
       </div>}
-      {session && !tvAway && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} turn={turn} />}
+      {session && !tvAway && <SessionMenu swipe state={session} enabled={Boolean(main && connected)} command={command} turn={turn} />}
       {unreachable && <div className="session-overlay"><NoServer seated /></div>}
     </div>;
   }

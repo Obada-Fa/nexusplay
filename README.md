@@ -25,6 +25,10 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
   `$env:LAN_IP="192.168.1.20"; npm run party`).
 - A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
+- The main remote's menus are swiped, on almost the whole screen: **swipe** to move one step (keep the finger down to go
+  on), **tap** for OK. In the game menu left and right choose and a tap starts. In the pause menu up and down choose and
+  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In PolarBash's
+  and WormBlitz's set-up up and down pick the setting and left and right change it. Arrow keys and Enter work too.
 - Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is

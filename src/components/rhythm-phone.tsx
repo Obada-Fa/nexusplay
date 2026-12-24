@@ -6,7 +6,7 @@ import { ordinal } from "@/lib/format";
 import { ClockSync } from "@/lib/rhythm/clock";
 import { DIR_COLOR, VERDICT_COLOR } from "@/lib/rhythm/render";
 import { SwipeDetector } from "@/lib/rhythm/swipe";
-import { MenuSwipe } from "@/lib/rhythm/menu-swipe";
+import { KEY_OF, useStayOnPage, useSwipeFingers } from "@/components/swipe-area";
 import { LEVELS } from "@/lib/rhythm/types";
 import type { Dir, Player, RhythmAction, RhythmKey, RhythmLevel, RhythmStatus } from "@/types/socket";
 import styles from "./rhythm-phone.module.css";
@@ -29,13 +29,7 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
     known.current = true;
     try { localStorage.setItem(MINE, JSON.stringify({ level, shift })); } catch { /* private tab */ }
   }, [level, shift]);
-  // The back swipe at the screen's edge would leave the game, and a pull down would reload it.
-  useEffect(() => {
-    const root = document.documentElement.style, before = root.overscrollBehavior;
-    root.overscrollBehavior = "none";
-    const stay = () => window.history.pushState(null, "", window.location.href);
-    stay(); window.addEventListener("popstate", stay); return () => { window.removeEventListener("popstate", stay); root.overscrollBehavior = before; };
-  }, []);
+  useStayOnPage();
 
   if (!status) return <div className={styles.wait}><h2>ArrowJam</h2><p>Waiting for the TV…</p></div>;
   const s = status;
@@ -55,37 +49,15 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
   </div>;
 }
 
-const KEY_OF: Record<string, RhythmKey> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
 const NAMES: [RhythmKey, string][] = [["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"], ["ok", "OK"]];
 const DIRS: Dir[] = ["up", "right", "down", "left"];
-const STILL = ["touchstart", "touchmove", "gesturestart", "contextmenu"];
 
 /** The main remote in the menus: the TV's selection, on an area to swipe and tap. */
 function SwipeRemote({ screen, focus, hint, press }: { screen: string; focus: string; hint: string; press: (key: RhythmKey) => void }) {
-  const area = useRef<HTMLDivElement>(null), fingers = useRef<MenuSwipe | null>(null), sender = useRef(press), [mark, setMark] = useState<{ key: RhythmKey; n: number } | null>(null), count = useRef(0);
+  const area = useRef<HTMLDivElement>(null), sender = useRef(press), [mark, setMark] = useState<{ key: RhythmKey; n: number } | null>(null), count = useRef(0);
   useEffect(() => { sender.current = press; });
   const send = useCallback((key: RhythmKey) => { sender.current(key); navigator.vibrate?.(8); setMark({ key, n: ++count.current }); }, []);
-  useEffect(() => {
-    const el = area.current!, touch = new MenuSwipe(send, () => !document.hidden && getSocket().connected && !el.closest("[inert]"));
-    fingers.current = touch;
-    const down = (e: PointerEvent) => { if (e.button !== 0) return; if (e.pointerType === "mouse") el.setPointerCapture(e.pointerId); touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); };
-    const move = (e: PointerEvent) => { const points = e.getCoalescedEvents?.() ?? []; for (const p of points.length ? points : [e]) touch.move(e.pointerId, p.clientX, p.clientY, p.timeStamp); };
-    const up = (e: PointerEvent) => touch.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-    const cancel = (e: PointerEvent) => touch.cancel(e.pointerId);
-    const away = () => touch.clear();
-    const still = (e: Event) => { if (e.cancelable) e.preventDefault(); }; // no scrolling, zooming or going back
-    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", cancel);
-    for (const type of STILL) el.addEventListener(type, still, { passive: false });
-    document.addEventListener("visibilitychange", away); window.addEventListener("blur", away);
-    return () => {
-      touch.clear(); fingers.current = null;
-      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", cancel);
-      for (const type of STILL) el.removeEventListener(type, still);
-      document.removeEventListener("visibilitychange", away); window.removeEventListener("blur", away);
-    };
-  }, [send]);
-  // A finger that was down on the last screen must not press anything on this one.
-  useEffect(() => { fingers.current?.reset(); }, [screen]);
+  useSwipeFingers(area, screen, send);
 
   return <div ref={area} className={styles.swipe} tabIndex={0} role="application" aria-label="TV remote. Swipe or use the arrow keys to move, tap or press Enter for OK."
     onKeyDown={e => { const key = KEY_OF[e.key]; if (!key || (key === "ok" && (e.repeat || e.target !== e.currentTarget))) return; e.preventDefault(); send(key); }}>
