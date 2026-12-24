@@ -7,6 +7,7 @@ import { networkInterfaces } from "os";
 import { createHash } from "crypto";
 import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
+import { cleanGhostInput } from "./src/lib/ghost/server.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
@@ -180,7 +181,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input"].includes(event)) return;
     next();
   });
 
@@ -326,7 +327,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 6) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 7) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -602,6 +603,20 @@ io.on("connection", (socket) => {
   socket.on("tower_status", (payload) => {
     const status = cleanTowerStatus(payload);
     if (status && towerPhone(status.playerId)) io.to(status.playerId).emit("tower_status", status);
+  });
+
+  // ── Ghost House: each phone's status is private, so it only ever goes to that phone ──
+  socket.on("ghost_status", (payload) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
+    io.to(payload.playerId).volatile.emit("ghost_status", payload);
+  });
+
+  socket.on("ghost_input", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    const clean = cleanGhostInput(action);
+    if (clean) io.to(room.hostSocketId).emit("player_ghost_input", { playerId: socket.data.playerId, action: clean });
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────

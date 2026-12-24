@@ -23,6 +23,7 @@ function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: strin
 const PADS: Record<string, () => React.ReactNode> = {
   snake: () => <><Stick /><Round label="⚡" size={34} /></>,
   polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
+  ghost: () => <><Stick /><Round label="LIGHT" size={19} fill="#d9a62e" /></>,
   worms: () => <>
     {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
     <Thumb x={148} y={112} from="left" className={styles.tap} /><Round label="FIRE" size={22} slow fill="#d9621a" /></>,

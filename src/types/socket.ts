@@ -52,6 +52,8 @@ export interface ClientToServerEvents {
   rules_done: (payload: Record<string, never>) => void;
   remote_give: (payload: { roomCode: string; playerId: string }) => void;
   host_gallery: (payload: { galleryIndex: number }) => void;
+  ghost_status: (payload: GhostStatus) => void;
+  ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
   worms_status: (payload: WormsStatus) => void;
   worms_input: (payload: { roomCode: string; action: WormsAction }) => void;
   slither_status: (payload: SlitherStatus) => void;
@@ -113,6 +115,8 @@ export interface ServerToClientEvents {
   rules_skip: (payload: Record<string, never>) => void;
   evening_turn: (payload: { action: "new" | "hide" | "show" }) => void;
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
+  ghost_status: (payload: GhostStatus) => void;
+  player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
   worms_status: (payload: WormsStatus) => void;
   player_worms_input: (payload: { playerId: string; action: WormsAction }) => void;
   slither_status: (payload: SlitherStatus) => void;
@@ -296,3 +300,8 @@ export type WormsAction =
   | { kind: "fuse"; value: number }
   | { kind: "ready" }
   | { kind: "lobby"; what: "theme" | "worms" | "time" | "cpus"; dir: 1 | -1 };
+
+// ─── Ghost House ────────────────────────────────────────────────────────────
+
+export type GhostStatus = import("@/lib/ghost/engine").Status;
+export type GhostAction = import("@/lib/ghost/engine").GhostInput;

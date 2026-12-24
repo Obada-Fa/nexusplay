@@ -43,6 +43,7 @@ import { WormsRenderer } from "@/lib/worms/render";
 import { WormsAudio } from "@/lib/worms/audio";
 import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
 import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
+import { GhostHost } from "@/components/ghost/ghost-host";
 
 // Home-screen extras: real gameplay captures live in public/games.
 const GAME_META: Record<string, { preview: string; tagline: string; players: string; tags: string[] }> = {
@@ -53,6 +54,7 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
   rhythm: { preview: "/games/rhythm.webp", tagline: "Hit the arrows to the music.", players: "1–8", tags: ["Rhythm", "Your own songs"] },
   tower: { preview: "/games/tower.webp", tagline: "Swipe, fire, bring the tower down.", players: "1–8", tags: ["Turn-based", "Teams"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
+  ghost: { preview: "/games/ghost.webp", tagline: "You can't see it. It can see you.", players: "1–8 + CPU", tags: ["Party", "Hide and hunt"] },
 };
 
 // Host keyboard → WormBlitz keyboard team.
@@ -861,7 +863,7 @@ export default function HostPage() {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={towerRest} onFinish={settle} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={towerRest} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -872,7 +874,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -881,7 +883,7 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" ? "hidden" : "flex flex-col items-end gap-2"}>
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" ? "hidden" : "flex flex-col items-end gap-2"}>
               <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>

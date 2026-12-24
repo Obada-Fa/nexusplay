@@ -52,6 +52,13 @@ const ALL: GameInfo[] = [
     description: "Two towers, two sides. Swipe to aim and fire, knock the others out. Alone against the computer, up to 4 at once, more take turns.",
     color: "#7cc4ff",
   },
+  {
+    id: "ghost",
+    name: "Ghost House",
+    icon: "",
+    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them.",
+    color: "#8fd3ff",
+  },
 ];
 // Tower Tumble needs its own server next to this one, which Nexus TV doesn't start yet; there it has its own tile.
 export const GAMES = ALL.filter(game => !KIT || game.id !== "tower");

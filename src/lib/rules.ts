@@ -34,6 +34,10 @@ export const RULES: Record<string, Rules> = {
     lines: n => ["Take turns firing at the other tower.", n > 2 ? "Two on a side: you fire in turns." : "Falling down hurts as well.", n > 4 ? "Last side standing wins and stays." : "Last side standing wins."],
     middle: "Pull back, let go to fire",
   },
+  ghost: {
+    lines: () => ["One of you is a ghost nobody can see.", "Hunters burn it with their flashlights.", "The ghost grabs them from behind."],
+    left: "Drag to walk", right: "Hold to shine",
+  },
 };
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */
