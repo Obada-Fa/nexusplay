@@ -32,6 +32,7 @@ function background(game: SlitherEngine) {
 }
 
 export function renderSlither(ctx: CanvasRenderingContext2D, game: SlitherEngine, width: number, height: number, time: number) {
+  const text = Math.max(1, height / 720); // labels grow with the screen
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = "#060f18"; ctx.fillRect(0, 0, width, height);
   const scale = Math.min((width - 60) / game.width, (height - 174) / game.height);
@@ -92,7 +93,7 @@ export function renderSlither(ctx: CanvasRenderingContext2D, game: SlitherEngine
       ctx.beginPath(); ctx.arc(head.x, head.y, 23, time, time + TAU); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1; ctx.textAlign = "center";
-    ctx.font = "600 12px system-ui"; ctx.fillStyle = "#e6f5f3";
+    ctx.font = `700 ${Math.round(12 * text)}px system-ui`; ctx.fillStyle = "#e6f5f3";
     ctx.shadowColor = "#000"; ctx.shadowBlur = 4;
     ctx.fillText(`${leader === s && s.bank > 0 ? "♛ " : ""}${s.player.name}`, head.x, head.y - 29);
     ctx.shadowBlur = 0;
@@ -102,7 +103,7 @@ export function renderSlither(ctx: CanvasRenderingContext2D, game: SlitherEngine
     circle(ctx, p.x, p.y, 2.5 * p.life / 0.7, p.color);
   }
   ctx.globalAlpha = 1; ctx.restore(); ctx.restore();
-  ctx.textAlign = "left"; ctx.font = "10px monospace"; ctx.fillStyle = "#588181";
+  ctx.textAlign = "left"; ctx.font = `${Math.round(10 * text)}px monospace`; ctx.fillStyle = "#588181";
   ctx.fillText("SECTOR 01 / THE GLOW GARDEN", x0, y0 + game.height * scale + 21);
   ctx.textAlign = "right";
   ctx.fillText(`${game.snakes.size > 4 ? "EXPANDED" : "COMPACT"} ARENA  ·  ${game.snakes.size}/8 CONNECTED`, x0 + game.width * scale, y0 + game.height * scale + 21);

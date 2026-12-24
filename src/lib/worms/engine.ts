@@ -410,7 +410,12 @@ export class WormsEngine {
         if ((this.phaseT -= dt) <= 0 && (this.stable() || this.phaseT < -4)) this.nextTurn();
         break;
       case "turnstart":
-        if ((this.phaseT -= dt) <= 0) { this.phase = "turn"; this.turnT = this.turnTime; this.sfx.push({ n: "go" }); }
+        if ((this.phaseT -= dt) <= 0) { 
+          this.phase = "turn"; this.turnT = this.turnTime; this.sfx.push({ n: "go" });
+          // FIRE already held during "get ready" counts from here instead of being lost.
+          const team = this.teams[this.current];
+          if (team?.keys.has("fire")) this.press(team, "fire", true);
+        }
         break;
       case "turn":
         this.control(dt);

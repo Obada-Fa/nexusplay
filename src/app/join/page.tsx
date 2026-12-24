@@ -3,16 +3,18 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { Player, SlitherStatus, PolarStatus, WormsStatus, WormsAction, WormsKey } from "@/types/socket";
+import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey } from "@/types/socket";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
+import { GAMES } from "@/lib/games";
+import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
-import type { SessionState, RemoteCommand } from "@/types/socket";
+import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Remote Control (Gallery browsing) ───────────────────────────────────────
-function RemoteControl({ player, roomCode }: { player: Player; roomCode: string }) {
+function RemoteControl({ player, roomCode, galleryIndex, lead }: { player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
   const [flashDir, setFlashDir] = useState<string | null>(null);
 
   const handleLeft = useCallback(() => {
@@ -33,8 +35,9 @@ function RemoteControl({ player, roomCode }: { player: Player; roomCode: string 
     setTimeout(() => setFlashDir(null), 120);
   }, [roomCode]);
 
+  const game = GAMES[galleryIndex] ?? GAMES[0];
   return (
-    <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 px-4 select-none touch-none overscroll-none bg-[#06060e]">
+    <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 landscape:py-2 px-4 select-none touch-none overscroll-none bg-[#06060e]">
       {/* Player badge */}
       <div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
         <span
@@ -42,19 +45,18 @@ function RemoteControl({ player, roomCode }: { player: Player; roomCode: string 
           style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
         />
         <span className="text-white/80 font-bold text-sm">{player.name}</span>
-        <span className="text-white/15 text-[10px] font-mono ml-1 tracking-wider">R{roomCode}</span>
+        <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
       </div>
 
       {/* Main D-Pad */}
       <div className="flex-1 flex flex-col items-center justify-center gap-6">
-        <p className="text-white/15 text-[10px] font-mono uppercase tracking-[0.2em]">Game Remote</p>
+        <div className="text-center" aria-live="polite">
+          <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{lead ? `${lead} is choosing` : "Choose a game"}</p>
+          <p className="text-3xl font-black mt-1" style={{ color: game.color }}>{game.name}</p>
+        </div>
 
+        {lead ? <p className="text-sm text-white/60 text-center">You&apos;re in. Your controls appear when the game starts.</p> : <>
         <div className="relative flex flex-col items-center gap-3">
-          {/* UP - decorative */}
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.04] flex items-center justify-center text-white/10 text-lg">
-            ▲
-          </div>
-
           <div className="flex items-center gap-3">
             {/* LEFT */}
             <button
@@ -62,7 +64,7 @@ function RemoteControl({ player, roomCode }: { player: Player; roomCode: string 
               className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
                 ${flashDir === "left"
                   ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
+                  : "bg-white/[0.04] border-white/[0.06] text-white/60 hover:bg-white/[0.08] hover:text-white/70"
                 }`}
             >
               ←
@@ -86,20 +88,17 @@ function RemoteControl({ player, roomCode }: { player: Player; roomCode: string 
               className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
                 ${flashDir === "right"
                   ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
+                  : "bg-white/[0.04] border-white/[0.06] text-white/60 hover:bg-white/[0.08] hover:text-white/70"
                 }`}
             >
               →
             </button>
           </div>
 
-          {/* DOWN - decorative */}
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.04] flex items-center justify-center text-white/10 text-lg">
-            ▼
-          </div>
         </div>
 
-        <p className="text-white/10 text-[9px] font-mono tracking-wider">← → BROWSE · START TO PLAY</p>
+        <p className="text-white/60 text-[11px] font-mono tracking-wider">← → BROWSE · START TO PLAY</p>
+        </>}
       </div>
 
       <div />
@@ -188,7 +187,7 @@ function JoystickController({ roomCode }: { roomCode: string }) {
       {/* Joystick */}
       <div
         className="relative rounded-full border-2 border-white/[0.08] bg-white/[0.03] flex items-center justify-center shrink-0 shadow-[inset_0_0_30px_rgba(0,0,0,0.3)] landscape:pointer-events-auto"
-        style={{ width: "140px", height: "140px" }}
+        style={{ width: "clamp(140px, min(46vw, 48vh), 210px)", aspectRatio: "1" }}
         ref={joystickRef}
         onPointerDown={handleJoystickMove}
         onPointerMove={(e) => { if (e.buttons > 0) handleJoystickMove(e); }}
@@ -222,7 +221,7 @@ function JoystickController({ roomCode }: { roomCode: string }) {
 }
 
 // ─── DashZone Controller (Tap to jump) ──────────────────────────────────────
-function DashController({ roomCode }: { roomCode: string }) {
+function DashController({ roomCode, status }: { roomCode: string; status: DashStatus | null }) {
   const [flashing, setFlashing] = useState(false);
 
   const handleJump = useCallback((e: React.PointerEvent) => {
@@ -232,27 +231,34 @@ function DashController({ roomCode }: { roomCode: string }) {
     setTimeout(() => setFlashing(false), 80);
   }, [roomCode]);
 
+  const crashed = status?.running === false;
+  useEffect(() => { if (crashed) navigator.vibrate?.([60, 40, 90]); }, [crashed]);
   return (
     <div
-      className="w-full flex-1 flex items-center justify-center px-6 pb-8 landscape:pb-2 select-none touch-none overscroll-none"
+      className="w-full flex-1 flex flex-col landscape:flex-row items-center justify-center gap-6 landscape:gap-12 px-6 pb-8 landscape:pb-2 select-none touch-none overscroll-none"
       onPointerDown={handleJump}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <div className="text-center min-w-[150px]">
+        <p className={`text-sm font-black uppercase tracking-widest ${crashed ? "text-red-400" : "text-white/60"}`}>{crashed ? "Crashed!" : "Score"}</p>
+        <p className="text-5xl font-black tabular-nums">{status?.score ?? 0}</p>
+        <p className={`text-sm font-bold ${status?.newBest ? "text-amber-300" : "text-white/60"}`}>{status?.newBest ? "New best!" : `Best ${status?.best ?? 0}`}</p>
+      </div>
       <div className={`w-56 h-56 landscape:w-44 landscape:h-44 rounded-full border-2 flex flex-col items-center justify-center gap-2 transition-all duration-75
         ${flashing
           ? "bg-red-500/40 border-red-400/80 scale-90 shadow-[0_0_60px_rgba(239,68,68,0.6)]"
           : "bg-gradient-to-b from-red-600/60 to-red-800/60 border-red-500/30 shadow-[0_0_30px_rgba(239,68,68,0.25)]"
         }`}
       >
-        <span className="text-4xl font-black text-white drop-shadow-lg">TAP</span>
-        <span className="text-[10px] text-white/25 font-mono uppercase tracking-[0.2em]">to jump</span>
+        <span className="text-4xl font-black text-white drop-shadow-lg">{crashed ? "RETRY" : "TAP"}</span>
+        <span className="text-[11px] text-white/60 font-mono uppercase tracking-[0.2em]">{crashed ? "run again" : "to jump"}</span>
       </div>
     </div>
   );
 }
 
 // ─── Paddle Controller (Pong) ───────────────────────────────────────────────
-function PaddleController({ roomCode, side }: { roomCode: string; side: "left" | "right" | null }) {
+function PaddleController({ roomCode, status }: { roomCode: string; status: PongStatus | null }) {
   const [heldDir, setHeldDir] = useState<"up" | "down" | null>(null);
 
   const emitMove = useCallback((direction: "up" | "down" | "stop") => {
@@ -277,11 +283,27 @@ function PaddleController({ roomCode, side }: { roomCode: string; side: "left" |
     setHeldDir(null);
   }, [emitMove]);
 
+  useEffect(() => {
+    const release = () => { emitMove("stop"); setHeldDir(null); };
+    window.addEventListener("blur", release);
+    return () => window.removeEventListener("blur", release);
+  }, [emitMove]);
+  const side = status?.side;
+  if (status && !side) return <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center px-6">
+    <h2 className="text-2xl font-black">{status.winner ? `${status.winner} wins!` : "Both paddles are taken"}</h2>
+    <p className="text-sm text-white/60">{status.playing}. You get a paddle when a spot opens.</p>
+  </div>;
+  if (status?.phase === "over") return <div className="w-full flex-1 flex flex-col items-center justify-center gap-5 text-center px-6">
+    <h2 className="text-4xl font-black" style={{ color: status.won ? "#ffd23f" : "#fff" }}>{status.won ? "You win! 🏆" : `${status.winner} wins`}</h2>
+    <p className="text-2xl font-bold text-white/70">{status.score} – {status.rivalScore}</p>
+    <button disabled={!status.canRematch} onClick={() => getSocket().emit("respawn_request", { roomCode })} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-violet-500 disabled:opacity-40">Rematch</button>
+  </div>;
+
   return (
     <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 px-4 pb-8 landscape:pb-2 select-none touch-none">
-      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/20">
-        {side ? `P${side === "left" ? "1" : "2"} · ${side.toUpperCase()}` : "WAITING"}
-      </span>
+      <p className="text-center text-sm font-bold text-white/70">
+        {status ? <>You&apos;re on the <b className="text-white">{side}</b> · {status.score} – {status.rivalScore} vs {status.rival}</> : "Setting up the court…"}
+      </p>
       <div className="flex items-center gap-5">
         <button
           onPointerDown={handleUpStart}
@@ -289,7 +311,7 @@ function PaddleController({ roomCode, side }: { roomCode: string; side: "left" |
           onPointerLeave={handleStop}
           onPointerCancel={handleStop}
           onContextMenu={(e) => e.preventDefault()}
-          className={`w-28 h-44 landscape:w-[34vw] landscape:h-[48vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
+          className={`w-[40vw] max-w-[200px] h-[38vh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
             ${heldDir === "up"
               ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
               : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
@@ -303,7 +325,7 @@ function PaddleController({ roomCode, side }: { roomCode: string; side: "left" |
           onPointerLeave={handleStop}
           onPointerCancel={handleStop}
           onContextMenu={(e) => e.preventDefault()}
-          className={`w-28 h-44 landscape:w-[34vw] landscape:h-[48vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
+          className={`w-[40vw] max-w-[200px] h-[38vh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
             ${heldDir === "down"
               ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
               : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
@@ -370,13 +392,13 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
     const stageIdx = POLAR_STAGES.findIndex(st => st.name === status.stage);
     return shell(<>
       {header}
-      <div className="w-full flex flex-col items-center gap-4">
+      <div className="w-full flex flex-col items-center gap-4 landscape:gap-1">
         <div className="flex items-center gap-3">
-          <button className="w-10 h-10 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: -1 })}>‹</button>
-          <div className="text-center min-w-[150px]"><p className="text-[9px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
-          <button className="w-10 h-10 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
+          <button aria-label="Previous stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: -1 })}>‹</button>
+          <div className="text-center min-w-[150px]"><p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
+          <button aria-label="Next stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
         </div>
-        <p className="text-[10px] text-white/40 -mt-2">Player 1 picks the stage</p>
+        {!status.lead && <p className="text-xs text-white/60 -mt-2 landscape:hidden">The first player picks the stage</p>}
         <div className="polar-classes" style={{ ["--pc" as string]: color }}>
           {POLAR_CLASSES.map(c => (
             <button key={c.id} className={status.cls === c.id ? "on" : ""} disabled={status.ready} onClick={() => act({ kind: "class", value: c.id })}>
@@ -386,7 +408,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
           ))}
         </div>
       </div>
-      <button onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase tracking-wider transition-all" style={status.ready ? { background: "#7dffb0", color: "#04243d" } : { background: color, color: "#04243d" }}>
+      <button onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 landscape:py-2.5 shrink-0 rounded-2xl font-black text-lg uppercase tracking-wider transition-all" style={status.ready ? { background: "#7dffb0", color: "#04243d" } : { background: color, color: "#04243d" }}>
         {status.ready ? "Ready ✓ (tap to cancel)" : "I'm ready"}
       </button>
     </>);
@@ -396,7 +418,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
     return shell(<>
       {header}
       <div className="text-center">
-        <p className="text-[10px] font-mono tracking-[0.2em] text-sky-200/70 mb-2">MATCH OVER</p>
+        <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70 mb-2">MATCH OVER</p>
         <h1 className="text-4xl font-black" style={{ color: status.isChampion ? "#ffd23f" : "#fff" }}>{status.isChampion ? "You're King of the Ice! 👑" : `${status.champion} wins`}</h1>
         <p className="text-white/60 mt-3">You won {status.wins} round{status.wins === 1 ? "" : "s"}.</p>
       </div>
@@ -410,7 +432,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
   return shell(<>
     {header}
     <div className="text-center min-h-[70px] landscape:min-h-[40px]">
-      {banner ? <h2 className="text-3xl font-black">{banner}</h2> : <p className="text-[10px] font-mono tracking-[0.2em] text-sky-200/70">{status.stage.toUpperCase()} · ROUND {status.round} · {status.clock}s</p>}
+      {banner ? <h2 className="text-3xl font-black">{banner}</h2> : <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">{status.stage.toUpperCase()} · ROUND {status.round} · {status.clock}s</p>}
       {!status.alive && status.phase === "playing" && <p className="text-sm text-white/60 mt-1">You fell in. Next round starts soon.</p>}
       {status.power && status.alive && <p className="text-sm font-black text-amber-300 mt-1">🐟 POWER FISH! Mega push!</p>}
     </div>
@@ -426,7 +448,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
         <span className="absolute inset-[7px] rounded-full flex items-center justify-center" style={{ background: canDash ? "#e8f8ff" : "#8aa3b8" }}>DASH</span>
       </button>
     </div>
-    <p className="text-[9px] tracking-widest text-white/50">MOVE WITH THE STICK · DASH TO RAM · DON&apos;T FALL IN</p>
+    <p className="text-[11px] tracking-widest text-white/60">MOVE WITH THE STICK · DASH TO RAM · DON&apos;T FALL IN</p>
   </>);
 }
 
@@ -485,21 +507,21 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   if (status.phase === "lobby") {
     const row = (label: string, value: string, what: "theme" | "worms" | "time" | "cpus") => (
       <div className="worms-row flex items-center justify-between w-full rounded-2xl bg-white/[0.05] border border-white/10">
-        <span className="text-[9px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
+        <span className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
         <div className="flex items-center gap-2">
-          {status.isHost && <button className="w-8 h-8 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: -1 })}>‹</button>}
+          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: -1 })}>‹</button>}
           <b className="min-w-[110px] text-center text-sm">{value}</b>
-          {status.isHost && <button className="w-8 h-8 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: 1 })}>›</button>}
+          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: 1 })}>›</button>}
         </div>
       </div>
     );
     if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">All 4 teams are full</h2><p className="text-sm text-white/60 mt-2">You&apos;re spectating this battle. Watch the big screen!</p></div><div /></>);
     return shell(<>
       {header}
-      <div className="w-full max-w-[360px] flex flex-col items-center gap-2">
-        <p className="text-5xl">🪱</p>
+      <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
+        <p className="text-5xl worms-mascot">🪱</p>
         <h1 className="text-3xl font-black" style={{ color: "#ffc4d8" }}>Worm<span style={{ color: "#ffd23f" }}>Blitz</span></h1>
-        <p className="text-[11px] text-white/50 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The first player sets up the battle."}</p>
+        <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The first player sets up the battle."}</p>
         {row("MAP", status.theme, "theme")}
         {row("WORMS", `${status.wormsPer} per team`, "worms")}
         {row("TURN", `${status.turnTime} seconds`, "time")}
@@ -515,7 +537,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
     return shell(<>
       {header}
       <div className="text-center">
-        <p className="text-[10px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
+        <p className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
         <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} win` : "Nobody survived"}</h1>
       </div>
       {teamBars}
@@ -533,7 +555,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
         {myTeamAlive === 0 ? <><p className="text-5xl mb-2">🪦</p><h2 className="text-2xl font-black">Your team is out</h2><p className="text-sm text-white/60 mt-1">Stick around for the finale.</p></>
           : status.phase === "intro" ? <><p className="text-5xl mb-2">🪂</p><h2 className="text-2xl font-black">Worms dropping in…</h2><p className="text-sm text-white/60 mt-1">Find your team on the big screen.</p></>
           : status.playing === status.teamName && (status.phase === "settle" || status.phase === "resolve") ? <><p className="text-5xl mb-2">💥</p><h2 className="text-2xl font-black">Waiting for the dust to settle…</h2><p className="text-sm text-white/60 mt-1">Let&apos;s see what that did.</p></>
-          : <><p className="text-[10px] font-mono tracking-[0.2em] text-white/50">NOW PLAYING</p><h2 className="text-3xl font-black mt-1" style={{ color: status.playingColor }}>{status.playing}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. Plan your revenge.</p></>}
+          : <><p className="text-[11px] font-mono tracking-[0.2em] text-white/60">NOW PLAYING</p><h2 className="text-3xl font-black mt-1" style={{ color: status.playingColor }}>{status.playing}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. Plan your revenge.</p></>}
       </div>
       {teamBars}
     </>);
@@ -542,18 +564,19 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   const w = WORM_WEAPON[status.weapon];
   const ammo = status.ammo[status.weapon];
   const wind = Math.round(status.wind * 100);
-  const fireLabel = status.sheep ? "BOOM" : status.targeting ? "MARK" : status.jet > 0 ? "STOP" : w.mode === "charge" || (status.weapon === "homing" && !status.targeting) ? "FIRE" : status.weapon === "skip" ? "SKIP" : "USE";
+  const starting = status.phase === "turnstart";
+  const fireLabel = starting ? "READY…" : status.sheep ? "BOOM" : status.targeting ? "MARK" : status.jet > 0 ? "STOP" : w.mode === "charge" || (status.weapon === "homing" && !status.targeting) ? "FIRE" : status.weapon === "skip" ? "SKIP" : "USE";
   return shell(<div className="worms-play">
     <div className="worms-center">
     <div className="w-full max-w-[420px] flex items-center justify-between">
       {header}
       <div className="text-right">
         <div className="text-3xl font-black tabular-nums" style={{ color: status.retreat ? "#ffb020" : status.timer <= 5 ? "#ff6a6a" : "#fff" }}>{status.timer}</div>
-        <div className="text-[9px] font-mono tracking-widest text-white/50">{status.retreat ? "RETREAT!" : `WIND ${wind === 0 ? "—" : `${wind < 0 ? "◀" : ""}${Math.abs(wind)}${wind > 0 ? "▶" : ""}`}`}</div>
+        <div className="text-[11px] font-mono tracking-widest text-white/60">{status.retreat ? "RETREAT!" : `WIND ${wind === 0 ? "—" : `${wind < 0 ? "◀" : ""}${Math.abs(wind)}${wind > 0 ? "▶" : ""}`}`}</div>
       </div>
     </div>
     <div className="w-full max-w-[420px] flex flex-col items-center gap-2">
-      <p className="text-[10px] font-mono tracking-[0.2em] text-white/50">YOUR WORM</p>
+      <p className="text-[11px] font-mono tracking-[0.2em] text-white/60">{starting ? "GET READY" : "YOUR WORM"}</p>
       <h2 className="text-2xl font-black -mt-1" style={{ color }}>{status.wormName}</h2>
       <button disabled={status.retreat || status.charging} onClick={() => setSheet(true)} className="worms-card w-full flex items-center gap-3 rounded-2xl border-2 bg-white/[0.06] disabled:opacity-50" style={{ borderColor: color }}>
         <span className="text-3xl">{w.icon}</span>
@@ -573,7 +596,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
       </div>
       <div className="flex flex-col items-center gap-3">
         <HoldButton k="jump" roomCode={roomCode} className="worms-act w-[88px] h-[52px] !text-sm">JUMP</HoldButton>
-        <HoldButton k="fire" roomCode={roomCode} className="worms-fire" style={{ background: `conic-gradient(#ff5a2a ${status.power * 360}deg, #ffd23f 0)`, boxShadow: `0 6px 0 #8a4a00, 0 0 ${10 + status.power * 40}px #ffb020aa` }}>
+        <HoldButton k="fire" roomCode={roomCode} className="worms-fire" style={{ opacity: starting ? 0.55 : 1, background: `conic-gradient(#ff5a2a ${status.power * 360}deg, #ffd23f 0)`, boxShadow: `0 6px 0 #8a4a00, 0 0 ${10 + status.power * 40}px #ffb020aa` }}>
           <span className="absolute inset-[8px] rounded-full flex items-center justify-center" style={{ background: status.charging ? "#fff2c0" : "#ffe48a" }}>{fireLabel}</span>
         </HoldButton>
       </div>
@@ -595,13 +618,14 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
 }
 
 // ─── Controller Router ──────────────────────────────────────────────────────
-function Controller({ player, roomCode, initialGame, initialSide }: { player: Player; roomCode: string; initialGame: string; initialSide: "left" | "right" | null }) {
+function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [gameActive, setGameActive] = useState(Boolean(initialGame));
   const [gameName, setGameName] = useState(initialGame);
   const [snakeStatus, setSnakeStatus] = useState<SlitherStatus | null>(null);
-  const pongSide = initialSide;
+  const [pongStatus, setPongStatus] = useState<PongStatus | null>(null);
+  const [dashStatus, setDashStatus] = useState<DashStatus | null>(null);
   const [polarStatus, setPolarStatus] = useState<PolarStatus | null>(null);
   const [wormsStatus, setWormsStatus] = useState<WormsStatus | null>(null);
 
@@ -633,6 +657,8 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     };
     socket.on("slither_status", onSnakeStatus);
     socket.on("polar_status", setPolarStatus);
+    socket.on("pong_status", setPongStatus);
+    socket.on("dash_status", setDashStatus);
     socket.on("worms_status", setWormsStatus);
     socket.on("game_started", onGameStarted);
     socket.on("player_died", onDied);
@@ -642,6 +668,8 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return () => {
       socket.off("slither_status", onSnakeStatus);
       socket.off("polar_status", setPolarStatus);
+      socket.off("pong_status", setPongStatus);
+      socket.off("dash_status", setDashStatus);
       socket.off("worms_status", setWormsStatus);
       socket.off("game_started", onGameStarted);
       socket.off("player_died", onDied);
@@ -664,16 +692,17 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 text-center px-6">
       <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">Nice run, {player.name}.</h1>
       <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus.score}</strong></div><div><span>ELIMINATIONS</span><strong>{snakeStatus.kills}</strong></div></div>
-      <p className="text-sm text-white/50">Check the big screen for the winner.<br />The host can start a rematch.</p>
+      <p className="text-sm text-white/60">Check the big screen for the winner.</p>
+      <button onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-emerald-300 text-[#09221b]">Play again</button>
     </div>;
   }
   if (dead) {
     return (
       <div className="h-[100dvh] flex flex-col items-center justify-center py-10 px-6 bg-[#06060e] text-white gap-8">
         <div className="text-center">
-          <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-red-400/60 mb-4">Game Over</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-red-400/60 mb-4">Game Over</p>
           <h1 className="text-5xl font-black text-red-400 mb-2">DEFEATED</h1>
-          <p className="text-2xl text-white/50">
+          <p className="text-2xl text-white/60">
             Score <span className="font-bold text-white">{finalScore}</span>
           </p>
         </div>
@@ -685,12 +714,12 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
           >
             {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Respawn in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
           </button>
-          <button
+          {!lead && <button
             onClick={handleBackToGallery}
-            className="py-3 rounded-2xl font-medium text-xs uppercase tracking-wider bg-white/[0.03] border border-white/[0.06] text-white/40 hover:text-white/70 hover:border-white/20 console-btn-press"
+            className="py-3 rounded-2xl font-medium text-xs uppercase tracking-wider bg-white/[0.03] border border-white/[0.06] text-white/60 hover:text-white/70 hover:border-white/20 console-btn-press"
           >
             ← Lobby
-          </button>
+          </button>}
         </div>
       </div>
     );
@@ -698,7 +727,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
 
   // ── Gallery remote ────────────────────────────────────────────────────
   if (!gameActive) {
-    return <RemoteControl player={player} roomCode={roomCode} />;
+    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} />;
   }
 
   // ── Shared header for all game controllers ────────────────────────────
@@ -709,7 +738,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
         style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
       />
       <span className="text-white/80 font-bold text-sm">{player.name}</span>
-      <span className="text-white/15 text-[10px] font-mono ml-1 tracking-wider">R{roomCode}</span>
+      <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
     </div>
   );
 
@@ -718,7 +747,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <PaddleController roomCode={roomCode} side={pongSide} />
+        <PaddleController roomCode={roomCode} status={pongStatus} />
         <div />
       </div>
     );
@@ -729,8 +758,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/15">Tap to Jump</p>
-        <DashController roomCode={roomCode} />
+        <DashController roomCode={roomCode} status={dashStatus} />
         <div />
       </div>
     );
@@ -752,10 +780,10 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
       <div className="text-center mt-6 landscape:mt-0">
         <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div><div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
         <div className="snake-phone-meter"><i style={{ width: `${snakeStatus?.boost ?? 0}%` }} /></div>
-        <p className="text-[10px] text-emerald-100/50">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
+        <p className="text-[11px] text-emerald-100/80">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
       </div>
       <JoystickController roomCode={roomCode} />
-      <p className="text-[9px] tracking-widest text-white/40 pb-2 landscape:absolute landscape:bottom-1 landscape:left-0 landscape:right-0 landscape:text-center landscape:pb-0">STEER WITH YOUR LEFT THUMB · HOLD ⚡ TO BOOST</p>
+      <p className="text-[11px] tracking-widest text-white/60 pb-2 landscape:absolute landscape:bottom-1 landscape:left-0 landscape:right-0 landscape:text-center landscape:pb-0">STEER WITH YOUR LEFT THUMB · HOLD ⚡ TO BOOST</p>
     </div>
   );
 }
@@ -767,6 +795,7 @@ function JoinForm() {
   const searchParams = useSearchParams();
   const [code, setCode] = useState(searchParams.get("code") ?? "");
   const [name, setName] = useState("");
+  const [resuming, setResuming] = useState(false);
   const [error, setError] = useState("");
   const [joining, setJoining] = useState(false);
   const [connStatus, setConnStatus] = useState<ConnStatus>(() => {
@@ -780,9 +809,7 @@ function JoinForm() {
   const [joinedRoom, setJoinedRoom] = useState<string>("");
   const [initialGame, setInitialGame] = useState("");
   const [session, setSession] = useState<SessionState | null>(null);
-  const [side, setSide] = useState<"left" | "right" | null>(null);
-  const revisionRef = useRef(-1);
-  const reconnectRef = useRef<{ roomCode: string; playerName: string } | null>(null);
+  const reconnectRef = useRef<JoinRequest | null>(null);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = [...code.split("").slice(0, 4)];
@@ -790,14 +817,16 @@ function JoinForm() {
 
   useEffect(() => {
     const socket = getSocket();
+    // A reloaded page goes straight back to its seat, unless the link names another room.
+    const back = savedRoom(), linked = new URLSearchParams(window.location.search).get("code");
+    const known = savedName();
+    if (back && (!linked || linked === back)) reconnectRef.current = { roomCode: back, playerName: known, ...seatKeys(), resume: true };
+    const frame = requestAnimationFrame(() => { setName(current => current || known); setResuming(Boolean(reconnectRef.current)); });
     socket.connect();
 
     socket.on("session_state", state => {
-      if (revisionRef.current !== state.revision) setSide(null);
-      revisionRef.current = state.revision;
       setSession(state);
     });
-    socket.on("pong_side", ({ side }) => setSide(side));
     socket.on("connect", () => {
       setConnStatus("connected");
       if (reconnectRef.current) socket.emit("player_join", reconnectRef.current);
@@ -811,31 +840,33 @@ function JoinForm() {
 
     socket.on("join_success", ({ player, roomCode: rc, gameName }) => {
       setInitialGame(gameName ?? "");
-      reconnectRef.current = { roomCode: rc, playerName: player.name };
+      reconnectRef.current = { roomCode: rc, playerName: player.name, ...seatKeys() };
+      saveRoom(rc); setResuming(false);
       setError("");
       setJoining(false);
       setJoinedPlayer(player);
       setJoinedRoom(rc);
     });
 
-    socket.on("join_error", ({ message }) => {
-      setJoinedPlayer(null); reconnectRef.current = null;
+    socket.on("join_error", ({ message, resume }) => {
+      setJoinedPlayer(null); reconnectRef.current = null; saveRoom(null); setResuming(false);
+      if (resume) return; // The old room is gone: just show the join form.
       setJoining(false);
       setError(message);
     });
 
     socket.on("room_closed", () => {
-      reconnectRef.current = null; setSession(null);
+      reconnectRef.current = null; saveRoom(null); setSession(null);
       setJoinedPlayer(null);
       setError("The host closed the room.");
     });
 
     return () => {
+      cancelAnimationFrame(frame);
       socket.off("connect");
       socket.off("connect_error");
       socket.off("disconnect");
       socket.off("session_state");
-      socket.off("pong_side");
       socket.off("join_success");
       socket.off("join_error");
       socket.off("room_closed");
@@ -864,10 +895,17 @@ function JoinForm() {
     if (code.length !== 4) { setError("Enter all 4 digits."); return; }
     setError("");
     setJoining(true);
+    saveName(name.trim());
     getSocket().emit("player_join", {
       roomCode: code,
-      playerName: name.trim() || "Player",
+      playerName: name.trim(),
+      ...seatKeys(),
     });
+  };
+
+  const leave = () => {
+    getSocket().emit("player_leave", {});
+    reconnectRef.current = null; saveRoom(null); setSession(null); setJoinedPlayer(null);
   };
 
   if (joinedPlayer) {
@@ -877,9 +915,10 @@ function JoinForm() {
     return <div className="remote-shell">
       <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span>Room {joinedRoom}</span>
         {session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
+        {!session?.gameName && <button onClick={leave}>Leave</button>}
       </div>
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
-        <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} initialSide={side} />
+        <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} />
       </div>
       {session && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} />}
     </div>;
@@ -893,24 +932,24 @@ function JoinForm() {
   const { dot, label, ring } = statusConfig[connStatus];
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center px-6 py-12 bg-[#06060e]">
+    <main className="h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']">
       <div className="mb-8 text-center">
       <Link href="/host" className="absolute top-4 right-4 text-xs text-white/60 z-10">Use as host</Link>
         <p className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.3)]">🎮</p>
         <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
           NexusPlay
         </h1>
-        <p className="text-white/20 text-xs mt-2 font-mono tracking-wider uppercase">Join Room</p>
+        <p className="text-white/60 text-xs mt-2 font-mono tracking-wider uppercase">Join Room</p>
       </div>
 
-      <div className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 ${ring}`}>
+      <div className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 ${ring}`}>
         <span className={`w-2 h-2 rounded-full ${dot}`} style={{ color: connStatus === "connected" ? "#34d399" : connStatus === "error" ? "#f87171" : "#fbbf24" }} />
         {label}
       </div>
 
       <div className="w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
         <div className="mb-5">
-          <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mb-3">
+          <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Name
           </label>
           <input
@@ -921,12 +960,12 @@ function JoinForm() {
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleJoin()}
             className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3 text-white text-sm
-              placeholder-white/10 focus:outline-none focus:border-violet-500/40 transition-all duration-200"
+              placeholder-white/40 focus:outline-none focus:border-violet-500/40 transition-all duration-200"
           />
         </div>
 
         <div className="mb-6">
-          <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mb-3">
+          <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Room Code
           </label>
           <div className="flex gap-3 justify-center">
@@ -964,22 +1003,22 @@ function JoinForm() {
 
         <button
           onClick={handleJoin}
-          disabled={joining || code.length !== 4 || connStatus === "error"}
+          disabled={joining || resuming || code.length !== 4 || connStatus === "error"}
           className="w-full py-4 rounded-2xl font-bold text-sm uppercase tracking-wider transition-all duration-200
             bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500
             text-white shadow-[0_0_20px_rgba(139,92,246,0.2)] hover:shadow-[0_0_30px_rgba(139,92,246,0.4)]
             disabled:opacity-30 disabled:cursor-not-allowed disabled:shadow-none console-btn-press"
         >
-          {joining ? (
+          {joining || resuming ? (
             <span className="flex items-center justify-center gap-2">
               <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              Joining
+              {resuming ? "Rejoining" : "Joining"}
             </span>
           ) : "Join Game →"}
         </button>
       </div>
 
-      <p className="mt-6 text-[10px] text-white/10 font-mono text-center">
+      <p className="mt-6 text-[11px] text-white/60 font-mono text-center">
         Ask the host for the 4-digit code on screen
       </p>
     </main>

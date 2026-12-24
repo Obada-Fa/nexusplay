@@ -1,10 +1,10 @@
 "use client";
 import type { RemoteCommand, SessionState } from "@/types/socket";
 
-export function SessionMenu({ state, enabled, command }: { state: SessionState; enabled: boolean; command: (action: RemoteCommand) => void }) {
+export function SessionMenu({ state, enabled, command, zoom = 1 }: { zoom?: number; state: SessionState; enabled: boolean; command: (action: RemoteCommand) => void }) {
   if (!state.paused) return null;
   return <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Game paused">
-    <div className="session-panel">
+    <div className="session-panel" style={{ zoom }}>
       <p className="text-xs uppercase tracking-widest text-violet-300">{state.gameName} · Paused</p>
       <h2 className="text-2xl font-bold">{state.confirm ? `${state.confirm === "restart" ? "Restart game" : "Return to lobby"}?` : "Game menu"}</h2>
       {!enabled ? <p>{state.controllerName || "The host"} controls this menu.</p> : state.confirm ? <>

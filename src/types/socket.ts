@@ -7,6 +7,9 @@ export interface Player {
   joinedAt: number;
 }
 
+/** `playerKey` lives on the phone and `tabKey` in the tab: together they give a returning phone its seat back. */
+export interface JoinRequest { roomCode: string; playerName: string; playerKey?: string; tabKey?: string; resume?: boolean }
+
 export type RemoteCommand = "menu" | "resume" | "restart" | "lobby" | "up" | "down" | "select" | "confirm" | "cancel";
 export interface SessionState {
   controllerId: string | null;
@@ -31,9 +34,12 @@ export interface ClientToServerEvents {
   worms_input: (payload: { roomCode: string; action: WormsAction }) => void;
   slither_status: (payload: SlitherStatus) => void;
   polar_status: (payload: PolarStatus) => void;
+  pong_status: (payload: PongStatus) => void;
+  dash_status: (payload: DashStatus) => void;
   polar_action: (payload: { roomCode: string; action: PolarAction }) => void;
   host_create_room: (payload: { roomCode: string }) => void;
-  player_join: (payload: { roomCode: string; playerName: string }) => void;
+  player_join: (payload: JoinRequest) => void;
+  player_leave: (payload: Record<string, never>) => void;
   
   // Gallery navigation (phone → server → host)
   gallery_navigate: (payload: { roomCode: string; direction: "left" | "right" }) => void;
@@ -59,9 +65,6 @@ export interface ClientToServerEvents {
   // Pong paddle movement (controller → host)
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
 
-  // Host tells server which side a player controls in pong
-  assign_pong_side: (payload: { roomCode: string; playerId: string; side: "left" | "right" }) => void;
-
   // Host tells server the game ended (back to gallery)
   game_ended: (payload: { roomCode: string }) => void;
 
@@ -77,12 +80,17 @@ export interface ServerToClientEvents {
   player_worms_input: (payload: { playerId: string; action: WormsAction }) => void;
   slither_status: (payload: SlitherStatus) => void;
   polar_status: (payload: PolarStatus) => void;
+  pong_status: (payload: PongStatus) => void;
+  dash_status: (payload: DashStatus) => void;
   player_polar_action: (payload: { playerId: string; action: PolarAction }) => void;
   room_created: (payload: { roomCode: string }) => void;
   join_success: (payload: { player: Player; roomCode: string; gameName?: string }) => void;
-  join_error: (payload: { message: string }) => void;
+  join_error: (payload: { message: string; resume?: boolean }) => void;
   player_joined: (payload: { player: Player; totalPlayers: number }) => void;
   player_left: (payload: { playerId: string; totalPlayers: number }) => void;
+  // A phone dropped but its seat is held, then it came back.
+  player_away: (payload: { playerId: string }) => void;
+  player_back: (payload: { playerId: string }) => void;
   room_closed: (payload: { message: string }) => void;
 
   // Gallery events (server → host)
@@ -105,9 +113,6 @@ export interface ServerToClientEvents {
 
   // Pong paddle movement relayed (server → host)
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
-
-  // Pong side assignment (server → player)
-  pong_side: (payload: { side: "left" | "right" }) => void;
 
   // Game ended (server → all players)
   game_ended: () => void;
@@ -157,20 +162,12 @@ export interface FoodOrb {
 
 export type PaddleDir = "up" | "down" | "stop";
 
-export interface PongState {
-  leftPaddleY: number;
-  rightPaddleY: number;
-  ballX: number;
-  ballY: number;
-  ballVx: number;
-  ballVy: number;
-  leftScore: number;
-  rightScore: number;
-  leftPlayerId: string | null;
-  rightPlayerId: string | null;
-  leftPlayerName: string;
-  rightPlayerName: string;
+export interface PongStatus {
+  playerId: string; phase: "serve" | "playing" | "over"; side: "left" | "right" | null; score: number; rival: string; rivalScore: number;
+  won: boolean; winner: string | null; canRematch: boolean; playing: string;
 }
+
+export interface DashStatus { playerId: string; running: boolean; score: number; best: number; newBest: boolean; canRetry: boolean }
 
 export interface DashObstacle {
   x: number;
@@ -189,26 +186,13 @@ export interface DashParticle {
   size: number;
 }
 
-export interface DashState {
-  cubeY: number;
-  cubeVy: number;
-  cubeOnGround: boolean;
-  obstacles: DashObstacle[];
-  score: number;
-  running: boolean;
-  particles: DashParticle[];
-  groundY: number;
-  cubeSize: number;
-  hueShift: number;
-}
-
 // ─── PolarBash (Crash Bash "Polar Push" replica) ────────────────────────────
 
 export interface PolarStatus {
   playerId: string; phase: string; stage: string; round: number; clock: number;
   seated: boolean; slot: number; color: string; cls: string;
   alive: boolean; stamina: number; power: boolean; wins: number; ready: boolean; countdown: number;
-  roundWinner: string | null; champion: string | null; isChampion: boolean; canRematch: boolean;
+  roundWinner: string | null; champion: string | null; isChampion: boolean; canRematch: boolean; lead: boolean;
 }
 
 export type PolarAction = { kind: "ready" } | { kind: "class"; value: string } | { kind: "stage"; dir: 1 | -1 };

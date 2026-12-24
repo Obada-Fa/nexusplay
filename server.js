@@ -50,6 +50,9 @@ const httpServer = createServer((req, res) => {
 });
 
 const io = new Server(httpServer, {
+  // Notice a dead phone in about 10 s, not 45: its seat is held, so a false alarm costs nothing.
+  pingInterval: 5000,
+  pingTimeout: 6000,
   cors: {
     // Allow ALL origins in local dev — phones on the LAN will have a
     // different origin (e.g. http://192.168.x.x:3000) that would otherwise
@@ -60,11 +63,35 @@ const io = new Server(httpServer, {
 });
 
 function session(room) {
-  const controller = room.players.values().next().value;
+  const controller = mainRemote(room);
   return { ...room.session, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
 function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); }
-function controls(room, socket) { return room && (room.hostSocketId === socket.id || (socket.data.roomCode && room.players.keys().next().value === socket.id)); }
+function controls(room, socket) { return room && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
+// The first player whose phone is connected; a held seat takes the remote back when its phone returns.
+function mainRemote(room) { for (const p of room.players.values()) if (room.seats.get(p.id).socketId) return p; }
+
+// ─── Seats ───────────────────────────────────────────────────────────────────
+// A phone that locks, reloads or loses Wi-Fi keeps its player for SEAT_HOLD_MS.
+// player.id is the first socket's id and never changes; later sockets join the
+// Socket.io room of that name, so io.to(player.id) always reaches the phone.
+const SEAT_HOLD_MS = Number(process.env.SEAT_HOLD_MS || 45000);
+const isKey = k => typeof k === "string" && k.length >= 16 && k.length <= 64;
+function removePlayer(roomCode, room, playerId) {
+  const player = room.players.get(playerId);
+  if (!player) return;
+  clearTimeout(room.seats.get(playerId).timer);
+  room.players.delete(playerId); room.seats.delete(playerId);
+  broadcast(room);
+  console.log(`[P] ${player.name} left room ${roomCode}`);
+  io.to(room.hostSocketId).emit("player_left", { playerId, totalPlayers: room.players.size });
+}
+function findSeat(room, playerKey, tabKey) {
+  if (!isKey(playerKey)) return null;
+  const mine = [...room.seats].filter(([, seat]) => seat.playerKey === playerKey);
+  // The same tab may take over a connection that hasn't timed out yet; another tab is another player.
+  return (mine.find(([, seat]) => isKey(tabKey) && seat.tabKey === tabKey) ?? mine.find(([, seat]) => !seat.socketId))?.[0] ?? null;
+}
 
 // ─── Connection handler ───────────────────────────────────────────────────────
 io.on("connection", (socket) => {
@@ -88,6 +115,7 @@ io.on("connection", (socket) => {
     rooms.set(roomCode, {
       hostSocketId: socket.id,
       players: new Map(),
+      seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
       currentGame: null,
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0 },
     });
@@ -102,19 +130,38 @@ io.on("connection", (socket) => {
   });
 
   // ── PLAYER: Joins a room ──────────────────────────────────────────────────
-  socket.on("player_join", ({ roomCode, playerName }) => {
+  socket.on("player_join", ({ roomCode, playerName, playerKey, tabKey, resume }) => {
     const room = rooms.get(roomCode);
 
     if (!room) {
-      socket.emit("join_error", { message: `Room "${roomCode}" not found. Check the code and try again.` });
+      socket.emit("join_error", { resume: Boolean(resume), message: `Room "${roomCode}" not found. Check the code and try again.` });
       return;
     }
 
     if (socket.data.roomCode) {
-      const existing = room.players.get(socket.id);
+      const existing = room.players.get(socket.data.playerId);
       if (existing) socket.emit("join_success", { player: existing, roomCode });
       else socket.emit("join_error", { message: "Already connected to a room. Reload to switch rooms." });
       return;
+    }
+    const seatId = findSeat(room, playerKey, tabKey);
+    if (seatId) {
+      const seat = room.seats.get(seatId), player = room.players.get(seatId);
+      const old = seat.socketId && io.sockets.sockets.get(seat.socketId);
+      clearTimeout(seat.timer);
+      Object.assign(seat, { socketId: socket.id, tabKey, timer: null });
+      if (old) { old.data = {}; old.disconnect(true); }
+      socket.data.roomCode = roomCode; socket.data.isHost = false; socket.data.playerId = seatId;
+      socket.join([roomCode, seatId]);
+      console.log(`[P] ${player.name} is back in room ${roomCode}`);
+      socket.emit("join_success", { player, roomCode, gameName: room.currentGame?.gameName ?? "" });
+      broadcast(room);
+      io.to(room.hostSocketId).emit("player_back", { playerId: seatId });
+      return;
+    }
+    if (resume) { socket.emit("join_error", { message: "Your seat was released. Join again.", resume: true }); return; }
+    if (room.players.size >= 8) { // A held seat gives way to someone who is here.
+      for (const [id, seat] of room.seats) if (!seat.socketId) { removePlayer(roomCode, room, id); break; }
     }
     if (room.players.size >= 8) {
       socket.emit("join_error", { message: "This room is full (8 players). Wait for a spot to open." });
@@ -129,7 +176,9 @@ io.on("connection", (socket) => {
     };
 
     room.players.set(socket.id, player);
-    socket.join(roomCode);
+    room.seats.set(socket.id, { playerKey: isKey(playerKey) ? playerKey : null, tabKey, socketId: socket.id, timer: null });
+    socket.data.playerId = socket.id;
+    socket.join([roomCode, socket.id]);
 
     // Tag the socket so we can find its room on disconnect
     socket.data.roomCode = roomCode;
@@ -160,7 +209,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || room.currentGame) return;
     io.to(room.hostSocketId).emit("gallery_navigate", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
       direction,
     });
   });
@@ -170,7 +219,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || room.currentGame) return;
     io.to(room.hostSocketId).emit("gallery_select", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
     });
   });
 
@@ -210,9 +259,9 @@ io.on("connection", (socket) => {
     if (angle !== null && (typeof angle !== "number" || !Number.isFinite(angle))) return;
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_steer", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
       angle,
     });
   });
@@ -221,18 +270,18 @@ io.on("connection", (socket) => {
   socket.on("boost_start", ({ roomCode }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_boost_start", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
     });
   });
 
   socket.on("boost_end", ({ roomCode }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_boost_end", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
     });
   });
 
@@ -240,9 +289,9 @@ io.on("connection", (socket) => {
   socket.on("pong_move", ({ roomCode, direction }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_pong_move", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
       direction,
     });
   });
@@ -251,9 +300,9 @@ io.on("connection", (socket) => {
   socket.on("respawn_request", ({ roomCode }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_respawn_request", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
     });
   });
 
@@ -261,9 +310,9 @@ io.on("connection", (socket) => {
   socket.on("dash_jump", ({ roomCode }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_dash_jump", {
-      playerId: socket.id,
+      playerId: socket.data.playerId,
     });
   });
 
@@ -298,12 +347,6 @@ io.on("connection", (socket) => {
     io.to(roomCode).emit("game_ended");
   });
 
-  // ── HOST: Assign pong side to a player ───────────────────────────────────
-  socket.on("assign_pong_side", ({ playerId, side }) => {
-    if (!socket.data.isHost || !rooms.get(socket.data.roomCode)?.players.has(playerId)) return;
-    io.to(playerId).emit("pong_side", { side });
-  });
-
   socket.on("slither_status", (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
@@ -316,15 +359,29 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
+  for (const event of ["pong_status", "dash_status"]) socket.on(event, (payload) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
+    io.to(payload.playerId).volatile.emit(event, payload);
+  });
+
+  // ── CONTROLLER: Leaves on purpose, so the seat is free at once ───────────
+  socket.on("player_leave", () => {
+    const { roomCode, playerId } = socket.data, room = rooms.get(roomCode);
+    if (!room || !room.players.has(playerId)) return;
+    socket.leave(roomCode); socket.leave(playerId); socket.data = {};
+    removePlayer(roomCode, room, playerId);
+  });
+
   // ── CONTROLLER: PolarBash lobby actions (ready, bear class, stage) ──────
   socket.on("polar_action", ({ roomCode, action }) => {
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     const valid = action && (action.kind === "ready"
       || (action.kind === "class" && typeof action.value === "string")
       || (action.kind === "stage" && (action.dir === 1 || action.dir === -1)));
     if (!valid) return;
-    io.to(room.hostSocketId).emit("player_polar_action", { playerId: socket.id, action });
+    io.to(room.hostSocketId).emit("player_polar_action", { playerId: socket.data.playerId, action });
   });
 
   socket.on("worms_status", (payload) => {
@@ -337,14 +394,14 @@ io.on("connection", (socket) => {
   const WORMS_KEYS = ["left", "right", "up", "down", "fire", "jump", "backflip"];
   socket.on("worms_input", ({ roomCode, action }) => {
     const room = rooms.get(roomCode);
-    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode || !action) return;
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action) return;
     const valid = (action.kind === "key" && WORMS_KEYS.includes(action.key) && typeof action.down === "boolean")
       || (action.kind === "weapon" && typeof action.id === "string" && action.id.length < 20)
       || (action.kind === "fuse" && Number.isInteger(action.value) && action.value >= 1 && action.value <= 5)
       || action.kind === "ready"
       || (action.kind === "lobby" && ["theme", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1));
     if (!valid) return;
-    io.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.id, action });
+    io.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.data.playerId, action });
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────
@@ -361,26 +418,24 @@ io.on("connection", (socket) => {
       // Host left — tear down the room and notify all players
       console.log(`[R] Host left room ${roomCode} — dissolving room.`);
       io.to(roomCode).emit("room_closed", { message: "The host disconnected. Room closed." });
-      for (const id of room.players.keys()) {
-        const playerSocket = io.sockets.sockets.get(id);
-        if (playerSocket) { playerSocket.leave(roomCode); delete playerSocket.data.roomCode; delete playerSocket.data.isHost; }
+      for (const [id, seat] of room.seats) {
+        clearTimeout(seat.timer);
+        const playerSocket = io.sockets.sockets.get(seat.socketId);
+        if (playerSocket) { playerSocket.leave(roomCode); if (id !== playerSocket.id) playerSocket.leave(id); playerSocket.data = {}; }
       }
       rooms.delete(roomCode);
       return;
     }
 
-    // Player left
-    const player = room.players.get(socket.id);
-    if (player) {
-      room.players.delete(socket.id);
-      broadcast(room);
-      console.log(`[P] ${player.name} left room ${roomCode}`);
-
-      io.to(room.hostSocketId).emit("player_left", {
-        playerId: socket.id,
-        totalPlayers: room.players.size,
-      });
-    }
+    const seat = room.seats.get(socket.data.playerId);
+    if (!seat || seat.socketId !== socket.id) return;
+    if (!seat.playerKey) { removePlayer(roomCode, room, socket.data.playerId); return; }
+    const { playerId } = socket.data;
+    seat.socketId = null;
+    seat.timer = setTimeout(() => removePlayer(roomCode, room, playerId), SEAT_HOLD_MS);
+    console.log(`[P] ${room.players.get(playerId).name} dropped; seat held in room ${roomCode}`);
+    broadcast(room);
+    io.to(room.hostSocketId).emit("player_away", { playerId });
   });
 });
 

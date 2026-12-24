@@ -8,11 +8,16 @@ import { SessionMenu } from "@/components/session-menu";
 import { GameIcon } from "@/components/game-icons";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import QRCode from "qrcode";
+import { GAMES } from "@/lib/games";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { SnakeState, GameInfo, PongState, PaddleDir, DashState, DashObstacle } from "@/types/socket";
+import type { SnakeState } from "@/types/socket";
 
 import { createSnake, SlitherEngine } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
+import { PongEngine, PONG } from "@/lib/pong/engine";
+import { renderPong } from "@/lib/pong/render";
+import { DashEngine, DASH } from "@/lib/dash/engine";
+import { renderDash } from "@/lib/dash/render";
 import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
@@ -21,45 +26,6 @@ import { WormsRenderer } from "@/lib/worms/render";
 import { WormsAudio } from "@/lib/worms/audio";
 import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
 import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
-
-// ─── Game Registry ──────────────────────────────────────────────────────────
-const GAMES: GameInfo[] = [
-  {
-    id: "snake",
-    name: "SlitherPlay",
-    icon: "🐍",
-    description: "A neon snake showdown. Collect, cut off, boost. 2–4 is the sweet spot. Up to 8 players.",
-    color: "#8b5cf6",
-  },
-  {
-    id: "dash",
-    name: "DashZone",
-    icon: "🔷",
-    description: "Tap to jump. Dodge obstacles. One-button rhythm runner.",
-    color: "#ef4444",
-  },
-  {
-    id: "pong",
-    name: "PongArena",
-    icon: "🏓",
-    description: "Two-player paddle battle. First to 5 wins.",
-    color: "#f59e0b",
-  },
-  {
-    id: "polarbash",
-    name: "PolarBash",
-    icon: "🐻‍❄️",
-    description: "Ram polar bears off shrinking ice. Last bear standing wins.",
-    color: "#38bdf8",
-  },
-  {
-    id: "worms",
-    name: "WormBlitz",
-    icon: "🪱",
-    description: "Turn-based artillery war. Destructible worlds, 15 weapons, up to 4 teams.",
-    color: "#f472b6",
-  },
-];
 
 // Home-screen extras: real gameplay captures live in public/games.
 const GAME_META: Record<string, { preview: string; tagline: string; players: string; tags: string[] }> = {
@@ -74,26 +40,6 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
 const WORMS_KEYMAP: Record<string, WormsKey> = {
   ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "fire", Enter: "jump", Backspace: "backflip",
 };
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-// ─── Pong Constants ──────────────────────────────────────────────────────────
-const PADDLE_WIDTH = 14;
-const PADDLE_HEIGHT = 90;
-const BALL_SIZE = 8;
-const PADDLE_SPEED = 5;
-const BALL_SPEED_X = 4;
-const WIN_SCORE = 5;
-const PONG_MARGIN = 30;
-
-// ─── DashZone Constants ─────────────────────────────────────────────────────
-const DASH_CUBE_SIZE = 32;
-const DASH_GRAVITY = 0.75;
-const DASH_JUMP_VEL = -13;
-const DASH_SCROLL = 7;
-const DASH_OBSTACLE_MIN_GAP = 220;
-const DASH_OBSTACLE_MAX_GAP = 420;
-const DASH_GROUND_PCT = 0.25;
-const DASH_COLORS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
 
 type PolarHud = {
   phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
@@ -150,7 +96,6 @@ export default function HostPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);
   const snakeLoopRef = useRef<((timestamp: number) => void) | null>(null);
-  const pongLoopRef = useRef<(() => void) | null>(null);
   
   const snakesRef = useRef<Map<string, SnakeState>>(new Map());
   const slitherRef = useRef<SlitherEngine | null>(null);
@@ -159,24 +104,11 @@ export default function HostPage() {
   const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, feed: [] as string[] });
   const lastTimeRef = useRef<number>(0);
 
-  const pongInputRef = useRef<Map<string, PaddleDir>>(new Map());
-  const pongInitializedRef = useRef(false);
-  const pongStateRef = useRef<PongState>({
-    leftPaddleY: 0, rightPaddleY: 0,
-    ballX: 0, ballY: 0,
-    ballVx: BALL_SPEED_X, ballVy: 0,
-    leftScore: 0, rightScore: 0,
-    leftPlayerId: null, rightPlayerId: null,
-    leftPlayerName: "Player 1", rightPlayerName: "AI",
-  });
-
-  const dashStateRef = useRef<DashState>({
-    cubeY: 0, cubeVy: 0, cubeOnGround: true,
-    obstacles: [], score: 0, running: false,
-    particles: [], groundY: 0, cubeSize: DASH_CUBE_SIZE, hueShift: 0,
-  });
-  const dashInitializedRef = useRef(false);
-  const dashLoopRef = useRef<(() => void) | null>(null);
+  const pongRef = useRef<PongEngine | null>(null);
+  const dashRef = useRef<DashEngine | null>(null);
+  const dashBestRef = useRef(0);
+  const [away, setAway] = useState<Player[]>([]);
+  const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
   const [polarHud, setPolarHud] = useState<PolarHud | null>(null);
@@ -187,6 +119,11 @@ export default function HostPage() {
   // Sync ref with state
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
+  const slitherAgain = useCallback(() => {
+    slitherRef.current?.reset();
+    getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
+  }, []);
+
   // ─── QR Code generation ──────────────────────────────────────────────────
   useEffect(() => {
     if (!roomCode) return;
@@ -243,42 +180,34 @@ export default function HostPage() {
       slitherRef.current?.spawn(newSnake);
       setPlayerCount(snakesRef.current.size);
 
-      if (activeGameRef.current === "pong") {
-        const state = pongStateRef.current;
-        if (!state.leftPlayerId) {
-          state.leftPlayerId = player.id;
-          state.leftPlayerName = player.name;
-          socket.emit("assign_pong_side", { roomCode, playerId: player.id, side: "left" });
-        } else if (!state.rightPlayerId) {
-          state.rightPlayerId = player.id;
-          state.rightPlayerName = player.name;
-          socket.emit("assign_pong_side", { roomCode, playerId: player.id, side: "right" });
-        }
-      }
-
+      pongRef.current?.addPlayer(player);
       polarRef.current?.addPlayer(player);
       wormsRef.current?.addPlayer(player);
     });
 
     socket.on("player_left", ({ playerId }) => {
       playersRef.current.delete(playerId);
-      pongInputRef.current.delete(playerId);
+      setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
       setPlayerCount(snakesRef.current.size);
-      const state = pongStateRef.current;
-      if (state.leftPlayerId === playerId) {
-        state.leftPlayerId = null;
-        state.leftPlayerName = "Player 1";
-      }
-      if (state.rightPlayerId === playerId) {
-        state.rightPlayerId = null;
-        state.rightPlayerName = "AI";
-      }
+      pongRef.current?.removePlayer(playerId);
       polarRef.current?.removePlayer(playerId);
       const worms = wormsRef.current;
       if (worms?.teams[worms.current]?.playerId === playerId) { worms.charging = false; worms.power = 0; worms.jetOn = false; wormsAudioRef.current?.stopCharge(); }
       worms?.removePlayer(playerId);
     });
+
+    // The seat is held while a phone reconnects: let go of its controls and say who is missing.
+    socket.on("player_away", ({ playerId }) => {
+      const player = playersRef.current.get(playerId);
+      if (player) setAway(list => [...list.filter(p => p.id !== playerId), player]);
+      const snake = snakesRef.current.get(playerId);
+      if (snake) snake.isBoosting = false;
+      pongRef.current?.move(playerId, "stop");
+      polarRef.current?.steer(playerId, null);
+      for (const key of ["left", "right", "up", "down", "fire", "jump", "backflip"] as WormsKey[]) wormsRef.current?.pressPlayer(playerId, key, false);
+    });
+    socket.on("player_back", ({ playerId }) => setAway(list => list.filter(p => p.id !== playerId)));
 
     // ── Gallery navigation ────────────────────────────────────────────────
     socket.on("gallery_navigate", ({ direction }) => {
@@ -301,7 +230,7 @@ export default function HostPage() {
     socket.on("session_state", (state) => {
       pausedRef.current = state.paused;
       if (state.paused) {
-        pongInputRef.current.clear();
+        pongRef.current?.release();
         for (const snake of snakesRef.current.values()) snake.isBoosting = false;
         for (const id of playersRef.current.keys()) polarRef.current?.steer(id, null);
         const worms = wormsRef.current;
@@ -344,21 +273,10 @@ export default function HostPage() {
     });
 
     socket.on("player_respawn_request", ({ playerId }) => {
-      if (activeGameRef.current === "dash") {
-        const state = dashStateRef.current;
-        state.running = true;
-        state.score = 0;
-        state.obstacles = [];
-        state.particles = [];
-        state.cubeY = 0;
-        state.cubeVy = 0;
-        state.cubeOnGround = true;
-        state.hueShift = 0;
-        dashInitializedRef.current = false;
-        return;
-      }
-      slitherRef.current?.respawn(playerId);
-
+      if (activeGameRef.current === "dash") dashRef.current?.tap(playersRef.current.get(playerId)?.color);
+      else if (activeGameRef.current === "pong") pongRef.current?.rematch(playerId);
+      else if (slitherRef.current?.phase === "finished") slitherAgain();
+      else slitherRef.current?.respawn(playerId);
     });
 
     socket.on("player_polar_action", ({ playerId, action }) => {
@@ -384,40 +302,14 @@ export default function HostPage() {
     });
 
     socket.on("player_pong_move", ({ playerId, direction }) => {
-      pongInputRef.current.set(playerId, direction);
+      pongRef.current?.move(playerId, direction);
     });
 
-    socket.on("player_dash_jump", () => {
-      const state = dashStateRef.current;
-      if (!state.running) {
-        // Restart on tap after death
-        state.running = true;
-        state.score = 0;
-        state.obstacles = [];
-        state.particles = [];
-        state.cubeY = 0;
-        state.cubeVy = 0;
-        state.cubeOnGround = true;
-        state.hueShift = 0;
-        dashInitializedRef.current = false;
-        return;
-      }
-      if (state.cubeOnGround) {
-        state.cubeVy = DASH_JUMP_VEL;
-        state.cubeOnGround = false;
-        for (let i = 0; i < 6; i++) {
-          state.particles.push({
-            x: DASH_CUBE_SIZE, y: state.groundY - state.cubeY,
-            vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3 + 1,
-            life: 1, color: "#ffffff", size: Math.random() * 3 + 2,
-          });
-        }
-      }
-    });
+    socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playersRef.current.get(playerId)?.color));
 
     socket.on("disconnect", () => {
       setStatus("connecting"); setActiveGame(null);
-      snakesRef.current.clear(); playersRef.current.clear(); setPlayerCount(0); pausedRef.current = false; setSession(null);
+      snakesRef.current.clear(); playersRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
     });
 
     socket.on("room_closed", () => {
@@ -431,6 +323,8 @@ export default function HostPage() {
       socket.off("connect_error");
       socket.off("player_joined");
       socket.off("player_left");
+      socket.off("player_away");
+      socket.off("player_back");
       socket.off("gallery_navigate");
       socket.off("gallery_select");
       socket.off("session_state");
@@ -446,7 +340,7 @@ export default function HostPage() {
       socket.off("room_closed");
       destroySocket();
     };
-  }, [roomCode]);
+  }, [roomCode, slitherAgain]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -493,474 +387,50 @@ export default function HostPage() {
     return () => { cancelAnimationFrame(animFrameRef.current); document.removeEventListener("visibilitychange", visibility); slitherRef.current = null; };
   }, [activeGame, gameLoop, gameEpoch]);
 
-// ─── Pong Game Loop ────────────────────────────────────────────────────────
-const pongGameLoop = useCallback(() => {
-  if (pausedRef.current) { animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.()); return; }
-  const canvas = canvasRef.current;
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const W = canvas.width;
-  const H = canvas.height;
-  if (W < 100 || H < 100) {
-    animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-    return;
-  }
-
-  const state = pongStateRef.current;
-
-  if (!pongInitializedRef.current) {
-    state.leftPaddleY = H / 2 - PADDLE_HEIGHT / 2;
-    state.rightPaddleY = H / 2 - PADDLE_HEIGHT / 2;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    pongInitializedRef.current = true;
-  }
-
-  const leftPaddleX = PONG_MARGIN;
-  const rightPaddleX = W - PONG_MARGIN - PADDLE_WIDTH;
-
-  // 1. Process inputs
-  const inputs = pongInputRef.current;
-  for (const [pid, dir] of inputs) {
-    if (pid === state.leftPlayerId) {
-      if (dir === "up") state.leftPaddleY = Math.max(0, state.leftPaddleY - PADDLE_SPEED);
-      else if (dir === "down") state.leftPaddleY = Math.min(H - PADDLE_HEIGHT, state.leftPaddleY + PADDLE_SPEED);
-    } else if (pid === state.rightPlayerId) {
-      if (dir === "up") state.rightPaddleY = Math.max(0, state.rightPaddleY - PADDLE_SPEED);
-      else if (dir === "down") state.rightPaddleY = Math.min(H - PADDLE_HEIGHT, state.rightPaddleY + PADDLE_SPEED);
-    }
-  }
-
-  // AI for unassigned sides
-  if (!state.rightPlayerId) {
-    const aiTarget = state.ballY - PADDLE_HEIGHT / 2;
-    const diff = aiTarget - state.rightPaddleY;
-    if (Math.abs(diff) > PADDLE_SPEED) {
-      state.rightPaddleY += Math.sign(diff) * PADDLE_SPEED;
-    } else {
-      state.rightPaddleY = aiTarget;
-    }
-    state.rightPaddleY = Math.max(0, Math.min(H - PADDLE_HEIGHT, state.rightPaddleY));
-  }
-  if (!state.leftPlayerId) {
-    const aiTarget = state.ballY - PADDLE_HEIGHT / 2;
-    const diff = aiTarget - state.leftPaddleY;
-    if (Math.abs(diff) > PADDLE_SPEED) {
-      state.leftPaddleY += Math.sign(diff) * PADDLE_SPEED;
-    } else {
-      state.leftPaddleY = aiTarget;
-    }
-    state.leftPaddleY = Math.max(0, Math.min(H - PADDLE_HEIGHT, state.leftPaddleY));
-  }
-
-  // 2. Move ball
-  state.ballX += state.ballVx;
-  state.ballY += state.ballVy;
-
-  if (state.ballY - BALL_SIZE <= 0) {
-    state.ballY = BALL_SIZE;
-    state.ballVy = Math.abs(state.ballVy);
-  }
-  if (state.ballY + BALL_SIZE >= H) {
-    state.ballY = H - BALL_SIZE;
-    state.ballVy = -Math.abs(state.ballVy);
-  }
-
-  // Left paddle bounce
-  if (
-    state.ballX - BALL_SIZE <= leftPaddleX + PADDLE_WIDTH &&
-    state.ballX + BALL_SIZE >= leftPaddleX &&
-    state.ballY >= state.leftPaddleY &&
-    state.ballY <= state.leftPaddleY + PADDLE_HEIGHT &&
-    state.ballVx < 0
-  ) {
-    state.ballX = leftPaddleX + PADDLE_WIDTH + BALL_SIZE;
-    state.ballVx = -state.ballVx * 1.05;
-    const hitPos = (state.ballY - state.leftPaddleY) / PADDLE_HEIGHT - 0.5;
-    state.ballVy += hitPos * 2;
-  }
-
-  // Right paddle bounce
-  if (
-    state.ballX + BALL_SIZE >= rightPaddleX &&
-    state.ballX - BALL_SIZE <= rightPaddleX + PADDLE_WIDTH &&
-    state.ballY >= state.rightPaddleY &&
-    state.ballY <= state.rightPaddleY + PADDLE_HEIGHT &&
-    state.ballVx > 0
-  ) {
-    state.ballX = rightPaddleX - BALL_SIZE;
-    state.ballVx = -state.ballVx * 1.05;
-    const hitPos = (state.ballY - state.rightPaddleY) / PADDLE_HEIGHT - 0.5;
-    state.ballVy += hitPos * 2;
-  }
-
-  // Clamp speeds
-  const maxVy = 6;
-  const maxVx = 8;
-  state.ballVy = Math.max(-maxVy, Math.min(maxVy, state.ballVy));
-  state.ballVx = Math.max(-maxVx, Math.min(maxVx, state.ballVx));
-
-  // Scoring
-  if (state.ballX < -50) {
-    state.rightScore++;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-  }
-  if (state.ballX > W + 50) {
-    state.leftScore++;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-  }
-
-  // 3. Render
-  ctx.fillStyle = "#0d0d1a";
-  ctx.fillRect(0, 0, W, H);
-
-  // Center line
-  ctx.strokeStyle = "rgba(255,255,255,0.15)";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(W / 2, 0);
-  ctx.lineTo(W / 2, H);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Scores
-  ctx.fillStyle = "rgba(255,255,255,0.2)";
-  ctx.font = "bold 64px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(String(state.leftScore), W / 2 - 60, 80);
-  ctx.fillText(String(state.rightScore), W / 2 + 60, 80);
-
-  // Player labels
-  ctx.fillStyle = "rgba(255,255,255,0.3)";
-  ctx.font = "12px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(state.leftPlayerName, leftPaddleX + PADDLE_WIDTH / 2, 20);
-  ctx.fillText(state.rightPlayerName, rightPaddleX + PADDLE_WIDTH / 2, 20);
-
-  // Paddles
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.roundRect(leftPaddleX, state.leftPaddleY, PADDLE_WIDTH, PADDLE_HEIGHT, 6);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(rightPaddleX, state.rightPaddleY, PADDLE_WIDTH, PADDLE_HEIGHT, 6);
-  ctx.fill();
-
-  // Ball
-  ctx.shadowColor = "#8b5cf6";
-  ctx.shadowBlur = 20;
-  ctx.fillStyle = "#c084fc";
-  ctx.beginPath();
-  ctx.arc(state.ballX, state.ballY, BALL_SIZE, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  // Win screen
-  if (state.leftScore >= WIN_SCORE || state.rightScore >= WIN_SCORE) {
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 48px Inter, sans-serif";
-    ctx.textAlign = "center";
-    const winner = state.leftScore >= WIN_SCORE ? state.leftPlayerName : state.rightPlayerName;
-    ctx.fillText(`${winner} Wins!`, W / 2, H / 2);
-    ctx.font = "24px Inter, sans-serif";
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.fillText("Press BACK to return to gallery", W / 2, H / 2 + 60);
-    animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-    return;
-  }
-
-  animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-}, []);
-
-// ─── DashZone Game Loop ────────────────────────────────────────────────────
-const dashGameLoop = useCallback(() => {
-  if (pausedRef.current) { animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.()); return; }
-  // game-loop mutation pattern — intentional
-  const canvas = canvasRef.current;
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const W = canvas.width;
-  const H = canvas.height;
-  if (W < 100 || H < 100) {
-    animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.());
-    return;
-  }
-
-  const state = dashStateRef.current;
-
-  if (!dashInitializedRef.current) {
-    state.groundY = H * (1 - DASH_GROUND_PCT);
-    state.cubeY = state.groundY - DASH_CUBE_SIZE / 2;
-    state.cubeVy = 0;
-    state.cubeOnGround = true;
-    state.obstacles = [];
-    state.score = 0;
-    state.running = true;
-    state.particles = [];
-    state.cubeSize = DASH_CUBE_SIZE;
-    state.hueShift = 0;
-    dashInitializedRef.current = true;
-  }
-
-  const groundY = state.groundY;
-  const cubeX = 80;
-  const cubeCY = state.cubeY;
-
-  // Physics
-  if (!state.cubeOnGround) {
-    state.cubeVy += DASH_GRAVITY;
-    state.cubeY += state.cubeVy;
-  }
-  if (state.cubeY >= groundY - DASH_CUBE_SIZE / 2) {
-    state.cubeY = groundY - DASH_CUBE_SIZE / 2;
-    state.cubeVy = 0;
-    state.cubeOnGround = true;
-  }
-
-  // Scroll obstacles — map new array to avoid lint false-positive on game-loop mutation
-  state.obstacles = state.obstacles.map(obs => ({ ...obs, x: obs.x - DASH_SCROLL }));
-
-  // Remove off-screen obstacles
-  state.obstacles = state.obstacles.filter(obs => obs.x > -80);
-
-  // Spawn obstacles
-  const lastObs = state.obstacles.length > 0 ? state.obstacles[state.obstacles.length - 1] : null;
-  const spawnX = lastObs ? lastObs.x + lastObs.width : W + 50;
-  if (spawnX < W + 200) {
-    const gap = DASH_OBSTACLE_MIN_GAP + Math.random() * (DASH_OBSTACLE_MAX_GAP - DASH_OBSTACLE_MIN_GAP);
-    const count = Math.random() < 0.3 ? 3 : Math.random() < 0.5 ? 2 : 1;
-    let cx = spawnX + gap;
-    for (let i = 0; i < count; i++) {
-      const r = Math.random();
-      let type: DashObstacle["type"];
-      let w: number, h: number;
-      if (r < 0.45) {
-        type = "spike";
-        w = 28 + Math.random() * 12;
-        h = 30 + Math.random() * 30;
-      } else if (r < 0.8) {
-        type = "block";
-        w = 24 + Math.random() * 20;
-        h = 30 + Math.random() * 40;
-      } else {
-        type = "tall";
-        w = 14 + Math.random() * 10;
-        h = 50 + Math.random() * 40;
-      }
-      state.obstacles.push({ x: cx, type, width: w, height: h });
-      cx += w + 40 + Math.random() * 40;
-    }
-  }
-
-  // Collision detection
-  if (state.running) {
-    const cubeLeft = cubeX - DASH_CUBE_SIZE / 2 + 4;
-    const cubeRight = cubeX + DASH_CUBE_SIZE / 2 - 4;
-    const cubeTop = cubeCY - DASH_CUBE_SIZE / 2 + 4;
-    const cubeBottom = cubeCY + DASH_CUBE_SIZE / 2 - 4;
-
-    for (const obs of state.obstacles) {
-      const obsLeft = obs.x;
-      const obsRight = obs.x + obs.width;
-      const obsTop = groundY - obs.height;
-      const obsBottom = groundY;
-
-      if (cubeRight > obsLeft && cubeLeft < obsRight && cubeBottom > obsTop && cubeTop < obsBottom) {
-        state.running = false;
-        // Death particles
-        for (let i = 0; i < 20; i++) {
-          state.particles.push({
-            x: cubeX, y: cubeCY,
-            vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.7) * 8,
-            life: 1, color: DASH_COLORS[Math.floor(Math.random() * DASH_COLORS.length)],
-            size: Math.random() * 5 + 3,
-          });
-        }
-        break;
-      }
-    }
-  }
-
-  if (state.running) {
-    state.score += 0.05;
-    state.hueShift = (state.hueShift + 0.3) % 360;
-  }
-
-  // Update particles
-  state.particles = state.particles.map(p => ({
-    ...p, x: p.x + p.vx, y: p.y + p.vy, vy: p.vy + 0.15, life: p.life - 0.025,
-  })).filter(p => p.life > 0);
-
-  // Render
-  ctx.fillStyle = "#0a0a14";
-  ctx.fillRect(0, 0, W, H);
-
-  // Grid lines
-  ctx.strokeStyle = "rgba(255,255,255,0.03)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 40) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-  }
-  for (let y = 0; y < H; y += 40) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-
-  // Ground
-  ctx.fillStyle = `hsl(${state.hueShift % 360}, 70%, 15%)`;
-  ctx.fillRect(0, groundY, W, H - groundY);
-  ctx.strokeStyle = `hsl(${state.hueShift % 360}, 80%, 40%)`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, groundY);
-  ctx.lineTo(W, groundY);
-  ctx.stroke();
-
-  // Obstacles
-  for (const obs of state.obstacles) {
-    const obsColor = `hsl(${(state.hueShift + 30) % 360}, 80%, 55%)`;
-    const obsDark = `hsl(${(state.hueShift + 30) % 360}, 70%, 35%)`;
-    ctx.fillStyle = obsDark;
-    ctx.strokeStyle = obsColor;
-    ctx.lineWidth = 2;
-
-    if (obs.type === "spike") {
-      ctx.beginPath();
-      ctx.moveTo(obs.x, groundY);
-      ctx.lineTo(obs.x + obs.width / 2, groundY - obs.height);
-      ctx.lineTo(obs.x + obs.width, groundY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      const y = groundY - obs.height;
-      ctx.beginPath();
-      ctx.roundRect(obs.x, y, obs.width, obs.height, 4);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  // Particles
-  for (const p of state.particles) {
-    ctx.globalAlpha = p.life;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  // Cube
-  if (state.running || state.particles.length > 0) {
-    const rot = (state.score * 3) % 360;
-    ctx.save();
-    ctx.translate(cubeX, cubeCY);
-    ctx.rotate((rot * Math.PI) / 180);
-    const gradient = ctx.createLinearGradient(-DASH_CUBE_SIZE / 2, -DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE / 2);
-    gradient.addColorStop(0, "#f87171");
-    gradient.addColorStop(0.5, "#ef4444");
-    gradient.addColorStop(1, "#b91c1c");
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.roundRect(-DASH_CUBE_SIZE / 2, -DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE, DASH_CUBE_SIZE, 6);
-    ctx.fill();
-    ctx.strokeStyle = "#fca5a5";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Score
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.font = "bold 72px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(String(Math.floor(state.score)), W / 2, 100);
-
-  // Death overlay
-  if (!state.running) {
-    ctx.fillStyle = "rgba(0,0,0,0.7)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ef4444";
-    ctx.font = "bold 56px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("CRASHED!", W / 2, H / 2 - 20);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 28px Inter, sans-serif";
-    ctx.fillText(`Score: ${Math.floor(state.score)}`, W / 2, H / 2 + 40);
-    ctx.fillStyle = "rgba(255,255,255,0.4)";
-    ctx.font = "18px Inter, sans-serif";
-    ctx.fillText("Tap on phone to retry · Press BACK to gallery", W / 2, H / 2 + 80);
-  }
-
-  animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.());
-}, []);
-
-useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
-useEffect(() => { pongLoopRef.current = pongGameLoop; }, [pongGameLoop]);
-useEffect(() => { dashLoopRef.current = dashGameLoop; }, [dashGameLoop]);
-
-useEffect(() => {
-  if (activeGame === "pong") {
-    const players = Array.from(snakesRef.current.values()).map(s => s.player);
-    const state = pongStateRef.current;
-    state.leftScore = 0;
-    state.rightScore = 0;
-    state.ballX = 0;
-    state.ballY = 0;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-    state.leftPaddleY = 0;
-    state.rightPaddleY = 0;
-    state.leftPlayerId = players.length >= 1 ? players[0].id : null;
-    state.leftPlayerName = players.length >= 1 ? players[0].name : "Player 1";
-    state.rightPlayerId = players.length >= 2 ? players[1].id : null;
-    state.rightPlayerName = players.length >= 2 ? players[1].name : "AI";
-    pongInputRef.current.clear();
-    pongInitializedRef.current = false;
-
-    // Notify players of their sides
-    const sock = getSocket();
-    if (state.leftPlayerId) {
-      sock.emit("assign_pong_side", { roomCode, playerId: state.leftPlayerId, side: "left" });
-    }
-    if (state.rightPlayerId) {
-      sock.emit("assign_pong_side", { roomCode, playerId: state.rightPlayerId, side: "right" });
-    }
-
-    animFrameRef.current = requestAnimationFrame(pongGameLoop);
-    return () => cancelAnimationFrame(animFrameRef.current);
-  }
-  }, [activeGame, pongGameLoop, roomCode, gameEpoch]);
-
+  // ─── PongArena and DashZone: fixed 60 Hz sim, phone telemetry at 10 Hz ─────
   useEffect(() => {
-    if (activeGame === "dash") {
-      const state = dashStateRef.current;
-      state.score = 0;
-      state.obstacles = [];
-      state.particles = [];
-      state.running = true;
-      state.cubeY = 0;
-      state.cubeVy = 0;
-      state.cubeOnGround = true;
-      state.hueShift = 0;
-      dashInitializedRef.current = false;
-      animFrameRef.current = requestAnimationFrame(dashGameLoop);
-      return () => cancelAnimationFrame(animFrameRef.current);
-    }
-  }, [activeGame, dashGameLoop, gameEpoch]);
+    if (activeGame !== "pong" && activeGame !== "dash") return;
+    const pong = activeGame === "pong" ? new PongEngine() : null, dash = activeGame === "dash" ? new DashEngine() : null;
+    for (const player of playersRef.current.values()) pong?.addPlayer(player);
+    if (dash) dash.best = dashBestRef.current;
+    pongRef.current = pong; dashRef.current = dash;
+    let last = 0, acc = 0, sentAt = 0;
+    const frame = (ts: number) => {
+      animFrameRef.current = requestAnimationFrame(frame);
+      const canvas = canvasRef.current, ctx = canvas?.getContext("2d");
+      if (pausedRef.current || !canvas || !ctx || canvas.height < 100) { last = 0; acc = 0; return; }
+      const width = canvas.width / canvas.height * (pong ? PONG.height : DASH.height);
+      if (pong && Math.abs(pong.width - width) > 1) pong.resize(width);
+      if (dash) dash.width = width;
+      acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
+      last = ts;
+      while (acc >= 1 / 60) { pong?.step(); dash?.step(); acc -= 1 / 60; }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (pong) renderPong(ctx, pong, canvas.width, canvas.height);
+      if (dash) { renderDash(ctx, dash, canvas.width, canvas.height); dashBestRef.current = dash.best; }
+      if (ts - sentAt > 100) {
+        sentAt = ts;
+        const sock = getSocket();
+        for (const id of playersRef.current.keys()) {
+          if (pong) sock.emit("pong_status", pong.status(id));
+          if (dash) sock.emit("dash_status", dash.status(id));
+        }
+      }
+    };
+    animFrameRef.current = requestAnimationFrame(frame);
+    const onKey = (e: KeyboardEvent) => {
+      if (pausedRef.current || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
+      pong?.rematch(); dash?.tap();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(animFrameRef.current);
+      window.removeEventListener("keydown", onKey);
+      pongRef.current = null; dashRef.current = null;
+    };
+  }, [activeGame, gameEpoch]);
+
+  useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
 
   // ─── PolarBash: fixed 60 Hz sim, HUD + phone telemetry at 10 Hz ────────────
   useEffect(() => {
@@ -1111,7 +581,7 @@ useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resize = () => {
-      const dpr = activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = canvas.offsetWidth * dpr;
       canvas.height = canvas.offsetHeight * dpr;
     };
@@ -1119,6 +589,22 @@ useEffect(() => {
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, [activeGame]);
+
+  // HUDs are laid out for a laptop window; grow them with the screen so a TV across the room stays readable.
+  useEffect(() => {
+    const fit = () => setHudZoom(Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240)));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  // SlitherPlay results: ENTER on the shared screen starts the next round, like every other game.
+  useEffect(() => {
+    if (activeGame !== "snake") return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && !pausedRef.current && slitherRef.current?.phase === "finished") slitherAgain(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeGame, slitherAgain]);
 
   const launchGame = (idx: number) => {
     setActiveGame(GAMES[idx].id);
@@ -1156,7 +642,6 @@ useEffect(() => {
       if (action === "lobby") {
         pausedRef.current = false;
         setActiveGame(null); activeGameRef.current = null;
-        pongInputRef.current.clear();
         getSocket().emit("game_ended", { roomCode });
       } else {
         const idx = GAMES.findIndex(g => g.id === activeGameRef.current);
@@ -1186,30 +671,33 @@ useEffect(() => {
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session && <SessionMenu state={session} enabled command={command} />}
+      {session && <SessionMenu state={session} enabled command={command} zoom={hudZoom} />}
+      {away.length > 0 && <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
+        {away.map(p => <div key={p.id}><i style={{ background: p.color }} /><b>{p.name}</b> lost connection. Seat held…</div>)}
+      </div>}
       {/* ── Console status bar ─────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
+      <header style={{ zoom: hudZoom }} className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
         <div className="flex items-center gap-4">
           <span className="text-lg">🎮</span><Link className="text-xs text-white/60" href="/join">Use as controller</Link>
           <span className="text-sm font-bold tracking-wide bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent uppercase">
             NexusPlay
           </span>
-          <span className="text-[10px] bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
+          <span className="text-xs bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
             Host
           </span>
           {!activeGame && (
-            <span className="text-xs text-white/20 font-mono tracking-widest ml-4">
+            <span className="text-xs text-white/70 font-mono tracking-widest ml-4">
               ROOM {roomCode}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-4">
-          <span className="text-xs text-white/30 font-mono">
+          <span className="text-xs text-white/70 font-mono">
             {playerCount} PLAYER{playerCount !== 1 ? "S" : ""}
           </span>
           <span
-            className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+            className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
               status === "ready"
                 ? "text-emerald-400"
                 : status === "error"
@@ -1245,17 +733,18 @@ useEffect(() => {
           </div>
 
           {/* Game HUD overlay */}
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : "absolute top-6 left-6 right-6 flex items-start justify-between z-20 pointer-events-none"}>
+          <div className="tv-hud" style={{ zoom: hudZoom }}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white/50 hover:text-white hover:border-white/30 hover:bg-black/80 transition-all text-xs font-bold uppercase tracking-wider"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white/70 hover:text-white hover:border-white/30 hover:bg-black/80 transition-all text-xs font-bold uppercase tracking-wider"
               >
                 ☰ Menu
               </button>
             </div>
             <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "hidden" : "flex flex-col items-end gap-2"}>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-white/20 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
+              <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>
 
@@ -1263,13 +752,10 @@ useEffect(() => {
           </div>
 
           {/* How to play tooltip (bottom) */}
-          <div className={`${activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "hidden" : ""} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
+          <div className={`${activeGame === "dash" ? "" : "hidden"} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
             <div className="bg-black/60 backdrop-blur-md rounded-full border border-white/10 px-5 py-2.5">
-              <p className="text-[10px] text-white/25 font-medium">
-                {activeGame === "snake" ? "Phone: joystick to steer · ⚡ to boost" :
-                 activeGame === "pong" ? "Phone: ▲▼ to move paddle · First to 5 wins" :
-                 activeGame === "dash" ? "Phone: tap to jump · Dodge obstacles" :
-                 "Phone: joystick to move · ⚡ to dash-ram"}
+              <p className="text-[13px] text-white/70 font-medium">
+                Phone: tap to jump · Dodge obstacles
               </p>
             </div>
           </div>
@@ -1350,15 +836,16 @@ useEffect(() => {
                   <span className="slither-eyebrow">{snakeHud.phase === "finished" ? "THE GARDEN HAS A CHAMPION" : "SMALL ARENA. BIG RIVALRIES."}</span>
                   <h2>{snakeHud.phase === "countdown" ? snakeHud.countdown : snakeHud.phase === "waiting" ? "Your crew. Your arena." : `${leaderboard[0]?.name ?? "Nobody"} wins!`}</h2>
                   <p>{snakeHud.phase === "finished" ? "Collected points survive every crash. Ready for a rematch?" : snakeHud.phase === "waiting" ? `Join room ${roomCode} on your phone. Best with 2–4 friends, room for 8.` : "Eat glowing orbs. Avoid the edge and other snakes. You can cross your own tail."}</p>
-                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button onClick={() => { slitherRef.current?.reset(); getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" }); }}>Play another round ↗</button></>}
+                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button onClick={slitherAgain}>Play another round ↵</button></>}
                 </div>
               </div>}
             </>
           )}
+          </div>
         </div>
       ) : (
         /* ── Gallery: console home screen ──────────────────────────────── */
-        <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color }}>
+        <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color, zoom: Math.max(1, hudZoom * 0.8) }}>
           {/* Ambient backdrop: the selected game's own footage, blurred */}
           <div className="nx-backdrop" aria-hidden>
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt="" className={idx === galleryIndex ? "on" : ""} />)}

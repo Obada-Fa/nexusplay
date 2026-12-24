@@ -48,10 +48,10 @@ and press Enter (or START on a phone). Keep the host tab visible while playing.
   earned length, but banked points survive boosts and deaths.
 - After a crash, respawn from your phone after a short cooldown. A dotted shield
   provides 2.5 seconds of protection. Highest points wins; eliminations and then
-  current length break ties. Start a rematch from the host's results screen.
+  current length break ties. Start a rematch from any phone or with Enter on the host.
 - Desktop controllers also support WASD/arrow keys and Space/Shift to boost.
 - Returning to the gallery preserves the connected player roster. If a phone
-  disconnects, reconnect and join again. If the host disconnects, create a new room.
+  disconnects, its seat is held for 45 seconds and it returns by itself. If the host disconnects, create a new room.
 
 The Slither simulation uses a fixed 60 Hz step, spatial collision buckets, capped
 body/particle/orb counts, a cached arena background, and 10 Hz phone HUD updates.

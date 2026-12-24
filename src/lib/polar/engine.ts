@@ -501,6 +501,7 @@ export class PolarEngine {
       champion: this.champion !== null ? this.bears[this.champion].name : null,
       isChampion: this.champion !== null && this.bears[this.champion].playerId === id,
       canRematch: this.phase === "matchover" && this.timer <= 0,
+      lead: this.humans()[0]?.playerId === id,
     };
   }
 }

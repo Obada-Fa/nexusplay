@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently --names \"NEXT,SOCKET\" --prefix-colors \"magenta,cyan\" \"npm run dev:next\" \"npm run dev:server\"",
-    "dev:next": "next dev -H 0.0.0.0",
+    "dev": "node node_modules/concurrently/dist/bin/index.js --names \"NEXT,SOCKET\" --prefix-colors \"magenta,cyan\" \"npm run dev:next\" \"npm run dev:server\"",
+    "dev:next": "node node_modules/next/dist/bin/next dev -H 0.0.0.0",
     "dev:server": "node server.js",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "build": "node node_modules/next/dist/bin/next build",
+    "start": "node node_modules/next/dist/bin/next start",
+    "lint": "node node_modules/eslint/bin/eslint.js .",
+    "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "next": "16.2.6",

@@ -56,7 +56,8 @@ export class SlitherEngine {
       if (nearest > clearance) { best = p; clearance = nearest; }
       if (clearance > 180 ** 2) break;
     }
-    const angle = Math.atan2(this.height / 2 - best.y, this.width / 2 - best.x);
+    // Aim past the centre, not at it: two snakes left alone would otherwise meet head-on seconds after the start.
+    const angle = Math.atan2(this.height / 2 - best.y, this.width / 2 - best.x) + 0.7;
     Object.assign(snake, { angle, targetAngle: angle, targetLength: RULES.initialLength, score: 0,
       isDead: false, isBoosting: false, shield: RULES.shield, boostTrail: 0 });
     snake.segments = Array.from({ length: RULES.initialLength }, (_, i) => ({
