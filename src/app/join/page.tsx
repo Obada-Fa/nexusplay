@@ -12,6 +12,8 @@ import { DashController } from "@/components/dash-phone";
 import { RhythmController } from "@/components/rhythm-phone";
 import { PaddleController } from "@/components/pong-phone";
 import { TowerPhone, TowerStart } from "@/components/tower-phone";
+import { RoulettePhone } from "@/components/roulette-phone";
+import { ROULETTE_NAME } from "@/lib/roulette/constants";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
@@ -858,6 +860,7 @@ function JoinForm() {
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
         {tvAway ? <TvAway player={joinedPlayer} interrupted={session?.interrupted ?? ""} /> : card ? <RulesPhone key={card.id} game={card} lead={main ? null : session?.controllerName || "The first player"} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
           : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} onLobby={setTowerLobby} />
+          : session?.gameName === ROULETTE_NAME ? <RoulettePhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} main={main} />
           : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} evening={session?.evening ?? { games: 0, hidden: false }} />}
       </div>
       {passing && main && connected && !session?.gameName && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Pass the main remote">
