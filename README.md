@@ -1,43 +1,110 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Nexus Play
 
-## Getting Started
+A party-game console for the living room: the TV runs the games in a browser, up to 8 phones are the controllers.
 
-First, run the development server:
+## Start a party
+
+Hosting tonight? [docs/PARTY-NIGHT.md](docs/PARTY-NIGHT.md) has the check of the day before, a good order of games and
+what to do when something goes wrong.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install      # once
+npm run party
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+This builds the pages and starts everything: the pages (port 3000), the game server (port 3001) and Tower Tumble (port 8090).
+Tower Tumble has its own repository: put it in `../tower-tumble` and run `npm ci` there once, or set `TOWER_TUMBLE_DIR`.
+Without it the other games work and its tile says so. How the two talk: [docs/GAME-CONTRACT.md](docs/GAME-CONTRACT.md).
+When it says `Ready`, open `http://localhost:3000` on the TV's computer and press F11 for full screen.
+Guests scan the QR code, or type the address next to it and the room code. Ctrl+C stops both.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
+- Phones must be on the same network, and the firewall must let ports 3000, 3001 and 8090 through.
+- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, click
+  **Phone can't connect?** under the code and try the next address; that browser remembers the choice while the address
+  exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
+  `$env:LAN_IP="192.168.1.20"; npm run party`).
+- A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
+- The main remote's menus are swiped, on almost the whole screen: **swipe** to move one step (keep the finger down to go
+  on), **tap** for OK. In the game menu left and right choose and a tap starts. In the pause menu up and down choose and
+  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In PolarBash's
+  and WormBlitz's set-up up and down pick the setting and left and right change it. Arrow keys and Enter work too.
+- Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
+  and with the results. Nobody has to stop the game.
+- A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
+  still the same player with the same name, but the score of that match is gone.
+- Score of the evening: every finished game with at least two people gives points, shown in the menu and next to the
+  results. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
+  with last place. **Score** on the main remote (in the menu) hides it or starts a new evening. The TV's browser remembers it, and
+  12 hours after the last game a new evening starts by itself.
+- Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.
+  One volume counts for all games: **M**, **+** and **−** on the TV, or the speaker button on the main remote. The TV remembers it.
+- Before a game the TV shows its rules and every phone its controls, for 12 seconds. The main remote or ENTER starts sooner.
+  A game that everybody present has already seen starts straight away.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+While changing the code, use `npm run dev`; it starts both too, with slower pages. `npm test`, `npm run lint` and
+`npm run build` check the work.
 
-## Learn More
+## Nexus TV kit
 
-To learn more about Next.js, take a look at the following resources:
+`npm run kit` builds `kit/nexus-play/`: the pages as plain files and one `server.js`, on one port (8091), with nothing to
+install. Copy that folder over `tvapp/games/nexus-play/` in Nexus TV. `node server.js` in the folder runs it anywhere with
+Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble isn't in the kit yet;
+Nexus TV has its own tile for it.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/lib/kit/site.js` does what Next.js does otherwise: files, phone redirect, headers and `/api`.
+- `GET /health` also says `playing`: a game or its rules card is on this computer's own screen. Nexus TV then gives Back to the
+  page (pause menu); otherwise Back leaves the console.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## The other games and how many can play
 
-## Deploy on Vercel
+- **DashZone**, 1–8: alone it is a high-score run. With two or more everybody has a cube on the same
+  course; the last one running gets a point, first to 3 wins.
+- **PongArena**, 1–8: one plays the computer, two duel, three play two against one (someone else is
+  alone each game), four play two against two. From five on there is a queue: winners stay.
+- **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
+  winner stays after a match and the others make room for whoever is waiting.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Speed check on another computer
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The game runs in the browser of the computer that shows `/host`; phones only send button presses. So
+to know whether, say, an old iMac is quick enough for the TV, open the page there and read the frame rate.
+
+1. On the computer with this project, stop `npm run dev` if it runs (development mode is slower), then:
+
+   ```bash
+   npm run party
+   ```
+
+2. Find that computer's address: `hostname -I` on Linux (the first number, like `192.168.1.20`),
+   `ipconfig` on Windows. A firewall there must let ports 3000, 3001 and 8090 through.
+3. On the computer you want to test, on the same network, open `http://<address>:3000/host?fps=1`
+   in Chrome. Make the window full screen (F11, or Ctrl+Cmd+F on a Mac), close other programs, and
+   plug a laptop into power.
+4. Join with at least two phones through the QR code. The more phones, the better the test.
+5. Play each game for two minutes. The numbers stand at the top of the screen and start over with
+   every game. Read them **before** you go back to the lobby. Don't switch to another window or tab.
+6. Write down for every game:
+
+   | Game | Phones | now | avg | worst | longest frame | Felt smooth? |
+   |---|---|---|---|---|---|---|
+   | SlitherPlay | | | | | | |
+   | DashZone | | | | | | |
+   | PongArena | | | | | | |
+   | PolarBash | | | | | | |
+   | WormBlitz | | | | | | |
+
+   Also note the computer, the browser, the screen's resolution and its refresh rate (usually 60 Hz).
+
+**now** is the last second, **avg** the whole game, **worst** the slowest full second and **longest
+frame** the longest hitch. The first second and pauses don't count. On a 60 Hz screen an avg of 58 or more
+with a worst above 50 is fine; an avg under 50, or a worst under 30, is visible. A single long frame of
+100 ms or so is one hiccup. Without `?fps=1` nothing is measured or shown. On the TV itself, **F** on its keyboard or **▲** in the
+menu switches the readout on and off (on Nexus TV there is no address bar to type in).
 
 ## SlitherPlay
 
-Run `npm install` and `npm run dev`. Open `/host` on the shared screen and have
+Open `/host` on the shared screen and have
 players scan its QR code or open `/join` on the same network. Select SlitherPlay
 and press Enter (or START on a phone). Keep the host tab visible while playing.
 
@@ -48,10 +115,12 @@ and press Enter (or START on a phone). Keep the host tab visible while playing.
   earned length, but banked points survive boosts and deaths.
 - After a crash, respawn from your phone after a short cooldown. A dotted shield
   provides 2.5 seconds of protection. Highest points wins; eliminations and then
-  current length break ties. Start a rematch from the host's results screen.
+  current length break ties. Start a rematch from any phone or with Enter on the host.
 - Desktop controllers also support WASD/arrow keys and Space/Shift to boost.
 - Returning to the gallery preserves the connected player roster. If a phone
-  disconnects, reconnect and join again. If the host disconnects, create a new room.
+  disconnects, its seat is held for 45 seconds and it returns by itself. If the host page
+  reloads, closes or loses the server, the room is held for 2 minutes: open `/host` in the same browser and everyone
+  is still seated, but a running match stops.
 
 The Slither simulation uses a fixed 60 Hz step, spatial collision buckets, capped
 body/particle/orb counts, a cached arena background, and 10 Hz phone HUD updates.
@@ -62,3 +131,18 @@ Verify Slither gameplay and the eight-player network flow with:
 ```bash
 node --test tests/slither*.mjs
 ```
+
+## ArrowJam: playing your own songs
+
+1. Open the game on the TV's computer at `http://localhost:3000` and choose **ArrowJam**.
+2. Click **Add my music** with the mouse and pick one or more files, or drag them onto the page. MP3 and WAV always work; M4A, OGG and FLAC work in Chrome. A song may last 20 seconds to 15 minutes and be 200 MB.
+3. The TV makes the arrows itself, in a few seconds per song. Pick the song with the main remote.
+4. Arrows too fast, too slow or beside the beat? Choose **Fix the arrows**: half or double speed, tap along, earlier or later. This TV remembers it for that song.
+
+The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart; nothing is uploaded or sent anywhere. Things to know:
+- Always open the TV page in the same browser at the same address: `http://localhost:3000` and `http://192.168.…:3000` each have their own songs. A private window forgets them.
+- At most 100 songs and 2 GB together. The list shows how much space they take and says so when something can't be kept.
+- **Remove songs** (press → on one of your songs) removes that song or all of them, after asking. Your own files are never touched.
+- Keep your own copies: a browser may clear what it stored when the disk is nearly full.
+
+The first song starts with **Set up this TV**: a beat plays and everybody swipes up along with it, so the game knows how late the TV's sound is. Do it again after changing the TV, soundbar or picture mode. If the TV says that sound is off, press any key on it once.

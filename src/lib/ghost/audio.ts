@@ -1,19 +1,20 @@
+import type { sound as Console } from "@/lib/sound/console";
 import type { Sfx } from "./engine";
 
-/** Every sound is made here, so there is nothing to download. */
+/** Every sound is made here, so there is nothing to download. It plays through the console's own volume. */
 export class GhostAudio {
-  private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private hum: { stop(): void } | null = null; muted = false;
-  unlock() {
-    if (!this.ctx) {
-      const c = this.ctx = new AudioContext(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.7;
-      const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(c.destination);
-      this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.wind();
-    }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+  private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private hum: { stop(): void } | null = null;
+  private console: typeof Console;
+  constructor(console: typeof Console) { this.console = console; }
+  /** Every frame: starts as soon as the TV may make sound. */
+  wake() {
+    const way = this.ctx ? null : this.console.way; if (!way) return;
+    const c = this.ctx = way.ctx; this.out = c.createGain(); this.out.gain.value = 0.7; this.out.connect(way.out);
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.wind();
   }
-  toggleMute() { this.muted = !this.muted; if (this.ctx) this.out.gain.value = this.muted ? 0 : 0.7; }
-  close() { this.hum?.stop(); void this.ctx?.close(); this.ctx = null; }
+  hush(on: boolean) { if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : 0.7, this.ctx.currentTime, 0.05); }
+  close() { this.hum?.stop(); if (this.ctx) this.out.disconnect(); this.ctx = null; }
   private to(pan: number) { const p = this.ctx!.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); p.connect(this.out); return p; }
   private env(t: number, peak: number, a: number, len: number, dest: AudioNode) { const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(dest); return g; }
   private tone(type: OscillatorType, f0: number, f1: number, len: number, vol: number, pan = 0, at = 0, a = 0.01) { const c = this.ctx!, t = c.currentTime + at, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); o.connect(this.env(t, vol, a, len, this.to(pan))); o.start(t); o.stop(t + len + 0.05); }

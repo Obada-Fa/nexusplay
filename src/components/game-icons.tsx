@@ -216,8 +216,36 @@ export function GhostIcon(p: IconProps) {
   );
 }
 
+function RhythmIcon(p: IconProps) {
+  const id = useId().replace(/:/g, "");
+  const arrow = "M0 -15 L14 0 H6 V14 H-6 V0 H-14z";
+  return (
+    <Frame id={id} from="#8a2a6a" to="#160a2a" {...p}>
+      <path d="M18 78 H102" stroke="#fff" strokeOpacity=".5" strokeWidth="3" strokeLinecap="round" />
+      <path d={arrow} transform="translate(32 46) rotate(-90)" fill="#ff5fa2" stroke="#2a0a20" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={arrow} transform="translate(88 34) rotate(90)" fill="#ffb02e" stroke="#2a0a20" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={arrow} transform="translate(60 78) scale(1.35)" fill="#5fe07a" stroke="#0a2a14" strokeWidth="2.5" strokeLinejoin="round" />
+    </Frame>
+  );
+}
+
+function TowerIcon(p: IconProps) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <Frame id={id} from="#a9d6ff" to="#3f6fb5" {...p}>
+      <path d="M0 98 H120 V120 H0z" fill="#f6f1e3" stroke="#24263a" strokeWidth="3" />
+      {[[22, 78], [48, 78], [22, 58], [48, 58], [35, 38]].map(([x, y], i) => <rect key={i} x={x} y={y} width="24" height="19" rx="3" fill={i % 2 ? "#fff1a8" : "#e8b878"} stroke="#24263a" strokeWidth="3" />)}
+      <rect x="82" y="74" width="24" height="19" rx="3" transform="rotate(24 94 84)" fill="#e8b878" stroke="#24263a" strokeWidth="3" />
+      <circle cx="47" cy="17" r="8" fill="#fffdf7" stroke="#24263a" strokeWidth="3" /><path d="M39 16 a8 8 0 0 1 16 0z" fill="#3b7ddd" stroke="#24263a" strokeWidth="2.5" />
+      <path d="M47 25 V37 M47 29 l12 -4" stroke="#24263a" strokeWidth="3.5" strokeLinecap="round" />
+      <path d="M62 22 Q88 18 95 56" fill="none" stroke="#24263a" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" />
+      <path d="M95 60 l4 9 10 -3 -6 8 7 6 -10 0 -3 9 -5 -8 -9 3 5 -8 -7 -6 9 -1z" fill="#ff7a3d" stroke="#24263a" strokeWidth="2.5" strokeLinejoin="round" />
+    </Frame>
+  );
+}
+
 const ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
-  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon, ghost: GhostIcon,
+  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon, rhythm: RhythmIcon, tower: TowerIcon, ghost: GhostIcon,
 };
 
 export function GameIcon({ id, ...p }: IconProps & { id: string }) {

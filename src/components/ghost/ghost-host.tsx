@@ -6,6 +6,9 @@ import type { GhostAction, Player } from "@/types/socket";
 import { GhostEngine, type House } from "@/lib/ghost/engine";
 import { GhostRenderer } from "@/lib/ghost/render";
 import { GhostAudio } from "@/lib/ghost/audio";
+import { sound } from "@/lib/sound/console";
+import { Finish, type Side } from "@/lib/evening";
+import { GHOST_HOUSE } from "@/lib/places";
 import houseData from "@/lib/ghost/house.json";
 import s from "./ghost.module.css";
 
@@ -15,15 +18,21 @@ const color = (c: string) => ({ "--c": c } as CSSProperties);
 const time = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 
 /** Runs the whole game on the TV. Only the picture everyone may see is drawn here; secrets go to single phones. */
-export function GhostHost({ roomCode, players, paused }: { roomCode: string; players: RefObject<Map<string, Player>>; paused: RefObject<boolean> }) {
+export function GhostHost({ roomCode, players, away, paused, lead, onRest, onFinish }: {
+  roomCode: string; players: RefObject<Map<string, Player>>; away: RefObject<Set<string>>; paused: RefObject<boolean>; lead: RefObject<string | null>;
+  onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const box = stage.current; if (!box) return;
-    const game = new GhostEngine(house), audio = new GhostAudio(), sock = getSocket(), canvas = document.createElement("canvas");
+    const game = new GhostEngine(house), audio = new GhostAudio(sound), finish = new Finish(), sock = getSocket(), canvas = document.createElement("canvas");
     for (const p of players.current.values()) game.addPlayer(p);
+    for (const id of away.current) game.setAway(id, true);
+    const isLead = (id: string) => id === (game.find(lead.current ?? "") ? lead.current : game.humans[0]?.id);
+    let resting: boolean | null = null, held = false;
     box.append(canvas);
     let view: GhostRenderer | null = null, raf = 0, last = 0, acc = 0, hudAt = 0, ghostAt = 0;
     try { view = new GhostRenderer(canvas, house); } catch (e) { queueMicrotask(() => setError(e instanceof Error ? e.message : String(e))); }
@@ -31,35 +40,37 @@ export function GhostHost({ roomCode, players, paused }: { roomCode: string; pla
 
     const frame = (ts: number) => {
       raf = requestAnimationFrame(frame);
+      audio.wake(); if (held !== paused.current) audio.hush(held = paused.current);
       if (paused.current) { if (last) game.release(); last = 0; acc = 0; return; }
       acc += last ? Math.min((ts - last) / 1000, 0.1) : 0; last = ts;
       while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
+      const over = finish.once(GHOST_HOUSE, game); if (over) onFinish(over);
+      const rest = game.phase === "lobby" || game.phase === "matchover"; if (rest !== resting) onRest(resting = rest);
       for (const e of game.sfx.splice(0)) { audio.play(e, house.w); view?.event(e, game); }
       view?.render(game, ts / 1000);
       // The ghost steers by its phone, so that one is updated much more often.
-      if (ts - ghostAt > 33) { ghostAt = ts; const g = game.ghost; if (g && !g.cpu && game.phase === "playing") sock.volatile.emit("ghost_status", game.status(g.id)); }
-      if (ts - hudAt > 100) { hudAt = ts; setHud(game.snapshot()); if (view?.error) setError(view.error); for (const a of game.humans) sock.emit("ghost_status", game.status(a.id)); }
+      if (ts - ghostAt > 33) { ghostAt = ts; const g = game.ghost; if (g && !g.cpu && game.phase === "playing") sock.volatile.emit("ghost_status", game.status(g.id, isLead(g.id))); }
+      if (ts - hudAt > 100) { hudAt = ts; setHud(game.snapshot()); if (view?.error) setError(view.error); for (const a of game.humans) sock.emit("ghost_status", game.status(a.id, isLead(a.id))); }
     };
     raf = requestAnimationFrame(frame);
 
     const joined = ({ player }: { player: Player }) => { game.addPlayer(player); };
     const left = ({ playerId }: { playerId: string }) => game.removePlayer(playerId);
-    const input = ({ playerId, action }: { playerId: string; action: GhostAction }) => { if (!paused.current) game.input(playerId, action); };
-    const unlock = () => audio.unlock();
+    const input = ({ playerId, action }: { playerId: string; action: GhostAction }) => { if (!paused.current) game.input(playerId, action, isLead(playerId)); };
+    const gone = ({ playerId }: { playerId: string }) => game.setAway(playerId, true), back = ({ playerId }: { playerId: string }) => game.setAway(playerId, false);
     const key = (e: KeyboardEvent) => {
-      if (paused.current) return; audio.unlock(); const k = e.key.toLowerCase();
-      if (k === "m") audio.toggleMute();
-      else if (k === "enter") { if (game.phase === "lobby") game.startMatch(); else if (game.phase === "matchover" && game.timer <= 0) game.toLobby(); }
+      if (paused.current) return; const k = e.key.toLowerCase();
+      if (k === "enter") { if (game.phase === "lobby") game.startMatch(); else if (game.phase === "matchover" && game.timer <= 0) game.toLobby(); }
       else if (k === "c") game.setCpus(game.cpus >= 4 ? 0 : game.cpus + 1);
       else if (k === "l") game.setShort(!game.short);
     };
-    sock.on("player_joined", joined); sock.on("player_left", left); sock.on("player_ghost_input", input);
-    window.addEventListener("keydown", key); window.addEventListener("pointerdown", unlock); audio.unlock();
+    sock.on("player_joined", joined); sock.on("player_left", left); sock.on("player_ghost_input", input); sock.on("player_away", gone); sock.on("player_back", back);
+    window.addEventListener("keydown", key);
     return () => {
-      cancelAnimationFrame(raf); sock.off("player_joined", joined); sock.off("player_left", left); sock.off("player_ghost_input", input);
-      window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", unlock); audio.close(); view?.dispose(); canvas.remove();
+      cancelAnimationFrame(raf); sock.off("player_joined", joined); sock.off("player_left", left); sock.off("player_ghost_input", input); sock.off("player_away", gone); sock.off("player_back", back);
+      window.removeEventListener("keydown", key); audio.close(); view?.dispose(); canvas.remove();
     };
-  }, [players, paused]);
+  }, [players, away, paused, lead, onRest, onFinish]);
 
   const people = hud?.players.filter(p => p.role !== "ghost") ?? [], playing = hud?.phase === "playing";
   return (

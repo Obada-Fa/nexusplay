@@ -1,25 +1,10 @@
-// src/app/api/local-ip/route.ts
-// Returns the machine's local network (LAN) IP address.
-// Used by the Host page to generate QR codes and join links that work on mobile.
-
+// The addresses the QR code and the join link can use; the TV page picks one of them.
 import { networkInterfaces } from "os";
 import { NextResponse } from "next/server";
+import type { LocalAddresses } from "@/lib/address";
+import { lanAddresses } from "@/lib/lan";
 
+// Read again at every request: the computer may get another address while the game runs.
 export function GET() {
-  const nets = networkInterfaces();
-  const nonInternal: { name: string; address: string }[] = [];
-
-  for (const name of Object.keys(nets)) {
-    for (const iface of nets[name] ?? []) {
-      if (iface.family === "IPv4" && !iface.internal) {
-        nonInternal.push({ name, address: iface.address });
-      }
-    }
-  }
-
-  const localIp = nonInternal.find((iface) =>
-    /^(wlan|wl|wifi|en0|en[1-9])/.test(iface.name)
-  )?.address ?? nonInternal[0]?.address ?? "localhost";
-
-  return NextResponse.json({ ip: localIp });
+  return NextResponse.json({ fixed: process.env.LAN_IP?.trim() || null, all: lanAddresses(networkInterfaces()) } satisfies LocalAddresses);
 }

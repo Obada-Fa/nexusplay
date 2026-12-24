@@ -1,4 +1,5 @@
 import type { Player } from "../../types/socket";
+import type { OnSound } from "@/lib/sound/effects";
 
 // Polar Push (Crash Bash) replica. Host-authoritative; world units/seconds, floe centred on (0,0).
 export const STAGES = [
@@ -25,6 +26,12 @@ export const RULES = {
 };
 export const HALF = (RULES.tiles * RULES.tile) / 2;
 export const BEAR_COLORS = ["#ff5d5d", "#4db8ff", "#ffd23f", "#5ee07a"];
+// Computer bears take what the people on the ice don't have.
+const CPU_COLORS = [...BEAR_COLORS, "#b66dff", "#ff9416", "#ff6fd0", "#8495ab"];
+const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const apart = (a: string, b: string) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(...x.map((v, i) => v - y[i])); };
+/** White would vanish on the ice. */
+const onIce = (color: string) => Math.min(...rgb(color)) > 220 ? "#8495ab" : color;
 const AI_NAMES = ["Frosty", "Blizzard", "Nanook", "Kodiak"];
 
 export type Phase = "lobby" | "intro" | "countdown" | "playing" | "roundover" | "matchover";
@@ -63,6 +70,8 @@ export class PolarEngine {
   feed: { text: string; color: string; until: number }[] = [];
   onFall?: (bear: Bear) => void;
 
+  onSound?: OnSound;
+  private pan(x: number) { return x / HALF; }
   constructor(private random = Math.random) {
     for (let i = 0; i < RULES.maxBears; i++) this.bears.push(this.makeBear(i, null));
     this.resetTiles();
@@ -82,22 +91,47 @@ export class PolarEngine {
     };
   }
 
-  /** Seats a human in the first CPU slot. Returns false when all four bears are taken (spectator). */
+  /** Players without a bear, next one first. */
+  waiting: Player[] = [];
+  /** Dropped phones: nobody waits for their READY, and they are passed over in the queue. */
+  private away = new Set<string>();
+  setAway(id: string, away: boolean) { if (away) this.away.add(id); else this.away.delete(id); if (away) this.steer(id, null); }
+  private nextUp() { const i = this.waiting.findIndex(p => !this.away.has(p.id)); return this.waiting.splice(Math.max(0, i), 1)[0]; }
+  /** Who gets a bear after this match: the champion keeps theirs, so at most three. */
+  get upNext() { return [...this.waiting].sort((a, b) => Number(this.away.has(a.id)) - Number(this.away.has(b.id))).slice(0, this.bears.length - 1); }
+  /** Seats a human in the first CPU slot. Returns false when all four bears are taken: the player waits for a turn. */
   addPlayer(player: Player) {
     if (this.bySlotPlayer(player.id)) return true;
     const bear = this.bears.find(b => !b.playerId);
-    if (!bear) return false;
+    if (!bear) { if (!this.waiting.some(p => p.id === player.id)) this.waiting.push(player); return false; }
     bear.playerId = player.id; bear.name = player.name; bear.ready = false; bear.input = null;
+    bear.color = onIce(player.color); // The colour they have in every game.
+    for (const cpu of this.bears) if (!cpu.playerId && this.bears.some(b => b !== cpu && apart(b.color, cpu.color) < 90))
+      cpu.color = CPU_COLORS.find(c => this.bears.every(b => b === cpu || apart(b.color, c) >= 90)) ?? cpu.color;
     return true;
   }
   removePlayer(id: string) {
+    this.waiting = this.waiting.filter(p => p.id !== id); this.away.delete(id);
     const bear = this.bySlotPlayer(id);
     if (!bear) return;
-    bear.playerId = null; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false;
+    this.free(bear);
+    const next = this.nextUp();
+    if (next) this.addPlayer(next);
+    else if (this.phase === "lobby") this.maybeStart(); // Everybody else may have been ready already.
+  }
+  private free(bear: Bear) { bear.playerId = null; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false; }
+  /** The champion stays; those with the fewest round wins make room, as many as there are people waiting. */
+  private rotate() {
+    const out = this.humans().filter(b => b.slot !== this.champion)
+      .sort((a, b) => Number(this.away.has(b.playerId!)) - Number(this.away.has(a.playerId!)) || a.wins - b.wins || a.knocks - b.knocks).slice(0, this.waiting.length);
+    const next = out.map(() => this.nextUp());
+    this.waiting.push(...out.map(b => ({ id: b.playerId!, name: b.name, color: b.color, joinedAt: 0 })));
+    for (const b of out) this.free(b);
+    for (const p of next) this.addPlayer(p);
   }
   humans() { return this.bears.filter(b => b.playerId); }
 
-  setStage(i: number) { if (this.phase === "lobby") this.stage = (i + STAGES.length) % STAGES.length; }
+  setStage(i: number) { if (this.phase === "lobby") { this.stage = (i + STAGES.length) % STAGES.length; this.onSound?.("move"); } }
   setClass(id: string, c: string) {
     const bear = this.bySlotPlayer(id);
     if (bear && this.phase === "lobby" && CLASSES.some(k => k.id === c)) bear.cls = c as ClassId;
@@ -105,12 +139,12 @@ export class PolarEngine {
   toggleReady(id: string) {
     const bear = this.bySlotPlayer(id);
     if (!bear) return;
-    if (this.phase === "lobby") { bear.ready = !bear.ready; this.maybeStart(); }
+    if (this.phase === "lobby") { bear.ready = !bear.ready; this.onSound?.(bear.ready ? "pick" : "back"); this.maybeStart(); }
     else if (this.phase === "matchover" && this.timer <= 0) this.toLobby();
   }
   private maybeStart() {
     const h = this.humans();
-    if (h.length && h.every(b => b.ready)) this.startMatch();
+    if (h.some(b => b.ready) && h.every(b => b.ready || this.away.has(b.playerId!))) this.startMatch();
   }
   startMatch() {
     this.round = 0; this.champion = null;
@@ -118,6 +152,7 @@ export class PolarEngine {
     this.startRound();
   }
   toLobby() {
+    if (this.phase === "matchover") this.rotate();
     this.phase = "lobby"; this.champion = null; this.roundWinner = null;
     for (const b of this.bears) b.ready = false;
     this.resetTiles(); this.layout(); this.fish = [];
@@ -168,6 +203,7 @@ export class PolarEngine {
     if (b.input !== null) b.face = b.input;
     b.stamina -= RULES.dashCost;
     b.dashT = RULES.dashTime;
+    this.onSound?.("dash", { pan: this.pan(b.x) });
     const s = RULES.dashSpeed * (0.85 + c.speed * 0.15) * (b.power > 0 ? 1.15 : 1);
     b.vx = Math.cos(b.face) * s; b.vy = Math.sin(b.face) * s;
     this.puff(b.x - Math.cos(b.face) * 20, b.y - Math.sin(b.face) * 20, 7, "#e8f6ff", 60);
@@ -190,13 +226,18 @@ export class PolarEngine {
     this.stepFx(dt);
     switch (this.phase) {
       case "lobby": this.stepLobby(dt); return;
-      case "intro": if ((this.timer -= dt) <= 0) { this.phase = "countdown"; this.timer = 3; } return;
-      case "countdown": if ((this.timer -= dt) <= 0) this.phase = "playing"; return;
+      case "intro": if ((this.timer -= dt) <= 0) { this.phase = "countdown"; this.timer = 3; this.onSound?.("tick"); } return;
+      case "countdown": {
+        const shown = Math.ceil(this.timer);
+        if ((this.timer -= dt) <= 0) { this.phase = "playing"; this.onSound?.("go"); }
+        else if (Math.ceil(this.timer) < shown) this.onSound?.("tick");
+        return;
+      }
       case "roundover":
         this.stepBears(dt, false);
         if ((this.timer -= dt) <= 0) {
           const champ = this.bears.find(b => b.wins >= RULES.winsNeeded);
-          if (champ) { this.champion = champ.slot; this.phase = "matchover"; this.timer = 2; }
+          if (champ) { this.champion = champ.slot; this.phase = "matchover"; this.timer = 2; this.onSound?.("win"); }
           else this.startRound();
         }
         return;
@@ -225,7 +266,7 @@ export class PolarEngine {
     const st = this.stageInfo;
     this.clock = Math.max(0, this.clock - dt);
     if (this.clock <= 0 && !this.suddenDeath) {
-      this.suddenDeath = true; this.log("SUDDEN DEATH — the floe is melting!", "#ff8a65");
+      this.suddenDeath = true; this.onSound?.("danger"); this.log("SUDDEN DEATH — the floe is melting!", "#ff8a65");
     }
     for (const b of this.bears) if (!b.playerId && b.alive) this.think(b, dt);
     if (st.tilt) this.stepTilt(dt);
@@ -240,6 +281,7 @@ export class PolarEngine {
       this.roundWinner = w ? w.slot : null;
       if (w) { w.wins++; this.log(`${w.name} wins round ${this.round}!`, w.color); }
       this.phase = "roundover"; this.timer = 3;
+      this.onSound?.(w ? "round" : "draw");
     }
   }
 
@@ -275,7 +317,7 @@ export class PolarEngine {
     this.beam.a += dt * 6;
     const cx = Math.floor((this.beam.x + HALF) / T), cy = Math.floor((this.beam.y + HALF) / T);
     const t = this.tiles[cy * n + cx];
-    if (t && t.alive && t.crack === 0) t.crack = 1.1;
+    if (t && t.alive && t.crack === 0) { t.crack = 1.1; this.onSound?.("crack", { pan: this.pan(this.beam.x) }); }
   }
 
   private stepTiles(dt: number) {
@@ -314,6 +356,7 @@ export class PolarEngine {
       eater.power = RULES.powerTime; eater.stamina = 100;
       this.puff(f.x, f.y, 12, "#ffd76a", 120, "spark");
       this.log(`${eater.name} ate a power fish!`, eater.color);
+      this.onSound?.("fish", { pan: this.pan(f.x) });
       return false;
     });
   }
@@ -421,6 +464,7 @@ export class PolarEngine {
       if (killer && killer !== b) killer.knocks++;
       this.log(killer && killer !== b ? `${killer.name} pushed ${b.name} into the sea!` : `${b.name} fell in!`, b.color);
       this.splash(b.x, b.y);
+      this.onSound?.("splash", { pan: this.pan(b.x) });
       this.onFall?.(b);
     }
   }
@@ -472,6 +516,7 @@ export class PolarEngine {
       if (aHit || bHit) {
         this.shake = Math.max(this.shake, aHit && bHit ? 0.5 : 0.3);
         this.puff(a.x + nx * R, a.y + ny * R, 10, "#ffffff", 140, "spark");
+        this.onSound?.("bump", { pan: this.pan(a.x) });
       }
     }
   }
@@ -494,13 +539,14 @@ export class PolarEngine {
     const b = this.bySlotPlayer(id);
     return {
       playerId: id, phase: this.phase, stage: this.stageInfo.name, round: this.round, clock: Math.ceil(this.clock),
-      seated: !!b, slot: b?.slot ?? -1, color: b?.color ?? "#888", cls: b?.cls ?? "allround",
+      seated: !!b, queue: this.waiting.findIndex(p => p.id === id) + 1, soon: this.upNext.some(p => p.id === id), slot: b?.slot ?? -1, color: b?.color ?? this.waiting.find(p => p.id === id)?.color ?? "#888", cls: b?.cls ?? "allround",
       alive: b?.alive ?? false, stamina: Math.round(b?.stamina ?? 0), power: (b?.power ?? 0) > 0,
       wins: b?.wins ?? 0, ready: b?.ready ?? false, countdown: Math.ceil(this.timer),
       roundWinner: this.roundWinner !== null ? this.bears[this.roundWinner].name : null,
       champion: this.champion !== null ? this.bears[this.champion].name : null,
       isChampion: this.champion !== null && this.bears[this.champion].playerId === id,
       canRematch: this.phase === "matchover" && this.timer <= 0,
+      lead: this.humans()[0]?.playerId === id,
     };
   }
 }

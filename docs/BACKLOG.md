@@ -1,0 +1,141 @@
+# Nexus Play backlog
+
+From the audit of 2026-12-24: every game played with a headless shared screen (1920×1080) and two or three emulated phones, portrait 390×760 and landscape 844×340. Ordered per section by how much a player notices it. Size: S (one file, small), M (a few files), L (a design or a session of its own). "Done" means fixed and rechecked in the running app, not on real phones or a real TV.
+
+## Owner feedback, 24 December 2026
+
+Playing the games comes first: no changes to DashZone or PongArena until the playtest numbers are in.
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| D7 | DashZone often feels unfair: "the thing jumps and it lands on the spike right away". Known from the code: a group of obstacles may leave as little as 4 frames (0.07 s) to start the jump in solo and 7 (0.12 s) in a race, and nothing checks whole sequences of groups. | measuring first (playtest) | M |
+| P9 | PongArena is "boring" and "very slow". Known from the code: one against one, the ball needs about 4 s to cross a wide screen at the serve and 2 s at top speed. | measuring first (playtest) | M |
+| P10 | Themes for PongArena, chosen inside the game. The owner likes the three simple looks for this (box, giant letters, pixel characters as paddles; pictures from 24 December). | idea, after the playtest numbers | M |
+| C33 | The look of the whole console is rejected: "very AI-ish, glowy, smooth, edgy", with emojis. New design for the console, all games and the phones; the functions stay. In the code now: about 105 glow, blur, shadow and gradient effects in 16 files, and 56 emojis. | direction chosen, see below; still pictures first | L |
+| C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | done: the game menu, the pause menu and the set-up of PolarBash and WormBlitz are one swipe area (swipe = one step, hold = repeat, tap = OK). READY, the top bar, Score, Pass remote and in-game controls stay buttons; Tower Tumble's lobby is that game's own page. Tried with emulated touch, not yet on real phones | M |
+
+**Direction for C33 (owner, 24 December 2026):** green and yellow as the theme, with green or purple as the accent; fresh and playful, for young gamers. Not dark, not black with neon lights. The hand-drawn paper style stays only in Tower Tumble. No code before the owner has picked a picture. After the first pictures the owner said: simplify, "it's too cluttered", and the accent becomes a reddish orange. Also dark outlines around the shapes. **It is about Nexus Play itself** (start screen, game menu, phone remote, pause, scores), not about a theme for one game; the neon look does not fit there. The first pictures all showed PongArena and were read as Pong themes.
+
+**Design rule from the owner, for everything new:** no glow, neon, blur, glass, shiny gradients, sci-fi purple and blue, or emojis.
+
+## Whole console
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| C1 | A phone that locked, reloaded or lost Wi-Fi came back as a new player: score, bear, team and main remote gone, name typed again. | done: the seat is held 45 s, reload and QR rescan return to it, the TV says who is missing | M |
+| C2 | Join, Ready, Respawn and Lobby buttons were thin slivers: a CSS reset cancelled all padding and margins. | done | S |
+| C3 | TV text was 9–12 px at any screen size. | done: HUD, header, menu and home scale with the screen (up to 3.5×) | M |
+| C4 | The phone remote didn't say which game was selected, and phones that can't choose showed dead buttons. | done | S |
+| C5 | Phone text at 10–20% white was unreadable. | done: 60% or more, 11 px or larger | S |
+| C6 | No way to leave a room, so the seat stayed taken until the tab closed. | done: Leave button in the lobby | S |
+| C7 | A dropped phone was noticed only after about 45 s. | done: about 10 s | S |
+| C8 | Players without a name were all called "Player". | done: "Player 1", "Player 2"; the phone remembers its name | S |
+| C9 | If the shared screen reloads or loses the server, the room and the running game are gone and everyone has to scan again. | done: the room is held 2 minutes for the same browser, phones wait and return by themselves, also after a server restart. The running match stops and both screens say so | M |
+| C10 | Phones go to sleep during play. The browser's wake lock needs https, which a LAN address doesn't have. | open, see CONSOLE-PLAN | M |
+| C11 | Only WormBlitz has sound. | done: effects made in code for all games, one volume and mute for everything, on the TV and the main remote | M |
+| C12 | Anyone who can reach the server can create a room; codes have 4 digits and joining has no rate limit. Fine at home, not on the internet. | open | S |
+| C13 | Extra phones beyond a game's limit can only watch. | done: everybody gets a turn. SlitherPlay and DashZone take all 8, PongArena has a queue, in PolarBash and WormBlitz the winner stays and up to three others make room | M |
+| C14 | Main remote can't be handed to someone else on purpose. | done: Pass remote in the menu; the TV names the holder, who also sets up PolarBash and WormBlitz | S |
+| C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
+| C17 | New guests didn't know the rules or the controls. | done: a card before the game for whoever hasn't seen it, main remote skips it | M |
+| C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | partly: the score of the evening finds them again; colours and the main remote don't | S |
+| C26 | No score for the whole evening. | done: points for places over all six games (`src/lib/evening.ts`), on the menu and next to results; survives a reload, a server restart and guests who come and go | M |
+| C18 | Two of the eight player colours were teal, one emerald and one pale blue: hard to tell apart on a TV. | done: red, blue, yellow, green, violet, orange, white, pink | S |
+| C19 | A dropped phone held up READY for everybody in PolarBash and WormBlitz until its seat ran out (45 s). | done: nobody waits for it, and it is passed over in the queue | S |
+| C20 | Nobody knows how fast the games run on the owner's other computer. | ready to measure: `/host?fps=1`, steps in the README | S |
+| C21 | A late guest found no room code during PongArena and DashZone, and no QR code outside the menu. | done: code always in the header; QR, code and address in the pause menu, lobbies and results | S |
+| C22 | The QR code was light on dark and small: hard or impossible to scan for some phones. The address could be a Docker or VPN one. | done: dark on white, larger; Wi-Fi address first, `LAN_IP` to choose | S |
+| C23 | After 45 s away a guest came back as somebody new. | done: same player, name and free colour as long as the room exists; that match's score is gone | S |
+| C24 | `npm start` started only the pages. | done: `npm run party` builds and starts everything, `npm start` starts both | S |
+| C25 | The join form had to be scrolled on small or sideways phones. The TV didn't show who had joined. | done | S |
+| C26 | Only trying shows which address of the computer phones can reach, and changing it meant a restart with `LAN_IP`. A phone that opened the page but got no answer from the game server waited for ever. | done: **Phone can't connect?** in the menu and the pause menu tries the next address and remembers it; the phone says what is wrong and what to try | M |
+| C27 | Two guests with the same name couldn't be told apart ("Mia can start now"). | done: the second one is "Mia 2" | S |
+| C28 | The TV's computer may go to sleep or start its screen saver, because phones don't count as using it. | done: the TV page holds a screen wake lock while its room is open (`src/lib/awake.ts`) | S |
+| C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
+| C29 | Another computer as the TV (the game runs on this one): the page is then on plain `http`, without the browser's secure features. | done: menu, QR code, the six games, own songs, sound, TV reload and evening score work, normal and kit (headless, through the LAN address). Not tried on a real second computer | S |
+| C30 | Another computer as the TV: the screen may go to sleep (no wake lock over `http`), and Tower Tumble needs the TV on the computer that runs it. | open: steps in PARTY-NIGHT; Tower Tumble would need another way to trust the TV | M |
+| C31 | `npm run kit` overwrote the app's build, and `npm start` after it left phones offline. | done: the app's build is set aside while the kit is built | S |
+| C32 | The console's main menu remote still has small ← Start → buttons. | replaced by C34 | S |
+
+## SlitherPlay
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| S1 | Two snakes started aimed at each other and crashed within 3 s if nobody steered. | done: they aim past the centre | S |
+| S2 | Rematch only by clicking on the TV. | done: PLAY AGAIN on every phone, ENTER on the TV | S |
+| S3 | Joystick was 140 px and stuck to the screen edge. | done: up to 210 px with margins | S |
+| S4 | A crash says "Game over / DEFEATED" although you respawn after a moment. | done: "You crashed!", points kept, and a countdown | S |
+| S6 | A stray "Play again" wiped the results, and "Copy link" did nothing over plain http. | done: results stay 5 s; copying works there too | S |
+| S5 | Phone doesn't show your place in the ranking. | done: during play, after a crash and at the end | S |
+
+## PongArena
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| P1 | The end screen was a dead end ("press BACK", and there is no BACK). | done: Rematch on the phones, ENTER on the TV | S |
+| P2 | Speed followed the screen's refresh rate (twice as fast at 120 Hz) and the court grew with the window. | done: fixed 60 Hz and a court of fixed height | M |
+| P3 | Names 12 px, score nearly invisible, both paddles white. | done: large, in player colours | S |
+| P4 | The ball restarted at once after a point. | done: 0.75 s pause | S |
+| P5 | Phone showed no score or result; paddle buttons were small. | done | S |
+| P6 | Players 3–8 can't play. | done: two against one, two against two, and a queue from five on. The paddle sizes come from simulated games: check with people | M |
+| P8 | Winners can stay on court for as long as they win. | open: a limit (say three games) if it bothers people | S |
+| P7 | The computer paddle hardly ever misses. | open, question 3 | S |
+
+## DashZone
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| D1 | Some obstacle groups couldn't be cleared. | done: every group leaves at least 4 frames to jump (tested) | S |
+| D2 | A tap on the moment of the crash restarted at once, so nobody saw the score. | done: 0.7 s pause | S |
+| D3 | Speed followed the refresh rate; cube and obstacles were tiny on a TV. | done | M |
+| D4 | Score nearly invisible, no best score, nothing on the phone after a crash. | done: score, best and vibration | S |
+| D5 | All phones move one cube. | done: one cube each on a shared course, last one running wins, first to 3 | L |
+| D6 | The best score is forgotten when the page closes. | open, belongs to shared stats | S |
+
+## PolarBash
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| B1 | READY button was a sliver, and cut off in landscape. | done: whole at 844×340 and 740×320, also with a home indicator | S |
+| B2 | Every phone showed stage arrows, but only the first player's worked. | done: hidden for the others | S |
+| B3 | Player cards overlap the bottom edge of the ice a little. | done: the ice stays above the cards and below the clock | S |
+| B5 | Bears had the colour of their place, not of the player. | done; white becomes grey-blue on the ice, computer bears take free colours | S |
+| B4 | After falling in you wait up to a minute with nothing to do. | open, question 5 | M |
+
+## WormBlitz
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| W1 | FIRE pressed in the first 1.5 s of a turn was ignored, even while held. | done: it counts when the turn starts, and the phone says GET READY | S |
+| W2 | In landscape the lobby's READY button was off the screen. | done | S |
+| W3 | Lobby arrows were 32 px. | done: 44 px | S |
+| W4 | The phone's CPU row doesn't show the number of CPU teams. | done, for every player | S |
+| W5 | Waiting phones can't look at their arsenal. | open | M |
+
+## ArrowJam
+
+Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones and test music made in code, not with real phones, a real TV or real recordings.
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| A1 | Swipe arrows in time with the music, 1–4 at once, more take turns, own music files with automatic arrows. | done | L |
+| A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
+| A8 | In "Set up this TV", the remote's right arrow didn't reach Skip. | done | S |
+| A9 | With eight phones one person swaps per song, so the last in line waits four songs. | open, question 6 | S |
+| A10 | The main remote chose songs with five small buttons. | done: one swipe area over most of the screen (swipe to move, hold to keep moving, tap for OK; arrow keys, Enter and screen readers too). Not tried on a real phone | S |
+| A11 | During a song, a swipe that starts in the very corner of the phone (inside the rounded frame) isn't noticed. | open | S |
+| A3 | Own files had to be chosen again after the TV page reloads. | done: kept in the TV's browser (`src/lib/rhythm/vault.ts`), with their arrows and corrections; nothing is decoded before a song is played | M |
+| A4 | Songs can't be removed from or sorted in the list. | done: remove one or all, after asking. Sorting: open | S |
+| A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
+| A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
+| A7 | StepMania and osu! arrow files. | not planned, see the design | L |
+
+## Questions for the owner
+
+1. Answered: sound is made in code. Still open: background music for the games without any.
+2. Answered: more than two can play almost everything. Still to confirm: in PolarBash and WormBlitz the winner stays and the others swap out, as in Pong.
+3. Computer paddle: easier, or a choice of three levels?
+4. Answered: one cube per player, last one running wins. Still to confirm: cubes that crash in the same frame for first place each get a point, if they outlasted somebody.
+5. PolarBash: let players who fell in throw snowballs or steer an ice floe?
+6. ArrowJam: name, the same 100,000 points on every level, 90 seconds of an own song by default, and one player swapping out per song: keep these?
+7. Score of the evening: every finished game counts the same, so five short PongArena games give as much as five long WormBlitz battles. Should long games count double?

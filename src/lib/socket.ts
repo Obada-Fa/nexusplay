@@ -8,6 +8,7 @@
 // No hardcoded IPs needed.
 
 import { io, Socket } from "socket.io-client";
+import { KIT } from "@/lib/kit/flag";
 import type { ClientToServerEvents, ServerToClientEvents } from "@/types/socket";
 
 const SOCKET_PORT = 3001;
@@ -21,6 +22,7 @@ function getSocketServerUrl(): string {
     // SSR safety — never actually used for connections
     return `http://localhost:${SOCKET_PORT}`;
   }
+  if (KIT) return window.location.origin;
   // Use the same hostname the browser used to load the page.
   // This automatically resolves to the correct LAN IP on mobile.
   return `http://${window.location.hostname}:${SOCKET_PORT}`;

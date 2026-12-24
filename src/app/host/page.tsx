@@ -1,18 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { SessionMenu } from "@/components/session-menu";
+import { JoinCard, JoinHelp } from "@/components/join-card";
 import { GameIcon } from "@/components/game-icons";
+import { RhythmHost } from "@/components/rhythm-host";
+import { TowerHost } from "@/components/tower-host";
+import { useTower, WHY } from "@/lib/tower/use-tower";
+import { FpsReadout } from "@/components/fps-readout";
+import { RulesCard } from "@/components/rules-card";
+import { Speaker, TvVolume, VolumeBars } from "@/components/volume";
+import { sound, type SoundState } from "@/lib/sound/console";
+import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
+import { RulesSeen } from "@/lib/rules";
+import { EveningBoard } from "@/components/evening-board";
+import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
+import { Evening, Finish, type Board, type Side } from "@/lib/evening";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
-import QRCode from "qrcode";
+import { useJoinLink } from "@/lib/join-link";
+import { copyText } from "@/lib/copy";
+import { GAMES } from "@/lib/games";
+import { KIT } from "@/lib/kit/flag";
+import { keepAwake } from "@/lib/awake";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { SnakeState, GameInfo, PongState, PaddleDir, DashState, DashObstacle } from "@/types/socket";
+import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
+import type { SnakeState } from "@/types/socket";
 
 import { createSnake, SlitherEngine } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
+import { PongEngine, PONG } from "@/lib/pong/engine";
+import { renderPong } from "@/lib/pong/render";
+import { DashEngine, DASH } from "@/lib/dash/engine";
+import { renderDash } from "@/lib/dash/render";
 import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
@@ -23,58 +45,14 @@ import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
 import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
 import { GhostHost } from "@/components/ghost/ghost-host";
 
-// ─── Game Registry ──────────────────────────────────────────────────────────
-const GAMES: GameInfo[] = [
-  {
-    id: "snake",
-    name: "SlitherPlay",
-    icon: "🐍",
-    description: "A neon snake showdown. Collect, cut off, boost. 2–4 is the sweet spot. Up to 8 players.",
-    color: "#8b5cf6",
-  },
-  {
-    id: "dash",
-    name: "DashZone",
-    icon: "🔷",
-    description: "Tap to jump. Dodge obstacles. One-button rhythm runner.",
-    color: "#ef4444",
-  },
-  {
-    id: "pong",
-    name: "PongArena",
-    icon: "🏓",
-    description: "Two-player paddle battle. First to 5 wins.",
-    color: "#f59e0b",
-  },
-  {
-    id: "polarbash",
-    name: "PolarBash",
-    icon: "🐻‍❄️",
-    description: "Ram polar bears off shrinking ice. Last bear standing wins.",
-    color: "#38bdf8",
-  },
-  {
-    id: "worms",
-    name: "WormBlitz",
-    icon: "🪱",
-    description: "Turn-based artillery war. Destructible worlds, 15 weapons, up to 4 teams.",
-    color: "#f472b6",
-  },
-  {
-    id: "ghost",
-    name: "Ghost House",
-    icon: "👻",
-    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them.",
-    color: "#8fd3ff",
-  },
-];
-
 // Home-screen extras: real gameplay captures live in public/games.
 const GAME_META: Record<string, { preview: string; tagline: string; players: string; tags: string[] }> = {
   snake: { preview: "/games/snake.webp", tagline: "Eat. Grow. Cut them off.", players: "1–8", tags: ["Arena", "Real-time"] },
-  dash: { preview: "/games/dash.webp", tagline: "One tap between you and the spikes.", players: "1+", tags: ["Rhythm", "One button"] },
-  pong: { preview: "/games/pong.webp", tagline: "The original duel, supercharged.", players: "2", tags: ["Versus", "Classic"] },
+  dash: { preview: "/games/dash.webp", tagline: "One course. Last cube running wins.", players: "1–8", tags: ["Race", "One button"] },
+  pong: { preview: "/games/pong.webp", tagline: "The original duel, now in teams.", players: "1–8", tags: ["Versus", "Teams"] },
   polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
+  rhythm: { preview: "/games/rhythm.webp", tagline: "Hit the arrows to the music.", players: "1–8", tags: ["Rhythm", "Your own songs"] },
+  tower: { preview: "/games/tower.webp", tagline: "Swipe, fire, bring the tower down.", players: "1–8", tags: ["Turn-based", "Teams"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
   ghost: { preview: "/games/ghost.webp", tagline: "You can't see it. It can see you.", players: "1–8 + CPU", tags: ["Party", "Hide and hunt"] },
 };
@@ -84,30 +62,18 @@ const WORMS_KEYMAP: Record<string, WormsKey> = {
   ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "fire", Enter: "jump", Backspace: "backflip",
 };
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-// ─── Pong Constants ──────────────────────────────────────────────────────────
-const PADDLE_WIDTH = 14;
-const PADDLE_HEIGHT = 90;
-const BALL_SIZE = 8;
-const PADDLE_SPEED = 5;
-const BALL_SPEED_X = 4;
-const WIN_SCORE = 5;
-const PONG_MARGIN = 30;
+const SILENT: SoundState = { ...START_LEVEL, blocked: false };
+const noSound = () => SILENT;
 
-// ─── DashZone Constants ─────────────────────────────────────────────────────
-const DASH_CUBE_SIZE = 32;
-const DASH_GRAVITY = 0.75;
-const DASH_JUMP_VEL = -13;
-const DASH_SCROLL = 7;
-const DASH_OBSTACLE_MIN_GAP = 220;
-const DASH_OBSTACLE_MAX_GAP = 420;
-const DASH_GROUND_PCT = 0.25;
-const DASH_COLORS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
+const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING = "nexus:evening";
+const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
+
+const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
 
 type PolarHud = {
   phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
   bears: { slot: number; name: string; color: string; cls: string; wins: number; stamina: number; alive: boolean; cpu: boolean; ready: boolean; power: boolean; knocks: number }[];
-  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number;
+  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number; waiting: string[];
 };
 
 function polarSnapshot(g: PolarEngine): PolarHud {
@@ -115,18 +81,19 @@ function polarSnapshot(g: PolarEngine): PolarHud {
     phase: g.phase, stage: g.stage, round: g.round, clock: Math.ceil(g.clock), timer: Math.ceil(g.timer), suddenDeath: g.suddenDeath,
     bears: g.bears.map(b => ({ slot: b.slot, name: b.name, color: b.color, cls: b.cls, wins: b.wins, stamina: Math.round(b.stamina), alive: b.alive, cpu: !b.playerId, ready: b.ready, power: b.power > 0, knocks: b.knocks })),
     roundWinner: g.roundWinner, champion: g.champion, feed: g.feed.map(f => ({ text: f.text, color: f.color })),
-    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length,
+    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length, waiting: g.upNext.map(p => p.name),
   };
-}
-
-function generateRoomCode(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function HostPage() {
   const router = useRouter();
-  const [roomCode, setRoomCode] = useState("");
+  const [room, setRoom] = useState<HostRoom | null>(null);
+  // `/host?fps=1`, F on the keyboard or ▲ in the menu: frame rate readout for checking another computer.
+  const [showFps, setShowFps] = useState(false);
+  const roomCode = room?.roomCode ?? "";
+  // "lost" while the server is unreachable, "moved" when another tab took the room over.
+  const [link, setLink] = useState<"first" | "ok" | "lost" | "moved">("first");
   useEffect(() => {
     // iPads slip past the proxy with a Mac user agent; bounce them before a room is created.
     const params = new URLSearchParams(window.location.search);
@@ -134,13 +101,11 @@ export default function HostPage() {
       router.replace("/join");
       return;
     }
-    const frame = requestAnimationFrame(() => setRoomCode(generateRoomCode()));
+    const frame = requestAnimationFrame(() => { setRoom(hostRoom()); setShowFps(params.get("fps") === "1"); });
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [joinUrl, setJoinUrl] = useState<string>("");
-  const [copyFeedback, setCopyFeedback] = useState(false);
+  const [copied, setCopied] = useState<"" | "ok" | "failed">("");
   const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
   // Gallery state
@@ -155,37 +120,40 @@ export default function HostPage() {
   const executeRef = useRef<(action: "restart" | "lobby") => void>(() => {});
   const command = (action: RemoteCommand) => getSocket().emit("remote_command", { roomCode, action });
   const activeGameRef = useRef<string | null>(null);
+  // The rules card stands between choosing a game and playing it: until it goes, no game exists yet.
+  const [card, setCard] = useState<number | null>(null);
+  const cardRef = useRef<{ index: number; at: number } | null>(null);
+  const rulesSeen = useRef(new RulesSeen());
+  const audio = useSyncExternalStore(sound.subscribe, sound.snapshot, noSound);
+  // The new level is shown large for a moment, whoever turned it.
+  const [turned, setTurned] = useState(0);
+  const turnSound = useCallback((action: VolumeAction) => { sound.turn(action); sound.play("volume"); setTurned(n => n + 1); }, []);
+  // Whoever has the main remote also sets up the game; if they have no place in it, its first player does.
+  const controllerRef = useRef<string | null>(null);
+  const isLead = useCallback((id: string, seated: (string | null | undefined)[]) => id === (seated.includes(controllerRef.current) ? controllerRef.current : seated[0]), []);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);
   const snakeLoopRef = useRef<((timestamp: number) => void) | null>(null);
-  const pongLoopRef = useRef<(() => void) | null>(null);
   
   const snakesRef = useRef<Map<string, SnakeState>>(new Map());
   const slitherRef = useRef<SlitherEngine | null>(null);
   const accumulatorRef = useRef(0);
   const hudTimeRef = useRef(0);
-  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, feed: [] as string[] });
+  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, again: 0, feed: [] as string[] });
   const lastTimeRef = useRef<number>(0);
 
-  const pongInputRef = useRef<Map<string, PaddleDir>>(new Map());
-  const pongInitializedRef = useRef(false);
-  const pongStateRef = useRef<PongState>({
-    leftPaddleY: 0, rightPaddleY: 0,
-    ballX: 0, ballY: 0,
-    ballVx: BALL_SPEED_X, ballVy: 0,
-    leftScore: 0, rightScore: 0,
-    leftPlayerId: null, rightPlayerId: null,
-    leftPlayerName: "Player 1", rightPlayerName: "AI",
-  });
-
-  const dashStateRef = useRef<DashState>({
-    cubeY: 0, cubeVy: 0, cubeOnGround: true,
-    obstacles: [], score: 0, running: false,
-    particles: [], groundY: 0, cubeSize: DASH_CUBE_SIZE, hueShift: 0,
-  });
-  const dashInitializedRef = useRef(false);
-  const dashLoopRef = useRef<(() => void) | null>(null);
+  const pongRef = useRef<PongEngine | null>(null);
+  const dashRef = useRef<DashEngine | null>(null);
+  const dashBestRef = useRef(0);
+  const [away, setAway] = useState<Player[]>([]);
+  const awayRef = useRef(new Set<string>());
+  // PongArena, DashZone and ArrowJam say here when they show results or a menu; the other games have it in their HUD.
+  const [resting, setResting] = useState(false);
+  // Tower Tumble's lobby is a rest too, but only its results have a score next to them.
+  const [towerOver, setTowerOver] = useState(false);
+  const towerRest = useCallback((rest: boolean, over: boolean) => { setResting(rest); setTowerOver(over); }, []);
+  const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
   const [polarHud, setPolarHud] = useState<PolarHud | null>(null);
@@ -196,97 +164,149 @@ export default function HostPage() {
   // Sync ref with state
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
-  // ─── QR Code generation ──────────────────────────────────────────────────
+  // The score of the evening: kept in this browser, so it is still there after a reload.
+  const eveningRef = useRef(new Evening()), finishRef = useRef(new Finish());
+  const [score, setScore] = useState<Board>(NO_SCORE);
+  const showScore = useCallback(() => {
+    try { localStorage.setItem(EVENING, eveningRef.current.toString()); } catch { /* private window: until the page closes */ }
+    setScore(eveningRef.current.board());
+  }, []);
+  const settle = useCallback((places: Side[] | null) => {
+    if (!places) return;
+    eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
+  }, [showScore]);
+  const { tower, now: towerNow } = useTower(!KIT && activeGame === null && card === null);
+  const missing = (idx: number) => GAMES[idx].id === "tower" ? WHY[tower.state] : undefined;
+  const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
+  const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
+  const launchGame = useCallback((idx: number) => {
+    const socket = getSocket();
+    if (!socket.connected || activeGameRef.current || cardRef.current) return; // Not connected: phones can't play along, and the server wouldn't know.
+    if (GAMES[idx].id === "tower" && towerNow.current.state !== "ready") { sound.play("back"); return; } // Its tile says why.
+    const rules = rulesSeen.current.needed(GAMES[idx].id, present());
+    sound.play("pick");
+    socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name, rules });
+    if (rules) { cardRef.current = { index: idx, at: performance.now() }; setCard(idx); } else begin(idx);
+  }, [begin, towerNow]);
+  const endCard = useCallback((skipped: boolean) => {
+    const shown = cardRef.current;
+    // The press that chose the game doesn't take its rules away as well.
+    if (!shown || (skipped && performance.now() - shown.at < 700)) return;
+    cardRef.current = null; setCard(null);
+    rulesSeen.current.shown(GAMES[shown.index].id, present());
+    getSocket().emit("rules_done", {});
+    begin(shown.index);
+  }, [begin]);
+  const slitherAgain = useCallback(() => {
+    if (!slitherRef.current?.rematch()) return;
+    getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
+  }, []);
+
+  // ─── Sound: one volume for everything, told to the server for the main remote's phone ──
+  useEffect(() => sound.open(), []);
   useEffect(() => {
-    if (!roomCode) return;
-    async function buildJoinUrl() {
-      let host = window.location.hostname;
-      // Only swap in the LAN IP when the host page was opened on this machine;
-      // if it was opened via a LAN/Tailscale address, phones can use that same address.
-      if (host === "localhost" || host === "127.0.0.1") {
-        try {
-          const res = await fetch("/api/local-ip");
-          const data = await res.json();
-          if (data.ip && data.ip !== "localhost") host = data.ip;
-        } catch {
-          // Fallback
-        }
-      }
-      const target = new URL("/join", window.location.origin);
-      target.hostname = host;
-      target.searchParams.set("code", roomCode);
-      const url = target.toString();
-      setJoinUrl(url);
-      QRCode.toDataURL(url, {
-        width: 200,
-        margin: 2,
-        color: { dark: "#ffffff", light: "#1a1a2e" },
-      }).then(setQrDataUrl);
-    }
-    buildJoinUrl();
-  }, [roomCode]);
+    if (status === "ready") getSocket().emit("host_sound", { volume: audio.volume, muted: audio.muted, blocked: audio.blocked });
+  }, [audio, status]);
+  useEffect(() => {
+    if (!turned) return;
+    const timer = setTimeout(() => setTurned(0), 1800);
+    return () => clearTimeout(timer);
+  }, [turned]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const action = e.ctrlKey || e.metaKey || e.altKey ? undefined : ({ m: "mute", M: "mute", "+": "up", "=": "up", "-": "down", _: "down" } as const)[e.key as "m"];
+      if (action && !(e.repeat && action === "mute")) turnSound(action);
+      if (e.key.toLowerCase() === "f" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) setShowFps(on => !on);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [turnSound]);
+  const { games, hidden } = score;
+  useEffect(() => { if (status === "ready") getSocket().emit("host_evening", { games, hidden }); }, [games, hidden, status]);
+  // Quiet clicks for the menus, whoever moves through them.
+  const paused = Boolean(session?.paused), menuAt = `${session?.menuIndex}${session?.confirm}`;
+  const heard = useRef({ galleryIndex: 0, paused: false, menuAt });
+  useEffect(() => {
+    const was = heard.current;
+    if (was.paused !== paused) sound.play(paused ? "back" : "pick");
+    else if (was.galleryIndex !== galleryIndex || (paused && was.menuAt !== menuAt)) sound.play("move");
+    heard.current = { galleryIndex, paused, menuAt };
+  }, [galleryIndex, paused, menuAt]);
 
   // ─── Socket setup ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!roomCode) return;
+    if (!room) return;
     const socket = getSocket();
+    let { reclaim } = room, interrupted = "";
 
     socket.connect();
 
     socket.on("connect", () => {
-      socket.emit("host_create_room", { roomCode });
+      socket.emit("host_create_room", { roomCode: room.roomCode, hostKey: room.hostKey, reclaim, interrupted });
     });
 
-    socket.on("room_created", () => {
-      setStatus("ready");
+    socket.on("room_created", ({ galleryIndex: index }) => {
+      reclaim = false; interrupted = "";
+      saveHostRoom(room);
+      eveningRef.current.load(eveningText()); setScore(eveningRef.current.board()); // Another tab may have gone on with it.
+      setGalleryIndex(index);
+      setStatus("ready"); setLink("ok");
     });
+    socket.on("host_moved", () => setLink("moved"));
 
     socket.on("connect_error", () => {
       setStatus("error");
     });
 
     socket.on("player_joined", ({ player }) => {
-      playersRef.current.set(player.id, player);
+      if (!playersRef.current.has(player.id)) sound.play("join");
+      eveningRef.current.arrive(player); showScore();
+      playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
       slitherRef.current?.spawn(newSnake);
       setPlayerCount(snakesRef.current.size);
 
-      if (activeGameRef.current === "pong") {
-        const state = pongStateRef.current;
-        if (!state.leftPlayerId) {
-          state.leftPlayerId = player.id;
-          state.leftPlayerName = player.name;
-          socket.emit("assign_pong_side", { roomCode, playerId: player.id, side: "left" });
-        } else if (!state.rightPlayerId) {
-          state.rightPlayerId = player.id;
-          state.rightPlayerName = player.name;
-          socket.emit("assign_pong_side", { roomCode, playerId: player.id, side: "right" });
-        }
-      }
-
+      pongRef.current?.addPlayer(player);
+      dashRef.current?.addPlayer(player);
       polarRef.current?.addPlayer(player);
       wormsRef.current?.addPlayer(player);
     });
 
     socket.on("player_left", ({ playerId }) => {
-      playersRef.current.delete(playerId);
-      pongInputRef.current.delete(playerId);
+      if (playersRef.current.delete(playerId)) sound.play("leave");
+      eveningRef.current.leave(playerId); showScore();
+      awayRef.current.delete(playerId);
+      setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
       setPlayerCount(snakesRef.current.size);
-      const state = pongStateRef.current;
-      if (state.leftPlayerId === playerId) {
-        state.leftPlayerId = null;
-        state.leftPlayerName = "Player 1";
-      }
-      if (state.rightPlayerId === playerId) {
-        state.rightPlayerId = null;
-        state.rightPlayerName = "AI";
-      }
+      pongRef.current?.removePlayer(playerId);
+      dashRef.current?.removePlayer(playerId);
       polarRef.current?.removePlayer(playerId);
       const worms = wormsRef.current;
       if (worms?.teams[worms.current]?.playerId === playerId) { worms.charging = false; worms.power = 0; worms.jetOn = false; wormsAudioRef.current?.stopCharge(); }
       worms?.removePlayer(playerId);
+    });
+
+    // The seat is held while a phone reconnects: let go of its controls and say who is missing.
+    socket.on("player_away", ({ playerId }) => {
+      const player = playersRef.current.get(playerId);
+      if (player) setAway(list => [...list.filter(p => p.id !== playerId), player]);
+      const snake = snakesRef.current.get(playerId);
+      if (snake) snake.isBoosting = false;
+      awayRef.current.add(playerId);
+      pongRef.current?.setAway(playerId, true);
+      dashRef.current?.setAway(playerId, true);
+      polarRef.current?.setAway(playerId, true);
+      wormsRef.current?.setAway(playerId, true);
+      for (const key of ["left", "right", "up", "down", "fire", "jump", "backflip"] as WormsKey[]) wormsRef.current?.pressPlayer(playerId, key, false);
+    });
+    socket.on("player_back", ({ playerId }) => {
+      setAway(list => list.filter(p => p.id !== playerId)); awayRef.current.delete(playerId);
+      pongRef.current?.setAway(playerId, false);
+      dashRef.current?.setAway(playerId, false);
+      polarRef.current?.setAway(playerId, false);
+      wormsRef.current?.setAway(playerId, false);
     });
 
     // ── Gallery navigation ────────────────────────────────────────────────
@@ -301,16 +321,19 @@ export default function HostPage() {
     });
 
     socket.on("gallery_select", () => {
-      if (activeGameRef.current) return;
-      const idx = galleryIndexRef.current;
-      setActiveGame(GAMES[idx].id);
-      socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
+      launchGame(galleryIndexRef.current);
+    });
+    socket.on("rules_skip", () => endCard(true));
+    socket.on("sound_turn", ({ action }) => turnSound(action));
+    socket.on("evening_turn", ({ action }) => {
+      if (action === "new") eveningRef.current.reset(); else eveningRef.current.hidden = action === "hide";
+      showScore();
     });
 
     socket.on("session_state", (state) => {
-      pausedRef.current = state.paused;
+      pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
-        pongInputRef.current.clear();
+        pongRef.current?.release();
         for (const snake of snakesRef.current.values()) snake.isBoosting = false;
         for (const id of playersRef.current.keys()) polarRef.current?.steer(id, null);
         const worms = wormsRef.current;
@@ -353,21 +376,10 @@ export default function HostPage() {
     });
 
     socket.on("player_respawn_request", ({ playerId }) => {
-      if (activeGameRef.current === "dash") {
-        const state = dashStateRef.current;
-        state.running = true;
-        state.score = 0;
-        state.obstacles = [];
-        state.particles = [];
-        state.cubeY = 0;
-        state.cubeVy = 0;
-        state.cubeOnGround = true;
-        state.hueShift = 0;
-        dashInitializedRef.current = false;
-        return;
-      }
-      slitherRef.current?.respawn(playerId);
-
+      if (activeGameRef.current === "dash") dashRef.current?.rematch();
+      else if (activeGameRef.current === "pong") pongRef.current?.rematch(playerId);
+      else if (slitherRef.current?.phase === "finished") slitherAgain();
+      else slitherRef.current?.respawn(playerId);
     });
 
     socket.on("player_polar_action", ({ playerId, action }) => {
@@ -375,13 +387,13 @@ export default function HostPage() {
       if (!game) return;
       if (action.kind === "ready") game.toggleReady(playerId);
       else if (action.kind === "class") game.setClass(playerId, action.value);
-      else if (game.humans()[0]?.playerId === playerId) game.setStage(game.stage + action.dir);
+      else if (isLead(playerId, game.humans().map(b => b.playerId))) game.setStage(game.stage + action.dir);
     });
 
     socket.on("player_worms_input", ({ playerId, action }) => {
       const g = wormsRef.current;
       if (!g) return;
-      const lead = g.humans[0]?.player.id === playerId;
+      const lead = isLead(playerId, g.seatedHumans().map(h => h.player.id));
       if (action.kind === "key") g.pressPlayer(playerId, action.key, action.down);
       else if (action.kind === "weapon") g.selectWeapon(playerId, action.id);
       else if (action.kind === "fuse") g.setFuse(playerId, action.value);
@@ -393,45 +405,21 @@ export default function HostPage() {
     });
 
     socket.on("player_pong_move", ({ playerId, direction }) => {
-      pongInputRef.current.set(playerId, direction);
+      pongRef.current?.move(playerId, direction);
     });
 
-    socket.on("player_dash_jump", () => {
-      const state = dashStateRef.current;
-      if (!state.running) {
-        // Restart on tap after death
-        state.running = true;
-        state.score = 0;
-        state.obstacles = [];
-        state.particles = [];
-        state.cubeY = 0;
-        state.cubeVy = 0;
-        state.cubeOnGround = true;
-        state.hueShift = 0;
-        dashInitializedRef.current = false;
-        return;
-      }
-      if (state.cubeOnGround) {
-        state.cubeVy = DASH_JUMP_VEL;
-        state.cubeOnGround = false;
-        for (let i = 0; i < 6; i++) {
-          state.particles.push({
-            x: DASH_CUBE_SIZE, y: state.groundY - state.cubeY,
-            vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3 + 1,
-            life: 1, color: "#ffffff", size: Math.random() * 3 + 2,
-          });
-        }
-      }
-    });
+    socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playerId));
 
     socket.on("disconnect", () => {
-      setStatus("connecting"); setActiveGame(null);
-      snakesRef.current.clear(); playersRef.current.clear(); setPlayerCount(0); pausedRef.current = false; setSession(null);
+      // The input of every phone is cut off, so the match can't go on; the server keeps the room and the seats.
+      interrupted = GAMES.find(g => g.id === activeGameRef.current)?.name ?? interrupted;
+      setLink(now => now === "moved" ? now : "lost");
+      setStatus("connecting"); setActiveGame(null); cardRef.current = null; setCard(null);
+      snakesRef.current.clear(); playersRef.current.clear(); awayRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
     });
 
-    socket.on("room_closed", () => {
-      setStatus("error");
-    });
+    // This room can't be ours any more (someone else has the code, or nobody held it): open a fresh one.
+    socket.on("room_closed", ({ inUse }) => setRoom(newHostRoom(!(reclaim && inUse))));
 
     return () => {
       socket.off("connect");
@@ -440,8 +428,13 @@ export default function HostPage() {
       socket.off("connect_error");
       socket.off("player_joined");
       socket.off("player_left");
+      socket.off("player_away");
+      socket.off("player_back");
       socket.off("gallery_navigate");
       socket.off("gallery_select");
+      socket.off("rules_skip");
+      socket.off("sound_turn");
+      socket.off("evening_turn");
       socket.off("session_state");
       socket.off("remote_execute");
       socket.off("player_steer");
@@ -453,9 +446,10 @@ export default function HostPage() {
       socket.off("player_worms_input");
       socket.off("player_dash_jump");
       socket.off("room_closed");
+      socket.off("host_moved");
       destroySocket();
     };
-  }, [roomCode]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -471,26 +465,30 @@ export default function HostPage() {
       game.step(1 / 60);
       accumulatorRef.current -= 1 / 60;
     }
+    settle(finishRef.current.once(SLITHER, game));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     renderSlither(ctx, game, canvas.width / dpr, canvas.height / dpr, timestamp / 1000);
     if (timestamp - hudTimeRef.current > 100) {
       hudTimeRef.current = timestamp;
-      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), feed: game.feed.map(f => f.text) });
-      setLeaderboard(game.rankings().map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
-      for (const s of game.snakes.values()) getSocket().emit("slither_status", {
+      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), again: Math.ceil(game.pause), feed: game.feed.map(f => f.text) });
+      const ranking = game.rankings();
+      setLeaderboard(ranking.map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
+      ranking.forEach((s, i) => getSocket().emit("slither_status", {
         playerId: s.player.id, phase: game.phase, remaining: Math.ceil(game.remaining), score: s.bank,
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
         boost: Math.max(0, Math.min(100, (s.targetLength - 26) / 60 * 100)),
-      });
+        place: i + 1, players: ranking.length, again: Math.ceil(game.pause),
+      }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));
-  }, []);
+  }, [settle]);
 
   useEffect(() => {
     if (activeGame !== "snake") return;
     const game = new SlitherEngine(snakesRef.current);
     game.onDeath = s => getSocket().emit("player_died", { playerId: s.player.id, score: s.bank });
+    game.onSound = sound.play;
     game.reset(); slitherRef.current = game;
     lastTimeRef.current = 0; accumulatorRef.current = 0;
     animFrameRef.current = requestAnimationFrame(gameLoop);
@@ -502,480 +500,64 @@ export default function HostPage() {
     return () => { cancelAnimationFrame(animFrameRef.current); document.removeEventListener("visibilitychange", visibility); slitherRef.current = null; };
   }, [activeGame, gameLoop, gameEpoch]);
 
-// ─── Pong Game Loop ────────────────────────────────────────────────────────
-const pongGameLoop = useCallback(() => {
-  if (pausedRef.current) { animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.()); return; }
-  const canvas = canvasRef.current;
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const W = canvas.width;
-  const H = canvas.height;
-  if (W < 100 || H < 100) {
-    animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-    return;
-  }
-
-  const state = pongStateRef.current;
-
-  if (!pongInitializedRef.current) {
-    state.leftPaddleY = H / 2 - PADDLE_HEIGHT / 2;
-    state.rightPaddleY = H / 2 - PADDLE_HEIGHT / 2;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    pongInitializedRef.current = true;
-  }
-
-  const leftPaddleX = PONG_MARGIN;
-  const rightPaddleX = W - PONG_MARGIN - PADDLE_WIDTH;
-
-  // 1. Process inputs
-  const inputs = pongInputRef.current;
-  for (const [pid, dir] of inputs) {
-    if (pid === state.leftPlayerId) {
-      if (dir === "up") state.leftPaddleY = Math.max(0, state.leftPaddleY - PADDLE_SPEED);
-      else if (dir === "down") state.leftPaddleY = Math.min(H - PADDLE_HEIGHT, state.leftPaddleY + PADDLE_SPEED);
-    } else if (pid === state.rightPlayerId) {
-      if (dir === "up") state.rightPaddleY = Math.max(0, state.rightPaddleY - PADDLE_SPEED);
-      else if (dir === "down") state.rightPaddleY = Math.min(H - PADDLE_HEIGHT, state.rightPaddleY + PADDLE_SPEED);
-    }
-  }
-
-  // AI for unassigned sides
-  if (!state.rightPlayerId) {
-    const aiTarget = state.ballY - PADDLE_HEIGHT / 2;
-    const diff = aiTarget - state.rightPaddleY;
-    if (Math.abs(diff) > PADDLE_SPEED) {
-      state.rightPaddleY += Math.sign(diff) * PADDLE_SPEED;
-    } else {
-      state.rightPaddleY = aiTarget;
-    }
-    state.rightPaddleY = Math.max(0, Math.min(H - PADDLE_HEIGHT, state.rightPaddleY));
-  }
-  if (!state.leftPlayerId) {
-    const aiTarget = state.ballY - PADDLE_HEIGHT / 2;
-    const diff = aiTarget - state.leftPaddleY;
-    if (Math.abs(diff) > PADDLE_SPEED) {
-      state.leftPaddleY += Math.sign(diff) * PADDLE_SPEED;
-    } else {
-      state.leftPaddleY = aiTarget;
-    }
-    state.leftPaddleY = Math.max(0, Math.min(H - PADDLE_HEIGHT, state.leftPaddleY));
-  }
-
-  // 2. Move ball
-  state.ballX += state.ballVx;
-  state.ballY += state.ballVy;
-
-  if (state.ballY - BALL_SIZE <= 0) {
-    state.ballY = BALL_SIZE;
-    state.ballVy = Math.abs(state.ballVy);
-  }
-  if (state.ballY + BALL_SIZE >= H) {
-    state.ballY = H - BALL_SIZE;
-    state.ballVy = -Math.abs(state.ballVy);
-  }
-
-  // Left paddle bounce
-  if (
-    state.ballX - BALL_SIZE <= leftPaddleX + PADDLE_WIDTH &&
-    state.ballX + BALL_SIZE >= leftPaddleX &&
-    state.ballY >= state.leftPaddleY &&
-    state.ballY <= state.leftPaddleY + PADDLE_HEIGHT &&
-    state.ballVx < 0
-  ) {
-    state.ballX = leftPaddleX + PADDLE_WIDTH + BALL_SIZE;
-    state.ballVx = -state.ballVx * 1.05;
-    const hitPos = (state.ballY - state.leftPaddleY) / PADDLE_HEIGHT - 0.5;
-    state.ballVy += hitPos * 2;
-  }
-
-  // Right paddle bounce
-  if (
-    state.ballX + BALL_SIZE >= rightPaddleX &&
-    state.ballX - BALL_SIZE <= rightPaddleX + PADDLE_WIDTH &&
-    state.ballY >= state.rightPaddleY &&
-    state.ballY <= state.rightPaddleY + PADDLE_HEIGHT &&
-    state.ballVx > 0
-  ) {
-    state.ballX = rightPaddleX - BALL_SIZE;
-    state.ballVx = -state.ballVx * 1.05;
-    const hitPos = (state.ballY - state.rightPaddleY) / PADDLE_HEIGHT - 0.5;
-    state.ballVy += hitPos * 2;
-  }
-
-  // Clamp speeds
-  const maxVy = 6;
-  const maxVx = 8;
-  state.ballVy = Math.max(-maxVy, Math.min(maxVy, state.ballVy));
-  state.ballVx = Math.max(-maxVx, Math.min(maxVx, state.ballVx));
-
-  // Scoring
-  if (state.ballX < -50) {
-    state.rightScore++;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-  }
-  if (state.ballX > W + 50) {
-    state.leftScore++;
-    state.ballX = W / 2;
-    state.ballY = H / 2;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-  }
-
-  // 3. Render
-  ctx.fillStyle = "#0d0d1a";
-  ctx.fillRect(0, 0, W, H);
-
-  // Center line
-  ctx.strokeStyle = "rgba(255,255,255,0.15)";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(W / 2, 0);
-  ctx.lineTo(W / 2, H);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Scores
-  ctx.fillStyle = "rgba(255,255,255,0.2)";
-  ctx.font = "bold 64px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(String(state.leftScore), W / 2 - 60, 80);
-  ctx.fillText(String(state.rightScore), W / 2 + 60, 80);
-
-  // Player labels
-  ctx.fillStyle = "rgba(255,255,255,0.3)";
-  ctx.font = "12px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(state.leftPlayerName, leftPaddleX + PADDLE_WIDTH / 2, 20);
-  ctx.fillText(state.rightPlayerName, rightPaddleX + PADDLE_WIDTH / 2, 20);
-
-  // Paddles
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.roundRect(leftPaddleX, state.leftPaddleY, PADDLE_WIDTH, PADDLE_HEIGHT, 6);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(rightPaddleX, state.rightPaddleY, PADDLE_WIDTH, PADDLE_HEIGHT, 6);
-  ctx.fill();
-
-  // Ball
-  ctx.shadowColor = "#8b5cf6";
-  ctx.shadowBlur = 20;
-  ctx.fillStyle = "#c084fc";
-  ctx.beginPath();
-  ctx.arc(state.ballX, state.ballY, BALL_SIZE, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  // Win screen
-  if (state.leftScore >= WIN_SCORE || state.rightScore >= WIN_SCORE) {
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 48px Inter, sans-serif";
-    ctx.textAlign = "center";
-    const winner = state.leftScore >= WIN_SCORE ? state.leftPlayerName : state.rightPlayerName;
-    ctx.fillText(`${winner} Wins!`, W / 2, H / 2);
-    ctx.font = "24px Inter, sans-serif";
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.fillText("Press BACK to return to gallery", W / 2, H / 2 + 60);
-    animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-    return;
-  }
-
-  animFrameRef.current = requestAnimationFrame(() => pongLoopRef.current?.());
-}, []);
-
-// ─── DashZone Game Loop ────────────────────────────────────────────────────
-const dashGameLoop = useCallback(() => {
-  if (pausedRef.current) { animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.()); return; }
-  // game-loop mutation pattern — intentional
-  const canvas = canvasRef.current;
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const W = canvas.width;
-  const H = canvas.height;
-  if (W < 100 || H < 100) {
-    animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.());
-    return;
-  }
-
-  const state = dashStateRef.current;
-
-  if (!dashInitializedRef.current) {
-    state.groundY = H * (1 - DASH_GROUND_PCT);
-    state.cubeY = state.groundY - DASH_CUBE_SIZE / 2;
-    state.cubeVy = 0;
-    state.cubeOnGround = true;
-    state.obstacles = [];
-    state.score = 0;
-    state.running = true;
-    state.particles = [];
-    state.cubeSize = DASH_CUBE_SIZE;
-    state.hueShift = 0;
-    dashInitializedRef.current = true;
-  }
-
-  const groundY = state.groundY;
-  const cubeX = 80;
-  const cubeCY = state.cubeY;
-
-  // Physics
-  if (!state.cubeOnGround) {
-    state.cubeVy += DASH_GRAVITY;
-    state.cubeY += state.cubeVy;
-  }
-  if (state.cubeY >= groundY - DASH_CUBE_SIZE / 2) {
-    state.cubeY = groundY - DASH_CUBE_SIZE / 2;
-    state.cubeVy = 0;
-    state.cubeOnGround = true;
-  }
-
-  // Scroll obstacles — map new array to avoid lint false-positive on game-loop mutation
-  state.obstacles = state.obstacles.map(obs => ({ ...obs, x: obs.x - DASH_SCROLL }));
-
-  // Remove off-screen obstacles
-  state.obstacles = state.obstacles.filter(obs => obs.x > -80);
-
-  // Spawn obstacles
-  const lastObs = state.obstacles.length > 0 ? state.obstacles[state.obstacles.length - 1] : null;
-  const spawnX = lastObs ? lastObs.x + lastObs.width : W + 50;
-  if (spawnX < W + 200) {
-    const gap = DASH_OBSTACLE_MIN_GAP + Math.random() * (DASH_OBSTACLE_MAX_GAP - DASH_OBSTACLE_MIN_GAP);
-    const count = Math.random() < 0.3 ? 3 : Math.random() < 0.5 ? 2 : 1;
-    let cx = spawnX + gap;
-    for (let i = 0; i < count; i++) {
-      const r = Math.random();
-      let type: DashObstacle["type"];
-      let w: number, h: number;
-      if (r < 0.45) {
-        type = "spike";
-        w = 28 + Math.random() * 12;
-        h = 30 + Math.random() * 30;
-      } else if (r < 0.8) {
-        type = "block";
-        w = 24 + Math.random() * 20;
-        h = 30 + Math.random() * 40;
-      } else {
-        type = "tall";
-        w = 14 + Math.random() * 10;
-        h = 50 + Math.random() * 40;
-      }
-      state.obstacles.push({ x: cx, type, width: w, height: h });
-      cx += w + 40 + Math.random() * 40;
-    }
-  }
-
-  // Collision detection
-  if (state.running) {
-    const cubeLeft = cubeX - DASH_CUBE_SIZE / 2 + 4;
-    const cubeRight = cubeX + DASH_CUBE_SIZE / 2 - 4;
-    const cubeTop = cubeCY - DASH_CUBE_SIZE / 2 + 4;
-    const cubeBottom = cubeCY + DASH_CUBE_SIZE / 2 - 4;
-
-    for (const obs of state.obstacles) {
-      const obsLeft = obs.x;
-      const obsRight = obs.x + obs.width;
-      const obsTop = groundY - obs.height;
-      const obsBottom = groundY;
-
-      if (cubeRight > obsLeft && cubeLeft < obsRight && cubeBottom > obsTop && cubeTop < obsBottom) {
-        state.running = false;
-        // Death particles
-        for (let i = 0; i < 20; i++) {
-          state.particles.push({
-            x: cubeX, y: cubeCY,
-            vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.7) * 8,
-            life: 1, color: DASH_COLORS[Math.floor(Math.random() * DASH_COLORS.length)],
-            size: Math.random() * 5 + 3,
-          });
-        }
-        break;
-      }
-    }
-  }
-
-  if (state.running) {
-    state.score += 0.05;
-    state.hueShift = (state.hueShift + 0.3) % 360;
-  }
-
-  // Update particles
-  state.particles = state.particles.map(p => ({
-    ...p, x: p.x + p.vx, y: p.y + p.vy, vy: p.vy + 0.15, life: p.life - 0.025,
-  })).filter(p => p.life > 0);
-
-  // Render
-  ctx.fillStyle = "#0a0a14";
-  ctx.fillRect(0, 0, W, H);
-
-  // Grid lines
-  ctx.strokeStyle = "rgba(255,255,255,0.03)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 40) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-  }
-  for (let y = 0; y < H; y += 40) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-
-  // Ground
-  ctx.fillStyle = `hsl(${state.hueShift % 360}, 70%, 15%)`;
-  ctx.fillRect(0, groundY, W, H - groundY);
-  ctx.strokeStyle = `hsl(${state.hueShift % 360}, 80%, 40%)`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, groundY);
-  ctx.lineTo(W, groundY);
-  ctx.stroke();
-
-  // Obstacles
-  for (const obs of state.obstacles) {
-    const obsColor = `hsl(${(state.hueShift + 30) % 360}, 80%, 55%)`;
-    const obsDark = `hsl(${(state.hueShift + 30) % 360}, 70%, 35%)`;
-    ctx.fillStyle = obsDark;
-    ctx.strokeStyle = obsColor;
-    ctx.lineWidth = 2;
-
-    if (obs.type === "spike") {
-      ctx.beginPath();
-      ctx.moveTo(obs.x, groundY);
-      ctx.lineTo(obs.x + obs.width / 2, groundY - obs.height);
-      ctx.lineTo(obs.x + obs.width, groundY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      const y = groundY - obs.height;
-      ctx.beginPath();
-      ctx.roundRect(obs.x, y, obs.width, obs.height, 4);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  // Particles
-  for (const p of state.particles) {
-    ctx.globalAlpha = p.life;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  // Cube
-  if (state.running || state.particles.length > 0) {
-    const rot = (state.score * 3) % 360;
-    ctx.save();
-    ctx.translate(cubeX, cubeCY);
-    ctx.rotate((rot * Math.PI) / 180);
-    const gradient = ctx.createLinearGradient(-DASH_CUBE_SIZE / 2, -DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE / 2);
-    gradient.addColorStop(0, "#f87171");
-    gradient.addColorStop(0.5, "#ef4444");
-    gradient.addColorStop(1, "#b91c1c");
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.roundRect(-DASH_CUBE_SIZE / 2, -DASH_CUBE_SIZE / 2, DASH_CUBE_SIZE, DASH_CUBE_SIZE, 6);
-    ctx.fill();
-    ctx.strokeStyle = "#fca5a5";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Score
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.font = "bold 72px Inter, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(String(Math.floor(state.score)), W / 2, 100);
-
-  // Death overlay
-  if (!state.running) {
-    ctx.fillStyle = "rgba(0,0,0,0.7)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ef4444";
-    ctx.font = "bold 56px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("CRASHED!", W / 2, H / 2 - 20);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 28px Inter, sans-serif";
-    ctx.fillText(`Score: ${Math.floor(state.score)}`, W / 2, H / 2 + 40);
-    ctx.fillStyle = "rgba(255,255,255,0.4)";
-    ctx.font = "18px Inter, sans-serif";
-    ctx.fillText("Tap on phone to retry · Press BACK to gallery", W / 2, H / 2 + 80);
-  }
-
-  animFrameRef.current = requestAnimationFrame(() => dashLoopRef.current?.());
-}, []);
-
-useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
-useEffect(() => { pongLoopRef.current = pongGameLoop; }, [pongGameLoop]);
-useEffect(() => { dashLoopRef.current = dashGameLoop; }, [dashGameLoop]);
-
-useEffect(() => {
-  if (activeGame === "pong") {
-    const players = Array.from(snakesRef.current.values()).map(s => s.player);
-    const state = pongStateRef.current;
-    state.leftScore = 0;
-    state.rightScore = 0;
-    state.ballX = 0;
-    state.ballY = 0;
-    state.ballVx = BALL_SPEED_X * (Math.random() > 0.5 ? 1 : -1);
-    state.ballVy = (Math.random() - 0.5) * 3;
-    state.leftPaddleY = 0;
-    state.rightPaddleY = 0;
-    state.leftPlayerId = players.length >= 1 ? players[0].id : null;
-    state.leftPlayerName = players.length >= 1 ? players[0].name : "Player 1";
-    state.rightPlayerId = players.length >= 2 ? players[1].id : null;
-    state.rightPlayerName = players.length >= 2 ? players[1].name : "AI";
-    pongInputRef.current.clear();
-    pongInitializedRef.current = false;
-
-    // Notify players of their sides
-    const sock = getSocket();
-    if (state.leftPlayerId) {
-      sock.emit("assign_pong_side", { roomCode, playerId: state.leftPlayerId, side: "left" });
-    }
-    if (state.rightPlayerId) {
-      sock.emit("assign_pong_side", { roomCode, playerId: state.rightPlayerId, side: "right" });
-    }
-
-    animFrameRef.current = requestAnimationFrame(pongGameLoop);
-    return () => cancelAnimationFrame(animFrameRef.current);
-  }
-  }, [activeGame, pongGameLoop, roomCode, gameEpoch]);
-
+  // ─── PongArena and DashZone: fixed 60 Hz sim, phone telemetry at 10 Hz ─────
   useEffect(() => {
-    if (activeGame === "dash") {
-      const state = dashStateRef.current;
-      state.score = 0;
-      state.obstacles = [];
-      state.particles = [];
-      state.running = true;
-      state.cubeY = 0;
-      state.cubeVy = 0;
-      state.cubeOnGround = true;
-      state.hueShift = 0;
-      dashInitializedRef.current = false;
-      animFrameRef.current = requestAnimationFrame(dashGameLoop);
-      return () => cancelAnimationFrame(animFrameRef.current);
-    }
-  }, [activeGame, dashGameLoop, gameEpoch]);
+    if (activeGame !== "pong" && activeGame !== "dash") return;
+    const pong = activeGame === "pong" ? new PongEngine() : null, dash = activeGame === "dash" ? new DashEngine() : null;
+    for (const player of playersRef.current.values()) { pong?.addPlayer(player); dash?.addPlayer(player); }
+    for (const id of awayRef.current) { pong?.setAway(id, true); dash?.setAway(id, true); }
+    if (pong) pong.onSound = sound.play;
+    if (dash) dash.onSound = sound.play;
+    pong?.start();
+    if (dash) dash.best = dashBestRef.current;
+    pongRef.current = pong; dashRef.current = dash;
+    let last = 0, acc = 0, sentAt = 0;
+    const frame = (ts: number) => {
+      animFrameRef.current = requestAnimationFrame(frame);
+      const canvas = canvasRef.current, ctx = canvas?.getContext("2d");
+      if (pausedRef.current || !canvas || !ctx || canvas.height < 100) { last = 0; acc = 0; return; }
+      const width = canvas.width / canvas.height * (pong ? PONG.height : DASH.height);
+      if (pong && Math.abs(pong.width - width) > 1) pong.resize(width);
+      if (dash) dash.width = width;
+      acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
+      last = ts;
+      while (acc >= 1 / 60) { pong?.step(); dash?.step(); acc -= 1 / 60; }
+      settle(pong ? finishRef.current.once(PONG_ARENA, pong) : finishRef.current.once(DASH_ZONE, dash!));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (pong) renderPong(ctx, pong, canvas.width, canvas.height);
+      if (dash) { renderDash(ctx, dash, canvas.width, canvas.height); dashBestRef.current = dash.best; }
+      if (ts - sentAt > 100) {
+        sentAt = ts;
+        setResting(pong ? pong.phase === "over" : dash!.phase === "matchover" || dash!.canRetry);
+        const sock = getSocket();
+        for (const id of playersRef.current.keys()) {
+          if (pong) sock.emit("pong_status", pong.status(id));
+          if (dash) sock.emit("dash_status", dash.status(id));
+        }
+      }
+    };
+    animFrameRef.current = requestAnimationFrame(frame);
+    const onKey = (e: KeyboardEvent) => {
+      if (pausedRef.current || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
+      pong?.rematch();
+      if (dash?.phase === "solo") dash.tap(); else dash?.rematch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(animFrameRef.current);
+      window.removeEventListener("keydown", onKey);
+      pongRef.current = null; dashRef.current = null;
+    };
+  }, [activeGame, gameEpoch, settle]);
+
+  useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
 
   // ─── PolarBash: fixed 60 Hz sim, HUD + phone telemetry at 10 Hz ────────────
   useEffect(() => {
     if (activeGame !== "polarbash") return;
     preloadBearSprites();
     const game = new PolarEngine();
+    game.onSound = sound.play;
     for (const s of snakesRef.current.values()) game.addPlayer(s.player);
     polarRef.current = game;
     let last = 0, acc = 0, hudAt = 0;
@@ -986,14 +568,15 @@ useEffect(() => {
         acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
         last = ts;
         while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
+        settle(finishRef.current.once(POLAR_BASH, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000);
+        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000, hudScale());
         if (ts - hudAt > 100) {
           hudAt = ts;
           setPolarHud(polarSnapshot(game));
           const sock = getSocket();
-          for (const p of snakesRef.current.values()) sock.emit("polar_status", game.status(p.player.id));
+          for (const p of snakesRef.current.values()) sock.emit("polar_status", { ...game.status(p.player.id), lead: isLead(p.player.id, game.humans().map(b => b.playerId)) });
         }
       }
       animFrameRef.current = requestAnimationFrame(frame);
@@ -1007,7 +590,7 @@ useEffect(() => {
       if (polarRef.current === game) polarRef.current = null;
       setPolarHud(null);
     };
-  }, [activeGame, gameEpoch]);
+  }, [activeGame, gameEpoch, isLead, settle]);
 
   useEffect(() => {
     if (activeGame !== "polarbash") return;
@@ -1032,7 +615,7 @@ useEffect(() => {
     game.setKeyboard(game.humans.length === 0);
     wormsRef.current = game;
     const view = new WormsRenderer();
-    const audio = new WormsAudio();
+    const audio = new WormsAudio(sound);
     wormsAudioRef.current = audio;
     let last = 0, acc = 0, hudAt = 0, raf = 0;
     const frame = (ts: number) => {
@@ -1042,6 +625,7 @@ useEffect(() => {
         acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
         last = ts;
         while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
+        settle(finishRef.current.once(WORM_BLITZ, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2), vw = canvas.width / dpr, vh = canvas.height / dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         view.render(ctx, game, vw, vh, ts / 1000);
@@ -1055,7 +639,7 @@ useEffect(() => {
           hudAt = ts;
           setWormsHud(game.snapshot());
           const sock = getSocket();
-          for (const h of game.humans) sock.emit("worms_status", game.status(h.player.id));
+          for (const h of game.humans) sock.emit("worms_status", { ...game.status(h.player.id), isHost: isLead(h.player.id, game.seatedHumans().map(s => s.player.id)) });
         }
       }
       raf = requestAnimationFrame(frame);
@@ -1063,13 +647,10 @@ useEffect(() => {
     };
     raf = requestAnimationFrame(frame);
     animFrameRef.current = raf;
-    const unlock = () => audio.unlock();
     const onKey = (e: KeyboardEvent) => {
       if (pausedRef.current) return;
-      audio.unlock();
       const down = e.type === "keydown", k = e.key;
       if (k in WORMS_KEYMAP || k === "Tab") e.preventDefault();
-      if (k === "m" || k === "M") { if (down) audio.toggleMute(); return; }
       if (game.phase === "lobby") {
         if (!down) return;
         if (k === "ArrowLeft") game.setTheme(game.theme - 1);
@@ -1098,21 +679,19 @@ useEffect(() => {
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
-    window.addEventListener("pointerdown", unlock);
     const visibility = () => { last = 0; acc = 0; for (const t of game.teams) for (const key of [...t.keys]) game.press(t, key, false); };
     document.addEventListener("visibilitychange", visibility);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
-      window.removeEventListener("pointerdown", unlock);
       document.removeEventListener("visibilitychange", visibility);
       audio.close();
       if (wormsRef.current === game) wormsRef.current = null;
       wormsAudioRef.current = null;
       setWormsHud(null);
     };
-  }, [activeGame, gameEpoch]);
+  }, [activeGame, gameEpoch, isLead, settle]);
 
   // ─── Canvas resize ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -1120,7 +699,7 @@ useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resize = () => {
-      const dpr = activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = canvas.offsetWidth * dpr;
       canvas.height = canvas.offsetHeight * dpr;
     };
@@ -1129,15 +708,29 @@ useEffect(() => {
     return () => window.removeEventListener("resize", resize);
   }, [activeGame]);
 
-  const launchGame = (idx: number) => {
-    setActiveGame(GAMES[idx].id);
-    getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
-  };
+  // HUDs are laid out for a laptop window; grow them with the screen so a TV across the room stays readable.
+  useEffect(() => {
+    const fit = () => setHudZoom(hudScale());
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  // SlitherPlay results: ENTER on the shared screen starts the next round, like every other game.
+  useEffect(() => {
+    if (activeGame !== "snake") return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && !pausedRef.current && slitherRef.current?.phase === "finished") slitherAgain(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeGame, slitherAgain]);
+
+  // Phones don't count as using this computer, so its screen would go dark in the middle of a party.
+  useEffect(() => status === "ready" ? keepAwake() : undefined, [status]);
 
   // ─── Keyboard navigation for gallery ──────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeGame) return; // Only navigate gallery when not in a game
+      if (activeGame || cardRef.current) return; // Only navigate gallery when not in a game
       
       if (e.key === "ArrowLeft") {
         setGalleryIndex((prev) => (prev - 1 + GAMES.length) % GAMES.length);
@@ -1145,17 +738,17 @@ useEffect(() => {
         setGalleryIndex((prev) => (prev + 1) % GAMES.length);
       } else if (e.key === "Enter") {
         launchGame(galleryIndexRef.current);
-      }
+      } else if (e.key === "ArrowUp" && !e.repeat) setShowFps(on => !on);
     };
     
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeGame]);
+  }, [activeGame, launchGame]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(joinUrl);
-    setCopyFeedback(true);
-    setTimeout(() => setCopyFeedback(false), 2000);
+  const handleCopy = async () => {
+    if (!join.link) return;
+    setCopied(await copyText(join.link.url) ? "ok" : "failed");
+    setTimeout(() => setCopied(""), 2000);
   };
 
   const handleGalleryBack = () => command("menu");
@@ -1164,10 +757,10 @@ useEffect(() => {
     executeRef.current = action => {
       if (action === "lobby") {
         pausedRef.current = false;
-        setActiveGame(null); activeGameRef.current = null;
-        pongInputRef.current.clear();
+        setActiveGame(null); activeGameRef.current = null; cardRef.current = null; setCard(null);
         getSocket().emit("game_ended", { roomCode });
-      } else {
+      } else if (cardRef.current) endCard(false);
+      else {
         const idx = GAMES.findIndex(g => g.id === activeGameRef.current);
         if (idx < 0) return;
         // Keep room membership separate from game entities across fresh rounds.
@@ -1176,7 +769,7 @@ useEffect(() => {
         getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
       }
     };
-  }, [roomCode]);
+  }, [roomCode, endCard]);
 
   useEffect(() => {
     if (status === "ready") getSocket().emit("host_gallery", { galleryIndex });
@@ -1184,41 +777,67 @@ useEffect(() => {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!activeGame) return;
+      if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
       if (action) { e.preventDefault(); getSocket().emit("remote_command", { roomCode, action }); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, session, roomCode]);
+  }, [activeGame, card, session, roomCode]);
+
+  const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
+    : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
+    : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
+    : resting;
+  // The score stands next to results only, not in a lobby or a pause.
+  const ended = activeGame === "snake" ? snakeHud.phase === "finished" : activeGame === "polarbash" ? polarHud?.phase === "matchover" : activeGame === "worms" ? wormsHud?.phase === "gameover" : activeGame === "tower" ? towerOver : resting;
+  // A full house needs no invitation, unless someone lost their connection and wants back in.
+  const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
+
+  const join = useJoinLink(roomCode, inviting || (activeGame === null && card === null));
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session && <SessionMenu state={session} enabled command={command} />}
+      {session && <SessionMenu state={session} enabled command={command} turn={turnSound} zoom={hudZoom} />}
+      {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
+      {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
+        <div className="session-panel" style={{ zoom: hudZoom }}>
+          <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
+          <p>Only one screen can show the room. The players stay seated.</p>
+          <button autoFocus onClick={() => { setLink("lost"); getSocket().connect(); }}>Use this screen instead</button>
+        </div>
+      </div>}
+      {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
+      <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
+        {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
+        {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
+        {audio.blocked && !audio.muted && link !== "lost" && <div className="sound-blocked"><Speaker off size={22} /><span><b>Sound is off.</b> Press a key or click on this TV.</span></div>}
+        {(turned > 0 || (audio.muted && activeGame === "rhythm")) && <div className="sound-turned"><Speaker off={audio.muted} size={26} />{audio.muted ? <b>Muted</b> : <VolumeBars {...audio} />}</div>}
+        {away.length > 0 && <div>{away.map(p => <span key={p.id} className="away-name"><i style={{ background: p.color }} /><b>{p.name}</b></span>)} lost connection. {away.length > 1 ? "Seats" : "Seat"} held…</div>}
+      </div>
       {/* ── Console status bar ─────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
+      <header style={{ zoom: hudZoom }} className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
         <div className="flex items-center gap-4">
           <span className="text-lg">🎮</span><Link className="text-xs text-white/60" href="/join">Use as controller</Link>
           <span className="text-sm font-bold tracking-wide bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent uppercase">
             NexusPlay
           </span>
-          <span className="text-[10px] bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
+          <span className="text-xs bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
             Host
           </span>
-          {!activeGame && (
-            <span className="text-xs text-white/20 font-mono tracking-widest ml-4">
-              ROOM {roomCode}
-            </span>
-          )}
+          <span className="text-sm text-white font-bold font-mono tracking-widest ml-4">
+            ROOM {roomCode}
+          </span>
         </div>
 
         <div className="flex items-center gap-4">
-          <span className="text-xs text-white/30 font-mono">
+          <TvVolume sound={audio} turn={turnSound} />
+          <span className="text-xs text-white/70 font-mono">
             {playerCount} PLAYER{playerCount !== 1 ? "S" : ""}
           </span>
           <span
-            className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+            className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
               status === "ready"
                 ? "text-emerald-400"
                 : status === "error"
@@ -1244,47 +863,35 @@ useEffect(() => {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={towerRest} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} onRest={setResting} onFinish={settle} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
               className="w-full h-full rounded-2xl"
               style={{ background: "#0a0a14" }}
             />
-          </div>
+          </div>}
 
           {/* Game HUD overlay */}
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "absolute bottom-4 left-6 z-30" : "absolute top-6 left-6 right-6 flex items-start justify-between z-20 pointer-events-none"}>
+          <div className="tv-hud" style={{ zoom: hudZoom }}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white/50 hover:text-white hover:border-white/30 hover:bg-black/80 transition-all text-xs font-bold uppercase tracking-wider"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white/70 hover:text-white hover:border-white/30 hover:bg-black/80 transition-all text-xs font-bold uppercase tracking-wider"
               >
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "hidden" : "flex flex-col items-end gap-2"}>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-white/20 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" ? "hidden" : "flex flex-col items-end gap-2"}>
+              <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>
 
             </div>
           </div>
 
-          {/* How to play tooltip (bottom) */}
-          <div className={`${activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "hidden" : ""} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
-            <div className="bg-black/60 backdrop-blur-md rounded-full border border-white/10 px-5 py-2.5">
-              <p className="text-[10px] text-white/25 font-medium">
-                {activeGame === "snake" ? "Phone: joystick to steer · ⚡ to boost" :
-                 activeGame === "pong" ? "Phone: ▲▼ to move paddle · First to 5 wins" :
-                 activeGame === "dash" ? "Phone: tap to jump · Dodge obstacles" :
-                 "Phone: joystick to move · ⚡ to dash-ram"}
-              </p>
-            </div>
-          </div>
-
-          {activeGame === "ghost" && <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} />}
-
+          {ended && activeGame !== "rhythm" && score.last === GAMES.find(g => g.id === activeGame)?.name && <EveningBoard board={score} look="game" />}
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];
             const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
@@ -1320,7 +927,7 @@ useEffect(() => {
                     <div className="polar-stages">
                       {STAGES.map((st, i) => <button key={st.id} className={i === h.stage ? "on" : ""} onClick={() => polarRef.current?.setStage(i)}><b>{st.name}</b><span>{st.blurb}</span></button>)}
                     </div>
-                    <p>{h.humans ? `Pick your bear on your phone, then press READY. ${4 - Math.min(4, h.humans)} CPU bear${4 - h.humans === 1 ? "" : "s"} fill the rest.` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.</p>
+                    <p>{h.humans ? `Pick your bear on your phone, then press READY.${h.humans < 4 ? ` ${4 - h.humans} CPU bear${h.humans === 3 ? " fills" : "s fill"} the rest.` : ""}` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.{h.waiting.length > 0 && ` Next match: ${h.waiting.join(", ")}.`}</p>
                     <button className="polar-go" onClick={() => polarRef.current?.startMatch()}>{h.humans && h.bears.filter(b => !b.cpu).every(b => b.ready) ? "Starting…" : "Start now ↵"}</button>
                   </div>
                 </div>}
@@ -1335,6 +942,7 @@ useEffect(() => {
                     <div className="polar-podium">
                       {[...h.bears].sort((a, b) => b.wins - a.wins || b.knocks - a.knocks).map(b => <div key={b.slot}><b style={{ color: b.color }}>{b.name}</b><span>{b.wins} 🏆 · {b.knocks} push{b.knocks === 1 ? "" : "es"}</span></div>)}
                     </div>
+                    {h.waiting.length > 0 && <p>The winner stays. Next in: {h.waiting.join(", ")}.</p>}
                     <button className="polar-go" disabled={!h.canRematch} onClick={() => polarRef.current?.toLobby()}>Rematch ↵</button>
                   </div>
                 </div>}
@@ -1351,7 +959,7 @@ useEffect(() => {
                 <div className="slither-clock"><span>{snakeHud.phase === "finished" ? "ROUND COMPLETE" : "MOST POINTS WINS"}</span><strong>{Math.floor(snakeHud.remaining / 60)}:{String(snakeHud.remaining % 60).padStart(2, "0")}</strong></div>
                 <div className="slither-room"><span>JOIN THE ARENA</span><strong>{roomCode}</strong></div>
               </div>
-              <div className="slither-scores">
+              <div className={`slither-scores ${ended ? "ended" : ""}`}>
                 {leaderboard.map((entry, i) => <div key={entry.id} className="slither-score"><b style={{ color: entry.color }}>{String(i + 1).padStart(2, "0")}</b><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.score}</strong></div>)}
               </div>
               <div className="slither-feed">{snakeHud.feed.map((text, i) => <div key={`${text}-${i}`}>{text}</div>)}</div>
@@ -1361,21 +969,25 @@ useEffect(() => {
                   <span className="slither-eyebrow">{snakeHud.phase === "finished" ? "THE GARDEN HAS A CHAMPION" : "SMALL ARENA. BIG RIVALRIES."}</span>
                   <h2>{snakeHud.phase === "countdown" ? snakeHud.countdown : snakeHud.phase === "waiting" ? "Your crew. Your arena." : `${leaderboard[0]?.name ?? "Nobody"} wins!`}</h2>
                   <p>{snakeHud.phase === "finished" ? "Collected points survive every crash. Ready for a rematch?" : snakeHud.phase === "waiting" ? `Join room ${roomCode} on your phone. Best with 2–4 friends, room for 8.` : "Eat glowing orbs. Avoid the edge and other snakes. You can cross your own tail."}</p>
-                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button onClick={() => { slitherRef.current?.reset(); getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" }); }}>Play another round ↗</button></>}
+                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button disabled={snakeHud.again > 0} onClick={slitherAgain}>{snakeHud.again ? `Play another round in ${snakeHud.again}` : "Play another round ↵"}</button></>}
                 </div>
               </div>}
             </>
           )}
+          </div>
         </div>
+      ) : card !== null ? (
+        <RulesCard game={GAMES[card]} players={playerCount} lead={session?.controllerName ?? ""} held={paused} zoom={hudZoom} backdrop={GAME_META[GAMES[card].id].preview} onDone={endCard} />
       ) : (
         /* ── Gallery: console home screen ──────────────────────────────── */
-        <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color }}>
+        <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color, zoom: Math.max(1, hudZoom * 0.8) }}>
+          {showFps && <div className="fps-readout" role="status">Frame rate: shown during games · ▲ turns it off</div>}
           {/* Ambient backdrop: the selected game's own footage, blurred */}
           <div className="nx-backdrop" aria-hidden>
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt="" className={idx === galleryIndex ? "on" : ""} />)}
           </div>
 
-          <div className="nx-stage">
+          <div className={`nx-stage ${score.rows.length && !score.hidden ? "scored" : ""}`}>
           <section className="nx-hero" key={GAMES[galleryIndex].id}>
             <span className="nx-eyebrow">NEXUS ORIGINAL · {String(galleryIndex + 1).padStart(2, "0")} / {String(GAMES.length).padStart(2, "0")}</span>
             <h2>{GAMES[galleryIndex].name}</h2>
@@ -1385,12 +997,13 @@ useEffect(() => {
               <span>👥 {GAME_META[GAMES[galleryIndex].id].players}</span>
               {GAME_META[GAMES[galleryIndex].id].tags.map(t => <span key={t}>{t}</span>)}
             </div>
-            <button className="nx-play" onClick={() => launchGame(galleryIndex)}><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden><path d="M2 1.2v9.6L10.5 6z" fill="currentColor" /></svg>Play <kbd>ENTER</kbd></button>
+            {missing(galleryIndex) ? <p className="nx-missing" role="status">{missing(galleryIndex)}</p> : <button className="nx-play" onClick={() => launchGame(galleryIndex)}><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden><path d="M2 1.2v9.6L10.5 6z" fill="currentColor" /></svg>Play <kbd>ENTER</kbd></button>}
           </section>
           <figure className="nx-preview" onClick={() => launchGame(galleryIndex)}>
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt={idx === galleryIndex ? `${game.name} gameplay` : ""} className={idx === galleryIndex ? "on" : ""} />)}
             <figcaption><i />GAMEPLAY</figcaption>
           </figure>
+          <EveningBoard board={score} look="menu" />
           </div>
 
           {/* Game shelf: hover or remote selection expands a card into a live screenshot */}
@@ -1398,12 +1011,12 @@ useEffect(() => {
             {GAMES.map((game, idx) => (
               <button
                 key={game.id}
-                className={`nx-card ${idx === galleryIndex ? "on" : ""}`}
+                className={`nx-card ${idx === galleryIndex ? "on" : ""} ${missing(idx) ? "missing" : ""}`}
                 style={{ ["--gc" as string]: game.color }}
                 onMouseEnter={() => setGalleryIndex(idx)}
                 onFocus={() => setGalleryIndex(idx)}
                 onClick={() => idx === galleryIndex ? launchGame(idx) : setGalleryIndex(idx)}
-                aria-label={`${game.name}: ${game.description}`}
+                aria-label={`${game.name}: ${missing(idx) ?? game.description}`}
               >
                 <img className="nx-shot" src={GAME_META[game.id].preview} alt="" />
                 <span className="nx-card-fade" />
@@ -1414,14 +1027,19 @@ useEffect(() => {
           </div>
 
           <footer className="nx-dock">
-            <div className="nx-hint">← → browse · ENTER play · or use your phone as the remote</div>
+            <div>
+            {Boolean(session?.players.length) && <div className="nx-people">{session!.players.map(p => <span key={p.id} className={p.here ? "" : "away"}><i style={{ background: p.color }} />{p.name}</span>)}</div>}
+            <div className="nx-hint">← → browse · ENTER play · {session?.controllerName ? <>main remote: <b>{session.controllerName}</b></> : "or use your phone as the remote"}</div>
+            </div>
             <div className="nx-room">
               <div>
                 <span>ROOM</span>
                 <strong>{roomCode}</strong>
-                <button onClick={handleCopy}>{copyFeedback ? "✓ Copied" : "Copy link"}</button>
+                <small>{join.link?.address}</small>
+                <button onClick={handleCopy}>{copied === "ok" ? "✓ Copied" : copied ? "Didn't work" : "Copy link"}</button>
+                <JoinHelp join={join} />
               </div>
-              {qrDataUrl ? <img src={qrDataUrl} alt={`QR ${roomCode}`} /> : <i />}
+              {join.link ? <img src={join.link.qr} alt={`QR ${roomCode}`} /> : <i />}
             </div>
           </footer>
         </div>
@@ -1460,7 +1078,8 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
             {h.keyboard && <div style={{ borderColor: "#ffffff55" }}><i style={{ background: "#fff" }} /><b>Keyboard</b><em className="ok">HOST</em></div>}
             {Array.from({ length: h.cpus }, (_, i) => <div key={i} style={{ borderColor: "#ffffff22" }}><i style={{ background: "#888" }} /><b>CPU {i + 1}</b><em>BOT</em></div>)}
           </div>
-          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse · M mute</p>
+          {h.next.length > 0 && <p>Next battle: {h.next.join(", ")}</p>}
+          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse</p>
           <button className="worms-go" disabled={h.teamCount < 2} onClick={() => g()?.startMatch()}>Deploy {h.teamCount} teams ↵</button>
         </div>
       </div>
@@ -1502,10 +1121,11 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
       {h.phase === "gameover" && <div className="worms-overlay">
         <div className="worms-modal">
           <span className="worms-eyebrow">BATTLE OVER</span>
-          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} win!` : "Mutual destruction!"}</h2>
+          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} ${h.teams[h.winner].kind === "cpu" ? "win" : "wins"}!` : "Mutual destruction!"}</h2>
           <div className="worms-podium">
             {[...h.teams].sort((a, b) => b.alive - a.alive || b.hp - a.hp || b.kills - a.kills).map(t => <div key={t.idx}><b style={{ color: t.color }}>{t.name}</b><span>{t.alive} alive · {t.kills} kill{t.kills === 1 ? "" : "s"} · {t.dealt} dmg</span></div>)}
           </div>
+          {h.next.length > 0 && <p>The winner stays. Next in: {h.next.join(", ")}.</p>}
           <button className="worms-go" disabled={!h.canRematch} onClick={() => g()?.toLobby()}>Back to the war room ↵</button>
         </div>
       </div>}

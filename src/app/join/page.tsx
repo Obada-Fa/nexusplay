@@ -3,104 +3,53 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { Player, SlitherStatus, PolarStatus, WormsStatus, WormsAction, WormsKey } from "@/types/socket";
+import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey, RhythmStatus } from "@/types/socket";
 import { GhostPhone } from "@/components/ghost/ghost-phone";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
+import { GAMES } from "@/lib/games";
+import { ordinal } from "@/lib/format";
+import { DashController } from "@/components/dash-phone";
+import { RhythmController } from "@/components/rhythm-phone";
+import { PaddleController } from "@/components/pong-phone";
+import { TowerPhone, TowerStart } from "@/components/tower-phone";
+import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
-import type { SessionState, RemoteCommand } from "@/types/socket";
+import { NoServer, useUnreachable } from "@/components/no-server";
+import { RulesPhone } from "@/components/rules-card";
+import { PhoneVolume } from "@/components/volume";
+import { GalleryRemote } from "@/components/gallery-remote";
+import { SwipeSetup } from "@/components/swipe-setup";
+import { latest, wrap, type Sent } from "@/lib/swipe-menu";
+import swipeStyles from "@/components/swipe-area.module.css";
+import type { VolumeAction } from "@/lib/sound/level";
+import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Remote Control (Gallery browsing) ───────────────────────────────────────
-function RemoteControl({ player, roomCode }: { player: Player; roomCode: string }) {
-  const [flashDir, setFlashDir] = useState<string | null>(null);
-
-  const handleLeft = useCallback(() => {
-    getSocket().emit("gallery_navigate", { roomCode, direction: "left" });
-    setFlashDir("left");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
-  const handleRight = useCallback(() => {
-    getSocket().emit("gallery_navigate", { roomCode, direction: "right" });
-    setFlashDir("right");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
-  const handleSelect = useCallback(() => {
-    getSocket().emit("gallery_select", { roomCode });
-    setFlashDir("select");
-    setTimeout(() => setFlashDir(null), 120);
-  }, [roomCode]);
-
+function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted, evening }: { evening: SessionState["evening"]; interrupted: string; player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
+  if (!lead) return <GalleryRemote player={player} roomCode={roomCode} galleryIndex={galleryIndex} interrupted={interrupted} evening={evening} />;
+  const game = GAMES[galleryIndex] ?? GAMES[0];
   return (
-    <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 px-4 select-none touch-none overscroll-none bg-[#06060e]">
+    <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 landscape:py-2 px-4 select-none touch-none overscroll-none bg-[#06060e]">
       {/* Player badge */}
-      <div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
+      <div className="flex items-center gap-2"><div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
         <span
           className="w-3 h-3 rounded-full flex-shrink-0"
           style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
         />
         <span className="text-white/80 font-bold text-sm">{player.name}</span>
-        <span className="text-white/15 text-[10px] font-mono ml-1 tracking-wider">R{roomCode}</span>
-      </div>
+        <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
+      </div></div>
 
-      {/* Main D-Pad */}
       <div className="flex-1 flex flex-col items-center justify-center gap-6">
-        <p className="text-white/15 text-[10px] font-mono uppercase tracking-[0.2em]">Game Remote</p>
-
-        <div className="relative flex flex-col items-center gap-3">
-          {/* UP - decorative */}
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.04] flex items-center justify-center text-white/10 text-lg">
-            ▲
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* LEFT */}
-            <button
-              onClick={handleLeft}
-              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
-                ${flashDir === "left"
-                  ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
-                }`}
-            >
-              ←
-            </button>
-
-            {/* CENTER SELECT */}
-            <button
-              onClick={handleSelect}
-              className={`w-20 h-20 rounded-full border-2 flex items-center justify-center transition-all duration-100 console-btn-press
-                ${flashDir === "select"
-                  ? "bg-violet-500 border-violet-300 text-white shadow-[0_0_40px_rgba(139,92,246,0.7)] scale-90"
-                  : "bg-gradient-to-b from-violet-600 to-violet-800 border-violet-500/40 text-white/90 shadow-[0_0_20px_rgba(139,92,246,0.25)]"
-                }`}
-            >
-              <span className="text-[11px] font-black uppercase tracking-wider">Start</span>
-            </button>
-
-            {/* RIGHT */}
-            <button
-              onClick={handleRight}
-              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-2xl transition-all duration-100 console-btn-press
-                ${flashDir === "right"
-                  ? "bg-violet-500/40 border-violet-400/60 text-white shadow-[0_0_30px_rgba(139,92,246,0.5)] scale-90"
-                  : "bg-white/[0.04] border-white/[0.06] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
-                }`}
-            >
-              →
-            </button>
-          </div>
-
-          {/* DOWN - decorative */}
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.04] flex items-center justify-center text-white/10 text-lg">
-            ▼
-          </div>
+        {interrupted && <p className="max-w-[340px] text-center text-xs text-amber-200/90">The TV is back, but {interrupted} was stopped. Everyone kept their seat.</p>}
+        <div className="text-center" aria-live="polite">
+          <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{lead} is choosing</p>
+          <p className="text-3xl font-black mt-1" style={{ color: game.color }}>{game.name}</p>
         </div>
-
-        <p className="text-white/10 text-[9px] font-mono tracking-wider">← → BROWSE · START TO PLAY</p>
+        <p className="text-sm text-white/60 text-center">You&apos;re in. Your controls appear when the game starts.</p>
       </div>
 
       <div />
@@ -189,7 +138,7 @@ function JoystickController({ roomCode }: { roomCode: string }) {
       {/* Joystick */}
       <div
         className="relative rounded-full border-2 border-white/[0.08] bg-white/[0.03] flex items-center justify-center shrink-0 shadow-[inset_0_0_30px_rgba(0,0,0,0.3)] landscape:pointer-events-auto"
-        style={{ width: "140px", height: "140px" }}
+        style={{ width: "clamp(140px, min(46vw, 48vh), 210px)", aspectRatio: "1" }}
         ref={joystickRef}
         onPointerDown={handleJoystickMove}
         onPointerMove={(e) => { if (e.buttons > 0) handleJoystickMove(e); }}
@@ -222,103 +171,9 @@ function JoystickController({ roomCode }: { roomCode: string }) {
   );
 }
 
-// ─── DashZone Controller (Tap to jump) ──────────────────────────────────────
-function DashController({ roomCode }: { roomCode: string }) {
-  const [flashing, setFlashing] = useState(false);
-
-  const handleJump = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    getSocket().emit("dash_jump", { roomCode });
-    setFlashing(true);
-    setTimeout(() => setFlashing(false), 80);
-  }, [roomCode]);
-
-  return (
-    <div
-      className="w-full flex-1 flex items-center justify-center px-6 pb-8 landscape:pb-2 select-none touch-none overscroll-none"
-      onPointerDown={handleJump}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className={`w-56 h-56 landscape:w-44 landscape:h-44 rounded-full border-2 flex flex-col items-center justify-center gap-2 transition-all duration-75
-        ${flashing
-          ? "bg-red-500/40 border-red-400/80 scale-90 shadow-[0_0_60px_rgba(239,68,68,0.6)]"
-          : "bg-gradient-to-b from-red-600/60 to-red-800/60 border-red-500/30 shadow-[0_0_30px_rgba(239,68,68,0.25)]"
-        }`}
-      >
-        <span className="text-4xl font-black text-white drop-shadow-lg">TAP</span>
-        <span className="text-[10px] text-white/25 font-mono uppercase tracking-[0.2em]">to jump</span>
-      </div>
-    </div>
-  );
-}
-
-// ─── Paddle Controller (Pong) ───────────────────────────────────────────────
-function PaddleController({ roomCode, side }: { roomCode: string; side: "left" | "right" | null }) {
-  const [heldDir, setHeldDir] = useState<"up" | "down" | null>(null);
-
-  const emitMove = useCallback((direction: "up" | "down" | "stop") => {
-    getSocket().emit("pong_move", { roomCode, direction });
-  }, [roomCode]);
-
-  const handleUpStart = useCallback((e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    emitMove("up");
-    setHeldDir("up");
-  }, [emitMove]);
-
-  const handleDownStart = useCallback((e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    emitMove("down");
-    setHeldDir("down");
-  }, [emitMove]);
-
-  const handleStop = useCallback((e: React.PointerEvent) => {
-    try { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); } catch {}
-    emitMove("stop");
-    setHeldDir(null);
-  }, [emitMove]);
-
-  return (
-    <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 px-4 pb-8 landscape:pb-2 select-none touch-none">
-      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/20">
-        {side ? `P${side === "left" ? "1" : "2"} · ${side.toUpperCase()}` : "WAITING"}
-      </span>
-      <div className="flex items-center gap-5">
-        <button
-          onPointerDown={handleUpStart}
-          onPointerUp={handleStop}
-          onPointerLeave={handleStop}
-          onPointerCancel={handleStop}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`w-28 h-44 landscape:w-[34vw] landscape:h-[48vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
-            ${heldDir === "up"
-              ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
-              : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
-            }`}
-        >
-          ▲
-        </button>
-        <button
-          onPointerDown={handleDownStart}
-          onPointerUp={handleStop}
-          onPointerLeave={handleStop}
-          onPointerCancel={handleStop}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`w-28 h-44 landscape:w-[34vw] landscape:h-[48vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
-            ${heldDir === "down"
-              ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
-              : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
-            }`}
-        >
-          ▼
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ─── PolarBash Controller (Polar Push) ──────────────────────────────────────
-function PolarController({ player, roomCode, status }: { player: Player; roomCode: string; status: PolarStatus | null }) {
+function PolarController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: PolarStatus | null; main: boolean }) {
+  const picked = useRef<Sent | null>(null);
   const stickRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState(false);
@@ -365,29 +220,44 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
   );
 
   if (!status) return shell(<>{header}<p className="text-sm text-white/60">Connecting to the ice…</p><div /></>);
-  if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-4xl mb-3">🐻‍❄️</p><h2 className="text-2xl font-black">All 4 bears are taken</h2><p className="text-sm text-white/60 mt-2">Watch the big screen — you&apos;ll get a bear when a spot opens.</p></div><div /></>);
+  if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-4xl mb-3">🐻‍❄️</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next match" : "in 2 matches"}</h2><p className="text-sm text-white/60 mt-2">All 4 bears are taken{status.phase === "lobby" ? "" : `, round ${status.round} is on`}. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line, and if someone leaves the first in line gets their bear at once.</p></div><div /></>);
 
   if (status.phase === "lobby") {
     const stageIdx = POLAR_STAGES.findIndex(st => st.name === status.stage);
+    if (main && status.lead) {
+      const cls = POLAR_CLASSES.find(c => c.id === status.cls) ?? POLAR_CLASSES[0];
+      const pick = (dir: 1 | -1) => {
+        if (status.ready) return;
+        const ids: string[] = POLAR_CLASSES.map(c => c.id), value = ids[wrap(ids.indexOf(latest(picked.current, status.cls, performance.now())), dir, ids.length)];
+        picked.current = { value, at: performance.now() };
+        act({ kind: "class", value });
+      };
+      return <SwipeSetup name="PolarBash" head={header} rows={[
+        { id: "stage", label: "Stage", value: status.stage, note: `Stage ${stageIdx + 1} of ${POLAR_STAGES.length}`, change: dir => act({ kind: "stage", dir }) },
+        { id: "bear", label: "Your bear", value: cls.name, note: status.ready ? "Cancel Ready to change your bear" : polarAbout(cls.id), change: pick },
+      ]}>
+        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "I'm ready"}</button>
+      </SwipeSetup>;
+    }
     return shell(<>
       {header}
-      <div className="w-full flex flex-col items-center gap-4">
+      <div className="w-full flex flex-col items-center gap-4 landscape:gap-1">
         <div className="flex items-center gap-3">
-          <button className="w-10 h-10 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: -1 })}>‹</button>
-          <div className="text-center min-w-[150px]"><p className="text-[9px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
-          <button className="w-10 h-10 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
+          <button aria-label="Previous stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: -1 })}>‹</button>
+          <div className="text-center min-w-[150px]"><p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
+          <button aria-label="Next stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
         </div>
-        <p className="text-[10px] text-white/40 -mt-2">Player 1 picks the stage</p>
+        {!status.lead && <p className="text-xs text-white/60 -mt-2 landscape:hidden">The main remote picks the stage</p>}
         <div className="polar-classes" style={{ ["--pc" as string]: color }}>
           {POLAR_CLASSES.map(c => (
             <button key={c.id} className={status.cls === c.id ? "on" : ""} disabled={status.ready} onClick={() => act({ kind: "class", value: c.id })}>
               <b>{c.icon} {c.name}</b>
-              <span>{c.id === "allround" ? "Balanced push and speed" : c.id === "heavy" ? "Huge push, slow, hard to move" : c.id === "speedy" ? "Fast, quick stamina, light push" : "Shrugs off hits fastest"}</span>
+              <span>{polarAbout(c.id)}</span>
             </button>
           ))}
         </div>
       </div>
-      <button onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase tracking-wider transition-all" style={status.ready ? { background: "#7dffb0", color: "#04243d" } : { background: color, color: "#04243d" }}>
+      <button onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 landscape:py-2.5 shrink-0 rounded-2xl font-black text-lg uppercase tracking-wider transition-all" style={status.ready ? { background: "#7dffb0", color: "#04243d" } : { background: color, color: "#04243d" }}>
         {status.ready ? "Ready ✓ (tap to cancel)" : "I'm ready"}
       </button>
     </>);
@@ -397,7 +267,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
     return shell(<>
       {header}
       <div className="text-center">
-        <p className="text-[10px] font-mono tracking-[0.2em] text-sky-200/70 mb-2">MATCH OVER</p>
+        <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70 mb-2">MATCH OVER</p>
         <h1 className="text-4xl font-black" style={{ color: status.isChampion ? "#ffd23f" : "#fff" }}>{status.isChampion ? "You're King of the Ice! 👑" : `${status.champion} wins`}</h1>
         <p className="text-white/60 mt-3">You won {status.wins} round{status.wins === 1 ? "" : "s"}.</p>
       </div>
@@ -411,7 +281,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
   return shell(<>
     {header}
     <div className="text-center min-h-[70px] landscape:min-h-[40px]">
-      {banner ? <h2 className="text-3xl font-black">{banner}</h2> : <p className="text-[10px] font-mono tracking-[0.2em] text-sky-200/70">{status.stage.toUpperCase()} · ROUND {status.round} · {status.clock}s</p>}
+      {banner ? <h2 className="text-3xl font-black">{banner}</h2> : <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">{status.stage.toUpperCase()} · ROUND {status.round} · {status.clock}s</p>}
       {!status.alive && status.phase === "playing" && <p className="text-sm text-white/60 mt-1">You fell in. Next round starts soon.</p>}
       {status.power && status.alive && <p className="text-sm font-black text-amber-300 mt-1">🐟 POWER FISH! Mega push!</p>}
     </div>
@@ -427,9 +297,11 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
         <span className="absolute inset-[7px] rounded-full flex items-center justify-center" style={{ background: canDash ? "#e8f8ff" : "#8aa3b8" }}>DASH</span>
       </button>
     </div>
-    <p className="text-[9px] tracking-widest text-white/50">MOVE WITH THE STICK · DASH TO RAM · DON&apos;T FALL IN</p>
+    <p className="text-[11px] tracking-widest text-white/60">MOVE WITH THE STICK · DASH TO RAM · DON&apos;T FALL IN</p>
   </>);
 }
+
+const polarAbout = (id: string) => id === "allround" ? "Balanced push and speed" : id === "heavy" ? "Huge push, slow, hard to move" : id === "speedy" ? "Fast, quick stamina, light push" : "Shrugs off hits fastest";
 
 function emitPolar(roomCode: string, action: { kind: "ready" } | { kind: "class"; value: string } | { kind: "stage"; dir: 1 | -1 }) {
   getSocket().emit("polar_action", { roomCode, action });
@@ -448,7 +320,7 @@ function HoldButton({ k, roomCode, className, children, style }: { k: WormsKey; 
   );
 }
 
-function WormsController({ player, roomCode, status }: { player: Player; roomCode: string; status: WormsStatus | null }) {
+function WormsController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: WormsStatus | null; main: boolean }) {
   const [sheet, setSheet] = useState(false);
   const act = useCallback((action: WormsAction) => getSocket().emit("worms_input", { roomCode, action }), [roomCode]);
   useEffect(() => {
@@ -486,25 +358,31 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   if (status.phase === "lobby") {
     const row = (label: string, value: string, what: "theme" | "worms" | "time" | "cpus") => (
       <div className="worms-row flex items-center justify-between w-full rounded-2xl bg-white/[0.05] border border-white/10">
-        <span className="text-[9px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
+        <span className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
         <div className="flex items-center gap-2">
-          {status.isHost && <button className="w-8 h-8 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: -1 })}>‹</button>}
+          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: -1 })}>‹</button>}
           <b className="min-w-[110px] text-center text-sm">{value}</b>
-          {status.isHost && <button className="w-8 h-8 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: 1 })}>›</button>}
+          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: 1 })}>›</button>}
         </div>
       </div>
     );
-    if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">All 4 teams are full</h2><p className="text-sm text-white/60 mt-2">You&apos;re spectating this battle. Watch the big screen!</p></div><div /></>);
+    if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">All 4 teams are taken. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line.</p></div><div /></>);
+    if (main && status.isHost) {
+      const set = (id: "theme" | "worms" | "time" | "cpus", label: string, value: string) => ({ id, label, value, change: (dir: 1 | -1) => act({ kind: "lobby", what: id, dir }) });
+      return <SwipeSetup name="WormBlitz" head={header} rows={[set("theme", "Map", status.theme), set("worms", "Worms", `${status.wormsPer} per team`), set("time", "Turn", `${status.turnTime} seconds`), set("cpus", "CPU teams", status.cpus ? String(status.cpus) : "none")]}>
+        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "Ready for war"}</button>
+      </SwipeSetup>;
+    }
     return shell(<>
       {header}
-      <div className="w-full max-w-[360px] flex flex-col items-center gap-2">
-        <p className="text-5xl">🪱</p>
+      <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
+        <p className="text-5xl worms-mascot">🪱</p>
         <h1 className="text-3xl font-black" style={{ color: "#ffc4d8" }}>Worm<span style={{ color: "#ffd23f" }}>Blitz</span></h1>
-        <p className="text-[11px] text-white/50 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The first player sets up the battle."}</p>
+        <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The main remote sets up the battle."}</p>
         {row("MAP", status.theme, "theme")}
         {row("WORMS", `${status.wormsPer} per team`, "worms")}
         {row("TURN", `${status.turnTime} seconds`, "time")}
-        {status.isHost && row("CPU", "add / remove bots", "cpus")}
+        {row("CPU TEAMS", status.cpus ? String(status.cpus) : "none", "cpus")}
       </div>
       <button onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase tracking-wider" style={status.ready ? { background: "#7dffb0", color: "#062a16" } : { background: color, color: "#140a10" }}>
         {status.ready ? "Ready ✓ (tap to cancel)" : "Ready for war"}
@@ -516,15 +394,15 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
     return shell(<>
       {header}
       <div className="text-center">
-        <p className="text-[10px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
-        <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} win` : "Nobody survived"}</h1>
+        <p className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
+        <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} won` : "Nobody survived"}</h1>
       </div>
       {teamBars}
       <button disabled={!status.canRematch} onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase disabled:opacity-40" style={{ background: "#ffd23f", color: "#3a1a00" }}>Back to lobby</button>
     </>);
   }
 
-  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">Spectating</h2><p className="text-sm text-white/60 mt-2">{status.playing ? `${status.playing} are up.` : "Battle in progress."}</p></div>{teamBars}</>);
+  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. {status.playing ? `Up now: ${status.playing}.` : "Battle in progress."}</p></div>{teamBars}</>);
 
   if (!status.myTurn) {
     const myTeamAlive = status.teams.find(t => t.name === status.teamName)?.alive ?? 0;
@@ -534,7 +412,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
         {myTeamAlive === 0 ? <><p className="text-5xl mb-2">🪦</p><h2 className="text-2xl font-black">Your team is out</h2><p className="text-sm text-white/60 mt-1">Stick around for the finale.</p></>
           : status.phase === "intro" ? <><p className="text-5xl mb-2">🪂</p><h2 className="text-2xl font-black">Worms dropping in…</h2><p className="text-sm text-white/60 mt-1">Find your team on the big screen.</p></>
           : status.playing === status.teamName && (status.phase === "settle" || status.phase === "resolve") ? <><p className="text-5xl mb-2">💥</p><h2 className="text-2xl font-black">Waiting for the dust to settle…</h2><p className="text-sm text-white/60 mt-1">Let&apos;s see what that did.</p></>
-          : <><p className="text-[10px] font-mono tracking-[0.2em] text-white/50">NOW PLAYING</p><h2 className="text-3xl font-black mt-1" style={{ color: status.playingColor }}>{status.playing}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. Plan your revenge.</p></>}
+          : <><p className="text-[11px] font-mono tracking-[0.2em] text-white/60">NOW PLAYING</p><h2 className="text-3xl font-black mt-1" style={{ color: status.playingColor }}>{status.playing}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. Plan your revenge.</p></>}
       </div>
       {teamBars}
     </>);
@@ -543,18 +421,19 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   const w = WORM_WEAPON[status.weapon];
   const ammo = status.ammo[status.weapon];
   const wind = Math.round(status.wind * 100);
-  const fireLabel = status.sheep ? "BOOM" : status.targeting ? "MARK" : status.jet > 0 ? "STOP" : w.mode === "charge" || (status.weapon === "homing" && !status.targeting) ? "FIRE" : status.weapon === "skip" ? "SKIP" : "USE";
+  const starting = status.phase === "turnstart";
+  const fireLabel = starting ? "READY…" : status.sheep ? "BOOM" : status.targeting ? "MARK" : status.jet > 0 ? "STOP" : w.mode === "charge" || (status.weapon === "homing" && !status.targeting) ? "FIRE" : status.weapon === "skip" ? "SKIP" : "USE";
   return shell(<div className="worms-play">
     <div className="worms-center">
     <div className="w-full max-w-[420px] flex items-center justify-between">
       {header}
       <div className="text-right">
         <div className="text-3xl font-black tabular-nums" style={{ color: status.retreat ? "#ffb020" : status.timer <= 5 ? "#ff6a6a" : "#fff" }}>{status.timer}</div>
-        <div className="text-[9px] font-mono tracking-widest text-white/50">{status.retreat ? "RETREAT!" : `WIND ${wind === 0 ? "—" : `${wind < 0 ? "◀" : ""}${Math.abs(wind)}${wind > 0 ? "▶" : ""}`}`}</div>
+        <div className="text-[11px] font-mono tracking-widest text-white/60">{status.retreat ? "RETREAT!" : `WIND ${wind === 0 ? "—" : `${wind < 0 ? "◀" : ""}${Math.abs(wind)}${wind > 0 ? "▶" : ""}`}`}</div>
       </div>
     </div>
     <div className="w-full max-w-[420px] flex flex-col items-center gap-2">
-      <p className="text-[10px] font-mono tracking-[0.2em] text-white/50">YOUR WORM</p>
+      <p className="text-[11px] font-mono tracking-[0.2em] text-white/60">{starting ? "GET READY" : "YOUR WORM"}</p>
       <h2 className="text-2xl font-black -mt-1" style={{ color }}>{status.wormName}</h2>
       <button disabled={status.retreat || status.charging} onClick={() => setSheet(true)} className="worms-card w-full flex items-center gap-3 rounded-2xl border-2 bg-white/[0.06] disabled:opacity-50" style={{ borderColor: color }}>
         <span className="text-3xl">{w.icon}</span>
@@ -574,7 +453,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
       </div>
       <div className="flex flex-col items-center gap-3">
         <HoldButton k="jump" roomCode={roomCode} className="worms-act w-[88px] h-[52px] !text-sm">JUMP</HoldButton>
-        <HoldButton k="fire" roomCode={roomCode} className="worms-fire" style={{ background: `conic-gradient(#ff5a2a ${status.power * 360}deg, #ffd23f 0)`, boxShadow: `0 6px 0 #8a4a00, 0 0 ${10 + status.power * 40}px #ffb020aa` }}>
+        <HoldButton k="fire" roomCode={roomCode} className="worms-fire" style={{ opacity: starting ? 0.55 : 1, background: `conic-gradient(#ff5a2a ${status.power * 360}deg, #ffd23f 0)`, boxShadow: `0 6px 0 #8a4a00, 0 0 ${10 + status.power * 40}px #ffb020aa` }}>
           <span className="absolute inset-[8px] rounded-full flex items-center justify-center" style={{ background: status.charging ? "#fff2c0" : "#ffe48a" }}>{fireLabel}</span>
         </HoldButton>
       </div>
@@ -595,14 +474,17 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   </div>);
 }
 
+
 // ─── Controller Router ──────────────────────────────────────────────────────
-function Controller({ player, roomCode, initialGame, initialSide }: { player: Player; roomCode: string; initialGame: string; initialSide: "left" | "right" | null }) {
+function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted, evening }: { evening: SessionState["evening"]; interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [gameActive, setGameActive] = useState(Boolean(initialGame));
   const [gameName, setGameName] = useState(initialGame);
   const [snakeStatus, setSnakeStatus] = useState<SlitherStatus | null>(null);
-  const pongSide = initialSide;
+  const [pongStatus, setPongStatus] = useState<PongStatus | null>(null);
+  const [dashStatus, setDashStatus] = useState<DashStatus | null>(null);
+  const [rhythmStatus, setRhythmStatus] = useState<RhythmStatus | null>(null);
   const [polarStatus, setPolarStatus] = useState<PolarStatus | null>(null);
   const [wormsStatus, setWormsStatus] = useState<WormsStatus | null>(null);
 
@@ -634,6 +516,9 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     };
     socket.on("slither_status", onSnakeStatus);
     socket.on("polar_status", setPolarStatus);
+    socket.on("pong_status", setPongStatus);
+    socket.on("dash_status", setDashStatus);
+    socket.on("rhythm_status", setRhythmStatus);
     socket.on("worms_status", setWormsStatus);
     socket.on("game_started", onGameStarted);
     socket.on("player_died", onDied);
@@ -643,6 +528,9 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return () => {
       socket.off("slither_status", onSnakeStatus);
       socket.off("polar_status", setPolarStatus);
+      socket.off("pong_status", setPongStatus);
+      socket.off("dash_status", setDashStatus);
+      socket.off("rhythm_status", setRhythmStatus);
       socket.off("worms_status", setWormsStatus);
       socket.off("game_started", onGameStarted);
       socket.off("player_died", onDied);
@@ -660,38 +548,40 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     getSocket().emit("gallery_back", { roomCode });
   };
 
-  // ── Game over screen (snake only) ──────────────────────────────────────
-  if (gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
-    return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 text-center px-6">
-      <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">Nice run, {player.name}.</h1>
+  const place = snakeStatus && snakeStatus.players > 1 ? `${ordinal(snakeStatus.place)} of ${snakeStatus.players}` : "";
+  // ── Round over and crash screens (snake only) ──────────────────────────
+  if (gameActive && gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
+    return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 landscape:gap-3 text-center px-6 [&>*]:shrink-0">
+      <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">{snakeStatus.place === 1 && place ? `You win, ${player.name}!` : `Nice run, ${player.name}.`}</h1>
       <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus.score}</strong></div><div><span>ELIMINATIONS</span><strong>{snakeStatus.kills}</strong></div></div>
-      <p className="text-sm text-white/50">Check the big screen for the winner.<br />The host can start a rematch.</p>
+      <p className="text-sm text-white/60">{place ? `You finished ${place}.` : "Check the big screen for the results."}</p>
+      <button disabled={snakeStatus.again > 0} onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl landscape:py-3 font-black text-lg uppercase bg-emerald-300 text-[#09221b] disabled:opacity-40">{snakeStatus.again ? `Play again in ${snakeStatus.again}` : "Play again"}</button>
     </div>;
   }
   if (dead) {
     return (
-      <div className="h-[100dvh] flex flex-col items-center justify-center py-10 px-6 bg-[#06060e] text-white gap-8">
+      <div className="snake-phone h-[100dvh] flex flex-col items-center justify-center py-10 landscape:py-3 px-6 text-white gap-8 landscape:gap-5">
         <div className="text-center">
-          <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-red-400/60 mb-4">Game Over</p>
-          <h1 className="text-5xl font-black text-red-400 mb-2">DEFEATED</h1>
-          <p className="text-2xl text-white/50">
-            Score <span className="font-bold text-white">{finalScore}</span>
+          <h1 className="text-4xl font-black text-amber-200 mb-3">You crashed!</h1>
+          <p className="text-lg text-white/80">
+            You keep your <b className="text-white">{finalScore}</b> points{place && <> and you&apos;re <b className="text-white">{place}</b></>}.
           </p>
+          <p className="text-sm text-white/60 mt-1">Your snake starts short again. The round goes on.</p>
         </div>
         <div className="flex flex-col gap-3 w-full max-w-[240px]">
           <button
             disabled={gameName === "SlitherPlay" && (!snakeStatus || snakeStatus.cooldown > 0)}
             onClick={handleRespawn}
-            className="py-4 rounded-2xl font-bold text-sm uppercase tracking-wider bg-gradient-to-r from-violet-600 to-cyan-600 text-white shadow-[0_0_30px_rgba(139,92,246,0.3)] console-btn-press disabled:opacity-40"
+            className="py-4 rounded-2xl font-bold text-sm uppercase tracking-wider bg-emerald-300 text-[#09221b] console-btn-press disabled:opacity-40"
           >
-            {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Respawn in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
+            {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Back in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
           </button>
-          <button
+          {!lead && <button
             onClick={handleBackToGallery}
-            className="py-3 rounded-2xl font-medium text-xs uppercase tracking-wider bg-white/[0.03] border border-white/[0.06] text-white/40 hover:text-white/70 hover:border-white/20 console-btn-press"
+            className="py-3 rounded-2xl font-medium text-xs uppercase tracking-wider bg-white/[0.03] border border-white/[0.06] text-white/60 hover:text-white/70 hover:border-white/20 console-btn-press"
           >
             ← Lobby
-          </button>
+          </button>}
         </div>
       </div>
     );
@@ -699,7 +589,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
 
   // ── Gallery remote ────────────────────────────────────────────────────
   if (!gameActive) {
-    return <RemoteControl player={player} roomCode={roomCode} />;
+    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} interrupted={interrupted} evening={evening} />;
   }
 
   // ── Shared header for all game controllers ────────────────────────────
@@ -710,7 +600,7 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
         style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
       />
       <span className="text-white/80 font-bold text-sm">{player.name}</span>
-      <span className="text-white/15 text-[10px] font-mono ml-1 tracking-wider">R{roomCode}</span>
+      <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
     </div>
   );
 
@@ -719,19 +609,21 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <PaddleController roomCode={roomCode} side={pongSide} />
+        <PaddleController color={player.color} roomCode={roomCode} status={pongStatus} />
         <div />
       </div>
     );
   }
+
+  // ── ArrowJam ──────────────────────────────────────────────────────────
+  if (gameName === "ArrowJam") return <RhythmController player={player} roomCode={roomCode} status={rhythmStatus} lead={lead} />;
 
   // ── DashZone ──────────────────────────────────────────────────────────
   if (gameName === "DashZone") {
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/15">Tap to Jump</p>
-        <DashController roomCode={roomCode} />
+        <DashController player={player} roomCode={roomCode} status={dashStatus} />
         <div />
       </div>
     );
@@ -739,11 +631,11 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
 
   // ── PolarBash ─────────────────────────────────────────────────────────
   if (gameName === "PolarBash") {
-    return <PolarController player={player} roomCode={roomCode} status={polarStatus} />;
+    return <PolarController player={player} roomCode={roomCode} status={polarStatus} main={!lead} />;
   }
 
   if (gameName === "WormBlitz") {
-    return <WormsController player={player} roomCode={roomCode} status={wormsStatus} />;
+    return <WormsController player={player} roomCode={roomCode} status={wormsStatus} main={!lead} />;
   }
 
   if (gameName === "Ghost House") {
@@ -755,23 +647,37 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
     <div className="snake-phone relative h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 landscape:py-3 landscape:justify-start landscape:gap-2 select-none touch-none overscroll-none">
       {header}
       <div className="text-center mt-6 landscape:mt-0">
-        <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div><div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
+        <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div>{place && <div><span>PLACE</span><strong>{snakeStatus!.place}<small>/{snakeStatus!.players}</small></strong></div>}<div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
         <div className="snake-phone-meter"><i style={{ width: `${snakeStatus?.boost ?? 0}%` }} /></div>
-        <p className="text-[10px] text-emerald-100/50">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
+        <p className="text-[11px] text-emerald-100/80">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
       </div>
       <JoystickController roomCode={roomCode} />
-      <p className="text-[9px] tracking-widest text-white/40 pb-2 landscape:absolute landscape:bottom-1 landscape:left-0 landscape:right-0 landscape:text-center landscape:pb-0">STEER WITH YOUR LEFT THUMB · HOLD ⚡ TO BOOST</p>
+      <p className="text-[11px] tracking-widest text-white/60 pb-2 landscape:absolute landscape:bottom-1 landscape:left-0 landscape:right-0 landscape:text-center landscape:pb-0">STEER WITH YOUR LEFT THUMB · HOLD ⚡ TO BOOST</p>
     </div>
   );
+}
+
+// The shared screen dropped. The server holds the room, so there is nothing to do but wait (or leave).
+function TvAway({ player, interrupted }: { player: Player; interrupted: string }) {
+  return <div className="flex flex-col items-center justify-center gap-4 px-6 text-center" role="status">
+    <span className="w-10 h-10 border-4 border-violet-500/20 border-t-violet-400 rounded-full animate-spin" />
+    <h1 className="text-3xl font-black">Waiting for the TV…</h1>
+    <p className="max-w-[340px] text-sm text-white/70">The big screen lost its connection. Your seat is kept, {player.name}. Keep this page open, no need to scan again.</p>
+    {interrupted && <p className="max-w-[340px] text-sm text-white/60">{interrupted} can&apos;t continue. You&apos;ll be back in the menu together.</p>}
+  </div>;
 }
 
 // ─── Join Form ──────────────────────────────────────────────────────────────
 type ConnStatus = "connecting" | "connected" | "error";
 
+const ROOM_RETRY_MS = 60000;
+const LOST = "Connection lost. Reconnecting…";
+
 function JoinForm() {
   const searchParams = useSearchParams();
   const [code, setCode] = useState(searchParams.get("code") ?? "");
   const [name, setName] = useState("");
+  const [resuming, setResuming] = useState(false);
   const [error, setError] = useState("");
   const [joining, setJoining] = useState(false);
   const [connStatus, setConnStatus] = useState<ConnStatus>(() => {
@@ -781,13 +687,16 @@ function JoinForm() {
     }
     return "connecting";
   });
+  const unreachable = useUnreachable(connStatus === "connected");
   const [joinedPlayer, setJoinedPlayer] = useState<Player | null>(null);
   const [joinedRoom, setJoinedRoom] = useState<string>("");
   const [initialGame, setInitialGame] = useState("");
   const [session, setSession] = useState<SessionState | null>(null);
-  const [side, setSide] = useState<"left" | "right" | null>(null);
-  const revisionRef = useRef(-1);
-  const reconnectRef = useRef<{ roomCode: string; playerName: string } | null>(null);
+  const [passing, setPassing] = useState(false);
+  const [towerLobby, setTowerLobby] = useState(false);
+  const reconnectRef = useRef<JoinRequest | null>(null);
+  // The server restarted and the TV hasn't opened the room again yet.
+  const [roomGone, setRoomGone] = useState(false);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = [...code.split("").slice(0, 4)];
@@ -795,52 +704,67 @@ function JoinForm() {
 
   useEffect(() => {
     const socket = getSocket();
+    // A reloaded page goes straight back to its seat, unless the link names another room.
+    const back = savedRoom(), linked = new URLSearchParams(window.location.search).get("code");
+    const known = savedName();
+    if (back && (!linked || linked === back)) reconnectRef.current = { roomCode: back, playerName: known, ...seatKeys(), resume: true };
+    const frame = requestAnimationFrame(() => { setName(current => current || known); setResuming(Boolean(reconnectRef.current)); });
     socket.connect();
+    let retry: ReturnType<typeof setTimeout> | undefined, goneSince = 0;
+    const found = () => { clearTimeout(retry); goneSince = 0; setRoomGone(false); };
 
     socket.on("session_state", state => {
-      if (revisionRef.current !== state.revision) setSide(null);
-      revisionRef.current = state.revision;
       setSession(state);
     });
-    socket.on("pong_side", ({ side }) => setSide(side));
     socket.on("connect", () => {
-      setConnStatus("connected");
+      setConnStatus("connected"); setError(old => old === LOST ? "" : old);
       if (reconnectRef.current) socket.emit("player_join", reconnectRef.current);
     });
     socket.on("connect_error", () => setConnStatus("error"));
     socket.on("disconnect", () => {
-      socket.sendBuffer = [];
+      socket.sendBuffer = []; clearTimeout(retry);
       setConnStatus("connecting"); setJoining(false);
-      setError("Connection lost. Reconnecting…");
+      setError(LOST);
     });
 
     socket.on("join_success", ({ player, roomCode: rc, gameName }) => {
       setInitialGame(gameName ?? "");
-      reconnectRef.current = { roomCode: rc, playerName: player.name };
+      reconnectRef.current = { roomCode: rc, playerName: player.name, ...seatKeys() };
+      saveRoom(rc); setResuming(false); found();
       setError("");
       setJoining(false);
       setJoinedPlayer(player);
       setJoinedRoom(rc);
     });
 
-    socket.on("join_error", ({ message }) => {
-      setJoinedPlayer(null); reconnectRef.current = null;
+    socket.on("join_error", ({ message, resume, gone }) => {
+      const seat = reconnectRef.current;
+      if (gone && seat && !resume && Date.now() - (goneSince ||= Date.now()) < ROOM_RETRY_MS) {
+        setRoomGone(true);
+        retry = setTimeout(() => { if (reconnectRef.current) socket.emit("player_join", reconnectRef.current); }, 1500);
+        return;
+      }
+      found();
+      if (gone && seat && !resume) { message = "The TV didn't come back, so the room was closed."; setSession(null); }
+      setJoinedPlayer(null); reconnectRef.current = null; saveRoom(null); setResuming(false);
+      if (resume) return; // The old room is gone: just show the join form.
       setJoining(false);
       setError(message);
     });
 
-    socket.on("room_closed", () => {
-      reconnectRef.current = null; setSession(null);
+    socket.on("room_closed", ({ message }) => {
+      found();
+      reconnectRef.current = null; saveRoom(null); setSession(null);
       setJoinedPlayer(null);
-      setError("The host closed the room.");
+      setError(message);
     });
 
     return () => {
+      cancelAnimationFrame(frame); clearTimeout(retry);
       socket.off("connect");
       socket.off("connect_error");
       socket.off("disconnect");
       socket.off("session_state");
-      socket.off("pong_side");
       socket.off("join_success");
       socket.off("join_error");
       socket.off("room_closed");
@@ -869,24 +793,51 @@ function JoinForm() {
     if (code.length !== 4) { setError("Enter all 4 digits."); return; }
     setError("");
     setJoining(true);
+    saveName(name.trim());
     getSocket().emit("player_join", {
       roomCode: code,
-      playerName: name.trim() || "Player",
+      playerName: name.trim(),
+      ...seatKeys(),
     });
   };
 
+  const leave = () => {
+    getSocket().emit("player_leave", {});
+    setError(""); setRoomGone(false);
+    reconnectRef.current = null; saveRoom(null); setSession(null); setJoinedPlayer(null);
+  };
+
   if (joinedPlayer) {
-    const main = session?.controllerId === joinedPlayer.id;
+    const tvAway = roomGone || Boolean(session?.hostAway);
+    const main = !tvAway && session?.controllerId === joinedPlayer.id;
     const connected = connStatus === "connected";
+    const others = session?.players.filter(p => p.id !== joinedPlayer.id && p.here) ?? [];
     const command = (action: RemoteCommand) => { if (connected && main) getSocket().emit("remote_command", { roomCode: joinedRoom, action }); };
+    const turn = (action: VolumeAction) => { if (connected && main) getSocket().emit("sound_turn", { roomCode: joinedRoom, action }); };
+    const card = session?.rules ? GAMES.find(g => g.name === session.gameName) : undefined;
     return <div className="remote-shell">
-      <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span>Room {joinedRoom}</span>
-        {session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
+      <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : tvAway ? "Waiting for the TV" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span className={main ? "remote-room" : ""}>Room {joinedRoom}</span>
+        {main && session && <PhoneVolume sound={session.sound} turn={turn} disabled={!connected} />}
+        {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
+        {!tvAway && session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
+        {main && !session?.gameName && others.length > 0 && <button disabled={!connected} onClick={() => setPassing(true)}>Pass remote</button>}
+        {(tvAway || !session?.gameName) && <button onClick={leave}>Leave</button>}
       </div>
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
-        <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} initialSide={side} />
+        {tvAway ? <TvAway player={joinedPlayer} interrupted={session?.interrupted ?? ""} /> : card ? <RulesPhone key={card.id} game={card} lead={main ? null : session?.controllerName || "The first player"} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
+          : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} onLobby={setTowerLobby} />
+          : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} evening={session?.evening ?? { games: 0, hidden: false }} />}
       </div>
-      {session && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} />}
+      {passing && main && connected && !session?.gameName && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Pass the main remote">
+        <div className="session-panel">
+          <h2 className="text-2xl font-bold">Who gets the main remote?</h2>
+          <p>They choose the games and open the menu. You keep your seat and score.</p>
+          {others.map(p => <button key={p.id} className="flex items-center gap-3" onClick={() => { getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: p.id }); setPassing(false); }}><i className="w-3 h-3 rounded-full" style={{ background: p.color }} />{p.name}</button>)}
+          <button autoFocus onClick={() => setPassing(false)}>Keep it</button>
+        </div>
+      </div>}
+      {session && !tvAway && <SessionMenu swipe state={session} enabled={Boolean(main && connected)} command={command} turn={turn} />}
+      {unreachable && <div className="session-overlay"><NoServer seated /></div>}
     </div>;
   }
 
@@ -898,43 +849,45 @@ function JoinForm() {
   const { dot, label, ring } = statusConfig[connStatus];
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center px-6 py-12 bg-[#06060e]">
-      <div className="mb-8 text-center">
+    <main className={`${unreachable ? "join-offline " : ""}join-page h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']`}>
+      <div className="join-logo mb-8 text-center">
       <Link href="/host" className="absolute top-4 right-4 text-xs text-white/60 z-10">Use as host</Link>
         <p className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.3)]">🎮</p>
         <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
           NexusPlay
         </h1>
-        <p className="text-white/20 text-xs mt-2 font-mono tracking-wider uppercase">Join Room</p>
+        <p className="text-white/60 text-xs mt-2 font-mono tracking-wider uppercase">Join Room</p>
       </div>
 
-      <div className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 ${ring}`}>
+      <div className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 join-state ${ring}`}>
         <span className={`w-2 h-2 rounded-full ${dot}`} style={{ color: connStatus === "connected" ? "#34d399" : connStatus === "error" ? "#f87171" : "#fbbf24" }} />
         {label}
       </div>
 
-      <div className="w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
+      {unreachable ? <NoServer seated={false} /> : <div className="join-card-form w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
         <div className="mb-5">
-          <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mb-3">
+          <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Name
           </label>
           <input
             type="text"
             maxLength={16}
             placeholder="Player"
+            autoComplete="nickname"
+            enterKeyHint="go"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-            className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3 text-white text-sm
-              placeholder-white/10 focus:outline-none focus:border-violet-500/40 transition-all duration-200"
+            className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3 text-white text-base
+              placeholder-white/40 focus:outline-none focus:border-violet-500/40 transition-all duration-200"
           />
         </div>
 
         <div className="mb-6">
-          <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mb-3">
+          <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Room Code
           </label>
-          <div className="flex gap-3 justify-center">
+          <div className="flex gap-3 justify-center [&>input]:min-w-0">
             {[0, 1, 2, 3].map((i) => (
               <input
                 key={i}
@@ -969,22 +922,22 @@ function JoinForm() {
 
         <button
           onClick={handleJoin}
-          disabled={joining || code.length !== 4 || connStatus === "error"}
+          disabled={joining || resuming || code.length !== 4 || connStatus === "error"}
           className="w-full py-4 rounded-2xl font-bold text-sm uppercase tracking-wider transition-all duration-200
             bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500
             text-white shadow-[0_0_20px_rgba(139,92,246,0.2)] hover:shadow-[0_0_30px_rgba(139,92,246,0.4)]
             disabled:opacity-30 disabled:cursor-not-allowed disabled:shadow-none console-btn-press"
         >
-          {joining ? (
+          {joining || resuming ? (
             <span className="flex items-center justify-center gap-2">
               <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              Joining
+              {resuming ? "Rejoining" : "Joining"}
             </span>
           ) : "Join Game →"}
         </button>
-      </div>
+      </div>}
 
-      <p className="mt-6 text-[10px] text-white/10 font-mono text-center">
+      <p className="join-hint mt-6 text-[11px] text-white/60 font-mono text-center">
         Ask the host for the 4-digit code on screen
       </p>
     </main>
