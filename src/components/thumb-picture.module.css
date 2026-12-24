@@ -24,4 +24,6 @@
 @keyframes up { 0%, 10% { opacity: .3; } 16%, 38% { opacity: 1; } 46%, 100% { opacity: .3; } }
 .right { animation: right 2.8s linear infinite; }
 @keyframes right { 0%, 58% { opacity: .3; } 66%, 88% { opacity: 1; } 96%, 100% { opacity: .3; } }
+.sling { animation: sling 2.6s ease-in-out infinite; }
+@keyframes sling { 0%, 12% { transform: none; } 55%, 78% { transform: translate(-84px, 42px); } 84%, 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .picture * { animation: none; } }

@@ -65,6 +65,10 @@ export interface ClientToServerEvents {
   /** t: when the swipe was made, on the server's clock; null while the phone hasn't synced yet. */
   rhythm_swipe: (payload: { roomCode: string; dir: Dir; t: number | null }) => void;
   rhythm_action: (payload: { roomCode: string; action: RhythmAction }) => void;
+  /** Tower Tumble: a phone needs its status, and a ticket if it has a place. */
+  tower_ask: (payload: { roomCode: string }) => void;
+  tower_ticket: (payload: { playerId: string; ticket: string }) => void;
+  tower_status: (payload: TowerStatus) => void;
   host_create_room: (payload: { roomCode: string; hostKey?: string; reclaim?: boolean; interrupted?: string }) => void;
   player_join: (payload: JoinRequest) => void;
   player_leave: (payload: Record<string, never>) => void;
@@ -118,6 +122,9 @@ export interface ServerToClientEvents {
   rhythm_probe: (payload: Record<string, never>, ack: () => void) => void;
   player_rhythm_swipe: (payload: { playerId: string; dir: Dir; t: number }) => void;
   player_rhythm_action: (payload: { playerId: string; action: RhythmAction }) => void;
+  player_tower_ask: (payload: { playerId: string }) => void;
+  tower_ticket: (payload: { ticket: string }) => void;
+  tower_status: (payload: TowerStatus) => void;
   room_created: (payload: { roomCode: string; galleryIndex: number }) => void;
   // Another tab of the same screen took this room over.
   host_moved: (payload: Record<string, never>) => void;
@@ -271,6 +278,10 @@ export interface RhythmStatus {
   score: number; combo: number; verdict: string | null; beats: number;
   place: number; players: number; accuracy: number; best: number; out: boolean;
 }
+
+// ─── Tower Tumble (in a frame, with its own server) ─────────────────────────
+
+export type TowerStatus = { playerId: string } & import("@/lib/tower/table").TableStatus;
 
 // ─── WormBlitz (turn-based artillery) ───────────────────────────────────────
 

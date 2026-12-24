@@ -29,6 +29,9 @@ const PADS: Record<string, () => React.ReactNode> = {
   pong: () => <>{([[112, 0], [288, 180]] as const).map(([x, turn]) => <g key={turn} className={turn ? styles.second : styles.first}><rect x={x - 62} y="46" width="124" height="116" rx="22" fill="color-mix(in srgb, var(--gc) 45%, #14101c)" stroke="var(--gc)" strokeWidth="4" /><path d={UP} transform={`translate(${x} ${turn ? 82 : 78}) rotate(${turn}) scale(1.4)`} fill="#fff" /></g>)}
     <Thumb x={104} y={126} from="left" className={styles.press1} /><Thumb x={296} y={126} from="right" className={styles.press2} /></>,
   dash: () => <><g className={styles.pressed}><circle cx="200" cy="104" r="64" fill="color-mix(in srgb, var(--gc) 55%, #14101c)" stroke="var(--gc)" strokeWidth="5" /><Label x={200} y={92} size={36}>TAP</Label></g><Thumb x={226} y={128} from="right" className={styles.tap} /></>,
+  tower: () => <>
+    <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
+    <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
   rhythm: () => <>
     <g className={styles.up}><path d={ARROW} transform="translate(120 84) scale(1.25)" fill="#5fe07a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
     <g className={styles.right}><path d={ARROW} transform="translate(280 84) rotate(90) scale(1.25)" fill="#ffb02e" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>

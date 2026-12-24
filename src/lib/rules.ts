@@ -30,6 +30,10 @@ export const RULES: Record<string, Rules> = {
     lines: () => ["Watch the arrows fall on the TV.", "At the line, swipe the same way.", "The closer in time, the more points."],
     middle: "Swipe anywhere",
   },
+  tower: {
+    lines: n => ["Take turns firing at the other tower.", n > 2 ? "Two on a side: you fire in turns." : "Falling down hurts as well.", n > 4 ? "Last side standing wins and stays." : "Last side standing wins."],
+    middle: "Pull back, let go to fire",
+  },
 };
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */

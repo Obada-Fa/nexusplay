@@ -4,12 +4,12 @@
 
 ## The day before
 
-1. In the project folder, type `npm run party`. Wait for `Ready` and `Game server ready` (about 20 seconds). Keep that window open.
+1. In the project folder, type `npm run party`. Wait for `Ready`, `Game server ready` and `Tower Tumble: ready` (about half a minute). Keep that window open. It starts Tower Tumble too, from the folder `tower-tumble` next to this one.
 2. Open **`http://localhost:3000`** in **Chrome** on the TV's computer. Use the same browser and the same address every time, and no private window: your songs, the TV set-up and the score are kept for that address only.
 3. Click once on the page, otherwise the browser keeps the sound off. Press **F11** for full screen **[you]**.
 4. **[you] Phones.** Try one real phone of each type (one iPhone, one Android), on the Wi-Fi your guests will use. Scan the code, join, play one round of DashZone, lock the phone for ten seconds and unlock it. It must return to its place.
    - The page doesn't open? Click **Phone can't connect?** under the QR code, then **Try the next address**, and scan again. The browser remembers what you chose.
-   - No address works? Let ports 3000 and 3001 through this computer's firewall, for your home network only. Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
+   - No address works? Let ports 3000, 3001 and 8090 through this computer's firewall, for your home network only (8090 is Tower Tumble). Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
 6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
 7. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
@@ -36,9 +36,11 @@
 | 4. ArrowJam | 1½ min a song | 4. PongArena (4) | under 1 min |
 | 5. PolarBash | 2–5 min | 5. PolarBash (4) | 2–5 min |
 | 6. WormBlitz | 3–10 min, 4 teams 7–20 min | 6. WormBlitz (4) | 7–20 min |
+| 7. Tower Tumble | 3–8 min | 7. Tower Tumble (4) | 3–8 min |
 
 - (all) = everybody at once; (4) = four play, the others take turns.
 - Times for SlitherPlay and ArrowJam are fixed; the others come from simulated players, so yours will differ.
+- Tower Tumble: hold the phone sideways. With three, two play against one and that changes every match. Alone: tap READY, then choose the computer's level.
 - WormBlitz: choose **2 worms** and **30 s** a turn. With 4 worms it takes twice as long. Play it last.
 - Every finished game gives points, short or long. A game you stop gives none.
 
@@ -54,6 +56,10 @@
 | TV page closed, frozen | Open `http://localhost:3000` again within 2 minutes. Everybody is still in; only the running game stops. |
 | TV: "Lost the game server" | Press Ctrl+C in the window and type `npm start` again. Everybody returns by themselves. The running game is lost, and the main remote may move: **Pass remote**. |
 | `address already in use` when starting | It is already running in another window. Use that one. |
+| Phone: "can't open Tower Tumble", other games work | The firewall blocks port 8090. Test: `http://<address>:8090/health` on the phone must show `"ok":true`. |
+| Tower Tumble's tile is grey | It says why. Usually: start again with `npm run party`. The other games work without it. |
+| TV: "Lost Tower Tumble. Reconnecting…" | It starts again by itself in a few seconds. |
+| Tower Tumble waits for somebody who isn't ready | **Enter** on the TV's keyboard starts without them. |
 | TV: other room, 0 players | The game is open in two tabs. Close the new one. |
 | Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
 | A game takes too long | **☰ Menu**, **Return to lobby**, **Confirm return to lobby**. |

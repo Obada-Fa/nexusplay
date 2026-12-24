@@ -354,6 +354,8 @@ body::after {
 .nx-card { position:relative; flex:0 1 150px; min-width:0; border-radius:22px; overflow:hidden; cursor:pointer; border:2px solid #ffffff14; background:linear-gradient(160deg, color-mix(in srgb, var(--gc) 26%, #11111f), #0b0b16); transition:flex-basis .5s cubic-bezier(.16,1,.3,1), border-color .3s, box-shadow .3s, transform .3s; outline:none; }
 .nx-card:hover:not(.on) { transform:translateY(-4px); border-color:#ffffff30; }
 .nx-card.on { flex-basis:400px; border-color:var(--gc); box-shadow:0 0 0 4px color-mix(in srgb, var(--gc) 25%, transparent), 0 20px 60px color-mix(in srgb, var(--gc) 35%, transparent); }
+.nx-card.missing .nx-shot, .nx-card.missing .nx-icon { filter:grayscale(1) brightness(.6); }
+.nx-missing { max-width:520px; margin-top:18px; padding:12px 18px; border-radius:14px; border:1px solid #ffb02080; background:#0a0812d0; font-size:17px; line-height:1.4; color:#ffe2ad; }
 .nx-card:focus-visible { box-shadow:0 0 0 4px #fff; }
 .nx-shot { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.15); transition:opacity .45s, transform .9s cubic-bezier(.16,1,.3,1); }
 .nx-card.on .nx-shot { opacity:1; transform:scale(1); }

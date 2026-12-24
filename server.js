@@ -7,6 +7,7 @@ import { networkInterfaces } from "os";
 import { createHash } from "crypto";
 import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
+import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -314,7 +315,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 5) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 6) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -562,6 +563,28 @@ io.on("connection", (socket) => {
       : action.kind === "key" && ["up", "down", "left", "right", "ok"].includes(action.key) && controls(room, socket) ? { kind: "key", key: action.key } : null;
     if (!clean || !actions.take(performance.now())) return;
     io.to(room.hostSocketId).emit("player_rhythm_action", { playerId: socket.data.playerId, action: clean });
+  });
+
+  // ── Tower Tumble ──────────────────────────────────────────────────────────
+  // Its own server gives the seats. A phone asks here for a ticket, the TV page gets one there, and it comes back
+  // to this one phone. See docs/GAME-CONTRACT.md.
+  const asks = new Bucket(4, 1);
+  socket.on("tower_ask", ({ roomCode }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || room.currentGame?.gameName !== TOWER_NAME) return;
+    if (asks.take(performance.now())) io.to(room.hostSocketId).emit("player_tower_ask", { playerId: socket.data.playerId });
+  });
+  // Only what the TV page of this room sends reaches a phone, and only a player of this room.
+  const towerPhone = playerId => {
+    const room = rooms.get(socket.data.roomCode);
+    return room && room.hostSocketId === socket.id && room.currentGame?.gameName === TOWER_NAME && typeof playerId === "string" && room.players.has(playerId);
+  };
+  socket.on("tower_ticket", ({ playerId, ticket }) => {
+    if (towerPhone(playerId) && isTicket(ticket)) io.to(playerId).emit("tower_ticket", { ticket });
+  });
+  socket.on("tower_status", (payload) => {
+    const status = cleanTowerStatus(payload);
+    if (status && towerPhone(status.playerId)) io.to(status.playerId).emit("tower_status", status);
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────

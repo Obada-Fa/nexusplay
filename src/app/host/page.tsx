@@ -8,6 +8,8 @@ import { SessionMenu } from "@/components/session-menu";
 import { JoinCard, JoinHelp } from "@/components/join-card";
 import { GameIcon } from "@/components/game-icons";
 import { RhythmHost } from "@/components/rhythm-host";
+import { TowerHost } from "@/components/tower-host";
+import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
 import { RulesCard } from "@/components/rules-card";
 import { Speaker, TvVolume, VolumeBars } from "@/components/volume";
@@ -47,6 +49,7 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
   pong: { preview: "/games/pong.webp", tagline: "The original duel, now in teams.", players: "1–8", tags: ["Versus", "Teams"] },
   polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
   rhythm: { preview: "/games/rhythm.webp", tagline: "Hit the arrows to the music.", players: "1–8", tags: ["Rhythm", "Your own songs"] },
+  tower: { preview: "/games/tower.webp", tagline: "Swipe, fire, bring the tower down.", players: "1–8", tags: ["Turn-based", "Teams"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
 };
 
@@ -143,6 +146,9 @@ export default function HostPage() {
   const awayRef = useRef(new Set<string>());
   // PongArena, DashZone and ArrowJam say here when they show results or a menu; the other games have it in their HUD.
   const [resting, setResting] = useState(false);
+  // Tower Tumble's lobby is a rest too, but only its results have a score next to them.
+  const [towerOver, setTowerOver] = useState(false);
+  const towerRest = useCallback((rest: boolean, over: boolean) => { setResting(rest); setTowerOver(over); }, []);
   const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
@@ -165,16 +171,19 @@ export default function HostPage() {
     if (!places) return;
     eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
   }, [showScore]);
+  const { tower, now: towerNow } = useTower(activeGame === null && card === null);
+  const missing = (idx: number) => GAMES[idx].id === "tower" ? WHY[tower.state] : undefined;
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
   const launchGame = useCallback((idx: number) => {
     const socket = getSocket();
     if (!socket.connected || activeGameRef.current || cardRef.current) return; // Not connected: phones can't play along, and the server wouldn't know.
+    if (GAMES[idx].id === "tower" && towerNow.current.state !== "ready") { sound.play("back"); return; } // Its tile says why.
     const rules = rulesSeen.current.needed(GAMES[idx].id, present());
     sound.play("pick");
     socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name, rules });
     if (rules) { cardRef.current = { index: idx, at: performance.now() }; setCard(idx); } else begin(idx);
-  }, [begin]);
+  }, [begin, towerNow]);
   const endCard = useCallback((skipped: boolean) => {
     const shown = cardRef.current;
     // The press that chose the game doesn't take its rules away as well.
@@ -774,7 +783,7 @@ export default function HostPage() {
     : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
     : resting;
   // The score stands next to results only, not in a lobby or a pause.
-  const ended = activeGame === "snake" ? snakeHud.phase === "finished" : activeGame === "polarbash" ? polarHud?.phase === "matchover" : activeGame === "worms" ? wormsHud?.phase === "gameover" : resting;
+  const ended = activeGame === "snake" ? snakeHud.phase === "finished" : activeGame === "polarbash" ? polarHud?.phase === "matchover" : activeGame === "worms" ? wormsHud?.phase === "gameover" : activeGame === "tower" ? towerOver : resting;
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
@@ -846,7 +855,7 @@ export default function HostPage() {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={towerRest} onFinish={settle} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -857,7 +866,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -866,7 +875,7 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" ? "hidden" : "flex flex-col items-end gap-2"}>
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" ? "hidden" : "flex flex-col items-end gap-2"}>
               <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>
@@ -979,7 +988,7 @@ export default function HostPage() {
               <span>👥 {GAME_META[GAMES[galleryIndex].id].players}</span>
               {GAME_META[GAMES[galleryIndex].id].tags.map(t => <span key={t}>{t}</span>)}
             </div>
-            <button className="nx-play" onClick={() => launchGame(galleryIndex)}><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden><path d="M2 1.2v9.6L10.5 6z" fill="currentColor" /></svg>Play <kbd>ENTER</kbd></button>
+            {missing(galleryIndex) ? <p className="nx-missing" role="status">{missing(galleryIndex)}</p> : <button className="nx-play" onClick={() => launchGame(galleryIndex)}><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden><path d="M2 1.2v9.6L10.5 6z" fill="currentColor" /></svg>Play <kbd>ENTER</kbd></button>}
           </section>
           <figure className="nx-preview" onClick={() => launchGame(galleryIndex)}>
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt={idx === galleryIndex ? `${game.name} gameplay` : ""} className={idx === galleryIndex ? "on" : ""} />)}
@@ -993,12 +1002,12 @@ export default function HostPage() {
             {GAMES.map((game, idx) => (
               <button
                 key={game.id}
-                className={`nx-card ${idx === galleryIndex ? "on" : ""}`}
+                className={`nx-card ${idx === galleryIndex ? "on" : ""} ${missing(idx) ? "missing" : ""}`}
                 style={{ ["--gc" as string]: game.color }}
                 onMouseEnter={() => setGalleryIndex(idx)}
                 onFocus={() => setGalleryIndex(idx)}
                 onClick={() => idx === galleryIndex ? launchGame(idx) : setGalleryIndex(idx)}
-                aria-label={`${game.name}: ${game.description}`}
+                aria-label={`${game.name}: ${missing(idx) ?? game.description}`}
               >
                 <img className="nx-shot" src={GAME_META[game.id].preview} alt="" />
                 <span className="nx-card-fade" />

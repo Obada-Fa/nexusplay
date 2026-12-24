@@ -12,12 +12,14 @@ npm install      # once
 npm run party
 ```
 
-This builds the pages and starts everything: the pages (port 3000) and the game server (port 3001).
+This builds the pages and starts everything: the pages (port 3000), the game server (port 3001) and Tower Tumble (port 8090).
+Tower Tumble has its own repository: put it in `../tower-tumble` and run `npm ci` there once, or set `TOWER_TUMBLE_DIR`.
+Without it the other games work and its tile says so. How the two talk: [docs/GAME-CONTRACT.md](docs/GAME-CONTRACT.md).
 When it says `Ready`, open `http://localhost:3000` on the TV's computer and press F11 for full screen.
 Guests scan the QR code, or type the address next to it and the room code. Ctrl+C stops both.
 
 - `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
-- Phones must be on the same network, and the firewall must let ports 3000 and 3001 through.
+- Phones must be on the same network, and the firewall must let ports 3000, 3001 and 8090 through.
 - The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, click
   **Phone can't connect?** under the code and try the next address; that browser remembers the choice while the address
   exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
@@ -60,7 +62,7 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
    ```
 
 2. Find that computer's address: `hostname -I` on Linux (the first number, like `192.168.1.20`),
-   `ipconfig` on Windows. A firewall there must let ports 3000 and 3001 through.
+   `ipconfig` on Windows. A firewall there must let ports 3000, 3001 and 8090 through.
 3. On the computer you want to test, on the same network, open `http://<address>:3000/host?fps=1`
    in Chrome. Make the window full screen (F11, or Ctrl+Cmd+F on a Mac), close other programs, and
    plug a laptop into power.

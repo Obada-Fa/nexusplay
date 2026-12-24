@@ -44,4 +44,11 @@ export const GAMES: GameInfo[] = [
     description: "Swipe the arrows on your phone in time with the music. Songs included, or play your own. Up to 4 at once, more take turns.",
     color: "#ff5fa2",
   },
+  {
+    id: "tower",
+    name: "Tower Tumble",
+    icon: "🏰",
+    description: "Two towers, two sides. Swipe to aim and fire, knock the others out. Alone against the computer, up to 4 at once, more take turns.",
+    color: "#7cc4ff",
+  },
 ];
