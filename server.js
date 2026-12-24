@@ -72,7 +72,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if (room?.session.paused && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input"].includes(event)) return;
+    if (room?.session.paused && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "ghost_input"].includes(event)) return;
     next();
   });
 
@@ -181,7 +181,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 4) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 5) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -345,6 +345,25 @@ io.on("connection", (socket) => {
       || (action.kind === "lobby" && ["theme", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1));
     if (!valid) return;
     io.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.id, action });
+  });
+
+  // ── Ghost House: each phone's status is private, so it only ever goes to that phone ──
+  socket.on("ghost_status", (payload) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
+    io.to(payload.playerId).volatile.emit("ghost_status", payload);
+  });
+
+  socket.on("ghost_input", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.id) || socket.data.roomCode !== roomCode || !action) return;
+    const angle = action.a === null || Number.isFinite(action.a);
+    const valid = ["grab", "slip", "spirit", "ready"].includes(action.kind)
+      || (action.kind === "move" && angle && Number.isFinite(action.m))
+      || (action.kind === "aim" && angle && typeof action.on === "boolean")
+      || (action.kind === "lobby" && ["cpus", "length"].includes(action.what) && (action.dir === 1 || action.dir === -1));
+    if (!valid) return;
+    io.to(room.hostSocketId).emit("player_ghost_input", { playerId: socket.id, action });
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────

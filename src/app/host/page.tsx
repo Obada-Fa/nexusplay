@@ -21,6 +21,7 @@ import { WormsRenderer } from "@/lib/worms/render";
 import { WormsAudio } from "@/lib/worms/audio";
 import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
 import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
+import { GhostHost } from "@/components/ghost/ghost-host";
 
 // ─── Game Registry ──────────────────────────────────────────────────────────
 const GAMES: GameInfo[] = [
@@ -59,6 +60,13 @@ const GAMES: GameInfo[] = [
     description: "Turn-based artillery war. Destructible worlds, 15 weapons, up to 4 teams.",
     color: "#f472b6",
   },
+  {
+    id: "ghost",
+    name: "Ghost House",
+    icon: "👻",
+    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them.",
+    color: "#8fd3ff",
+  },
 ];
 
 // Home-screen extras: real gameplay captures live in public/games.
@@ -68,6 +76,7 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
   pong: { preview: "/games/pong.webp", tagline: "The original duel, supercharged.", players: "2", tags: ["Versus", "Classic"] },
   polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
+  ghost: { preview: "/games/ghost.webp", tagline: "You can't see it. It can see you.", players: "1–8 + CPU", tags: ["Party", "Hide and hunt"] },
 };
 
 // Host keyboard → WormBlitz keyboard team.
@@ -1245,7 +1254,7 @@ useEffect(() => {
           </div>
 
           {/* Game HUD overlay */}
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : "absolute top-6 left-6 right-6 flex items-start justify-between z-20 pointer-events-none"}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "absolute bottom-4 left-6 z-30" : "absolute top-6 left-6 right-6 flex items-start justify-between z-20 pointer-events-none"}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -1254,7 +1263,7 @@ useEffect(() => {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "hidden" : "flex flex-col items-end gap-2"}>
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "hidden" : "flex flex-col items-end gap-2"}>
               <span className="text-[10px] font-bold uppercase tracking-widest text-white/20 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>
@@ -1263,7 +1272,7 @@ useEffect(() => {
           </div>
 
           {/* How to play tooltip (bottom) */}
-          <div className={`${activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "hidden" : ""} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
+          <div className={`${activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "ghost" ? "hidden" : ""} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
             <div className="bg-black/60 backdrop-blur-md rounded-full border border-white/10 px-5 py-2.5">
               <p className="text-[10px] text-white/25 font-medium">
                 {activeGame === "snake" ? "Phone: joystick to steer · ⚡ to boost" :
@@ -1273,6 +1282,8 @@ useEffect(() => {
               </p>
             </div>
           </div>
+
+          {activeGame === "ghost" && <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} />}
 
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];

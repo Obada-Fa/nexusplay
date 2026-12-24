@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
 import type { Player, SlitherStatus, PolarStatus, WormsStatus, WormsAction, WormsKey } from "@/types/socket";
+import { GhostPhone } from "@/components/ghost/ghost-phone";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import Link from "next/link";
@@ -743,6 +744,10 @@ function Controller({ player, roomCode, initialGame, initialSide }: { player: Pl
 
   if (gameName === "WormBlitz") {
     return <WormsController player={player} roomCode={roomCode} status={wormsStatus} />;
+  }
+
+  if (gameName === "Ghost House") {
+    return <GhostPhone player={player} roomCode={roomCode} />;
   }
 
   // Live telemetry is sent only to this player's phone.
