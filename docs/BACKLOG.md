@@ -1,0 +1,83 @@
+# Nexus Play backlog
+
+From the audit of 2026-12-24: every game played with a headless shared screen (1920×1080) and two or three emulated phones, portrait 390×760 and landscape 844×340. Ordered per section by how much a player notices it. Size: S (one file, small), M (a few files), L (a design or a session of its own). "Done" means fixed and rechecked in the running app, not on real phones or a real TV.
+
+## Whole console
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| C1 | A phone that locked, reloaded or lost Wi-Fi came back as a new player: score, bear, team and main remote gone, name typed again. | done: the seat is held 45 s, reload and QR rescan return to it, the TV says who is missing | M |
+| C2 | Join, Ready, Respawn and Lobby buttons were thin slivers: a CSS reset cancelled all padding and margins. | done | S |
+| C3 | TV text was 9–12 px at any screen size. | done: HUD, header, menu and home scale with the screen (up to 3.5×) | M |
+| C4 | The phone remote didn't say which game was selected, and phones that can't choose showed dead buttons. | done | S |
+| C5 | Phone text at 10–20% white was unreadable. | done: 60% or more, 11 px or larger | S |
+| C6 | No way to leave a room, so the seat stayed taken until the tab closed. | done: Leave button in the lobby | S |
+| C7 | A dropped phone was noticed only after about 45 s. | done: about 10 s | S |
+| C8 | Players without a name were all called "Player". | done: "Player 1", "Player 2"; the phone remembers its name | S |
+| C9 | If the shared screen reloads or loses the server, the room and the running game are gone and everyone has to scan again. | open | M |
+| C10 | Phones go to sleep during play. The browser's wake lock needs https, which a LAN address doesn't have. | open, see CONSOLE-PLAN | M |
+| C11 | Only WormBlitz has sound. | open, question 1 | M |
+| C12 | Anyone who can reach the server can create a room; codes have 4 digits and joining has no rate limit. Fine at home, not on the internet. | open | S |
+| C13 | Extra phones beyond a game's limit can only watch. | open, question 2 | M |
+| C14 | Main remote can't be handed to someone else on purpose. | open | S |
+| C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
+
+## SlitherPlay
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| S1 | Two snakes started aimed at each other and crashed within 3 s if nobody steered. | done: they aim past the centre | S |
+| S2 | Rematch only by clicking on the TV. | done: PLAY AGAIN on every phone, ENTER on the TV | S |
+| S3 | Joystick was 140 px and stuck to the screen edge. | done: up to 210 px with margins | S |
+| S4 | A crash says "Game over / DEFEATED" although you respawn after a moment. | open: calmer wording | S |
+| S5 | Phone doesn't show your place in the ranking. | open | S |
+
+## PongArena
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| P1 | The end screen was a dead end ("press BACK", and there is no BACK). | done: Rematch on the phones, ENTER on the TV | S |
+| P2 | Speed followed the screen's refresh rate (twice as fast at 120 Hz) and the court grew with the window. | done: fixed 60 Hz and a court of fixed height | M |
+| P3 | Names 12 px, score nearly invisible, both paddles white. | done: large, in player colours | S |
+| P4 | The ball restarted at once after a point. | done: 0.75 s pause | S |
+| P5 | Phone showed no score or result; paddle buttons were small. | done | S |
+| P6 | Players 3–8 can't play. | open, question 2 | M |
+| P7 | The computer paddle hardly ever misses. | open, question 3 | S |
+
+## DashZone
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| D1 | Some obstacle groups couldn't be cleared. | done: every group leaves at least 4 frames to jump (tested) | S |
+| D2 | A tap on the moment of the crash restarted at once, so nobody saw the score. | done: 0.7 s pause | S |
+| D3 | Speed followed the refresh rate; cube and obstacles were tiny on a TV. | done | M |
+| D4 | Score nearly invisible, no best score, nothing on the phone after a crash. | done: score, best and vibration | S |
+| D5 | All phones move one cube. The cube's edge now takes the colour of whoever jumped. | open, question 4 | L |
+| D6 | The best score is forgotten when the page closes. | open, belongs to shared stats | S |
+
+## PolarBash
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| B1 | READY button was a sliver, and cut off in landscape. | done | S |
+| B2 | Every phone showed stage arrows, but only the first player's worked. | done: hidden for the others | S |
+| B3 | Player cards overlap the bottom edge of the ice a little. | open: reserve space in the renderer | S |
+| B4 | After falling in you wait up to a minute with nothing to do. | open, question 5 | M |
+
+## WormBlitz
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| W1 | FIRE pressed in the first 1.5 s of a turn was ignored, even while held. | done: it counts when the turn starts, and the phone says GET READY | S |
+| W2 | In landscape the lobby's READY button was off the screen. | done | S |
+| W3 | Lobby arrows were 32 px. | done: 44 px | S |
+| W4 | The phone's CPU row doesn't show the number of CPU teams. | open | S |
+| W5 | Waiting phones can't look at their arsenal. | open | M |
+
+## Questions for the owner
+
+1. Sound and music for the four silent games: made in code like WormBlitz, or recorded?
+2. More players than places: winner stays on, a queue, or teams (2 against 2 in Pong)?
+3. Computer paddle: easier, or a choice of three levels?
+4. DashZone: one cube per player, last one running wins? That is a rule change and makes it a real party game.
+5. PolarBash: let players who fell in throw snowballs or steer an ice floe?
