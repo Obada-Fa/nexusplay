@@ -9,6 +9,7 @@ import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 import { cleanDotsInput } from "./src/lib/dots/server.js";
 import { cleanGhostInput } from "./src/lib/ghost/server.js";
+import { GAME_COUNT } from "./src/lib/game-count.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
@@ -328,7 +329,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 8) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex >= GAME_COUNT) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -501,7 +502,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);

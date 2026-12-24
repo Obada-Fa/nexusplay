@@ -65,4 +65,11 @@ export const GAMES: GameInfo[] = [
     description: "The whole Earth in dots. Choose your place, send soldiers, build bases and fire rockets until the world is yours.",
     color: "#ffc933",
   },
+  {
+    id: "blocks",
+    name: "Snake",
+    icon: "",
+    description: "The old one with square blocks, everyone on one board. Alone: beat your best.",
+    color: "#2ed573",
+  },
 ];

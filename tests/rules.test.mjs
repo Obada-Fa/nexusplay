@@ -13,6 +13,7 @@ test('every game has at most three short lines, whose numbers are those of the g
   const says = (id, n, text) => assert.ok(RULES[id].lines(n).join(' ').includes(text), `${id} ${n}: ${text}`), has = (name, text) => assert.ok(source(name).includes(text), `${name}: ${text}`);
   has('slither', 'duration: 180'); says('snake', 4, '3 minutes'); has('dash', 'wins: 3'); says('dash', 2, 'First to 3'); says('dash', 1, 'best score');
   has('pong', 'win: 5'); has('pong', 'queueWin: 3'); says('pong', 2, 'First to 5'); says('pong', 4, 'First to 5'); says('pong', 5, 'First to 3'); has('polar', 'winsNeeded: 3'); says('polarbash', 4, '3 rounds');
+  has('blocks', 'wins: 3'); says('blocks', 2, 'First to 3'); says('blocks', 1, 'your best');
   assert.ok(RULES_SECONDS >= 8 && RULES_SECONDS <= 15);
 });
 test('the card is shown to whoever has not seen it, once per game', () => {

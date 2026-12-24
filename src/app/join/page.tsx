@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
 import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey, RhythmStatus } from "@/types/socket";
+import { BlocksPhone } from "@/components/blocks/blocks-phone";
 import { DotsPhone } from "@/components/dots/dots-phone";
 import { GhostPhone } from "@/components/ghost/ghost-phone";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
@@ -609,6 +610,10 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   if (gameName === "WormBlitz") {
     return <WormsController player={player} roomCode={roomCode} status={wormsStatus} main={!lead} />;
+  }
+
+  if (gameName === "Snake") {
+    return <BlocksPhone player={player} roomCode={roomCode} />;
   }
 
   if (gameName === "Dot World") {

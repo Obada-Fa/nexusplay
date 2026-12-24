@@ -54,6 +54,7 @@ export interface ClientToServerEvents {
   host_gallery: (payload: { galleryIndex: number }) => void;
   ghost_status: (payload: GhostStatus) => void;
   ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
+  blocks_status: (payload: BlocksStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   dots_input: (payload: { roomCode: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -119,6 +120,7 @@ export interface ServerToClientEvents {
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
   ghost_status: (payload: GhostStatus) => void;
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
+  blocks_status: (payload: BlocksStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   player_dots_input: (payload: { playerId: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -309,6 +311,9 @@ export type WormsAction =
 
 export type GhostStatus = import("@/lib/ghost/engine").Status;
 export type GhostAction = import("@/lib/ghost/engine").GhostInput;
+
+// ─── Snake with square blocks ───────────────────────────────────────────────
+export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────
 export type DotsStatus = import("@/lib/dots/engine").DotsStatus;

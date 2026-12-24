@@ -42,6 +42,10 @@ export const RULES: Record<string, Rules> = {
     lines: () => ["Send soldiers to take more land.", "Bases on your border hold enemies back.", "Own 60% of the Earth, or the most land."],
     middle: "Turn the Earth, tap a place",
   },
+  blocks: {
+    lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],
+    middle: "Swipe anywhere to turn",
+  },
 };
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */

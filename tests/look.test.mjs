@@ -11,13 +11,13 @@ import { ENTRIES, question } from '../src/look/pause.ts';
 
 const source = path => readFileSync(new URL(`../src/look/${path}`, import.meta.url), 'utf8');
 
-test('every game is on the menu, Tower Tumble in the kit too; a symbol belongs to a game, and a game without one gets its first letter; Snake waits', () => {
+test('every game is on the menu, Tower Tumble in the kit too; a symbol belongs to a game, and a game without one gets its first letter', () => {
   process.env.NEXT_PUBLIC_NEXUS_KIT = '1';
   return import('../src/lib/games.ts?kit').then(kit => {
     const ids = GAMES.map(g => g.id); assert.deepEqual(kit.GAMES.map(g => g.id), ids);
-    assert.ok(ids.length >= 9); assert.ok(ids.includes('tower')); assert.ok(!GAMES.some(g => g.name === 'Snake'));
+    assert.ok(ids.length >= 10); assert.ok(ids.includes('tower')); assert.equal(new Set(GAMES.map(g => g.name)).size, ids.length);
     const symbols = [...source('game-symbol.tsx').matchAll(/^ {2}(\w+): </gm)].map(m => m[1]);
-    assert.ok(symbols.length >= 10); assert.deepEqual(symbols.filter(id => id !== 'blocks' && !ids.includes(id)), []);
+    assert.ok(symbols.length >= 10); assert.deepEqual(symbols.filter(id => !ids.includes(id)), []);
     assert.match(source('game-symbol.tsx'), /SYMBOLS\[id\] \?\? <text/);
   }).finally(() => delete process.env.NEXT_PUBLIC_NEXUS_KIT);
 });

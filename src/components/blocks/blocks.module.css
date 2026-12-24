@@ -1,0 +1,28 @@
+/* Snake in the look of the console (look/look.css): flat colours and dark outlines. */
+.tv { position: absolute; inset: 0; display: flex; gap: calc(20 * var(--np-u)); padding: calc(20 * var(--np-u)); box-sizing: border-box; background: var(--np-ground); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; line-height: 1.15; }
+.side { width: calc(450 * var(--np-u)); flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(12 * var(--np-u)); }
+.side h1 { margin: 0; font-size: calc(72 * var(--np-u)); }
+.side p { margin: 0; font-size: var(--np-text); }
+.side strong { font-size: calc(80 * var(--np-u)); min-height: 1.15em; font-variant-numeric: tabular-nums; }
+.late { color: var(--np-paper); -webkit-text-stroke: calc(4 * var(--np-u)) var(--np-ink); paint-order: stroke fill; }
+.side ul { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(6 * var(--np-u)); }
+.side li { display: flex; align-items: center; gap: calc(14 * var(--np-u)); height: calc(66 * var(--np-u)); box-sizing: border-box; padding: 0 calc(12 * var(--np-u)); background: var(--np-paper); border: calc(5 * var(--np-u)) solid var(--np-ink); font-size: var(--np-text); }
+.side li.dim { background: var(--np-off); }
+.side li span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side li small { font-size: calc(48 * var(--np-u)); }
+.side li b { font-size: calc(60 * var(--np-u)); }
+.swatch { width: calc(52 * var(--np-u)); height: calc(52 * var(--np-u)); flex-shrink: 0; }
+.stage { flex: 1; min-width: 0; min-height: 0; position: relative; }
+.frame { position: absolute; inset: 0; display: grid; place-items: center; }
+.frame > canvas { grid-area: 1 / 1; display: block; outline: var(--np-outline) solid var(--np-ink); }
+.card { grid-area: 1 / 1; max-width: 80%; z-index: 1; box-sizing: border-box; padding: calc(36 * var(--np-u)) calc(60 * var(--np-u)); background: var(--np-tab); border: var(--np-outline) solid var(--np-ink); text-align: center; text-wrap: balance; }
+.card h2 { margin: 0; font-size: calc(84 * var(--np-u)); overflow-wrap: anywhere; }
+.card p { margin: calc(20 * var(--np-u)) 0 0; font-size: var(--np-text); white-space: pre-wrap; }
+
+/* The phone: the whole screen is for swiping. */
+.phone { flex: 1; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; background: var(--np-ground); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: 22px; line-height: 1.2; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.phone h2 { margin: 0; font-size: 36px; overflow-wrap: anywhere; }
+.phone p { margin: 0; max-width: 18em; }
+.mine { width: min(38vw, 30vh, 180px); height: min(38vw, 30vh, 180px); }
+.button { min-height: 64px; min-width: 220px; padding: 8px 20px; border: 4px solid var(--np-ink); background: var(--np-tab); color: var(--np-ink); font: inherit; font-size: 24px; }
+.button:disabled { background: var(--np-off); }

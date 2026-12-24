@@ -40,7 +40,7 @@ The game keeps running on this computer. The other one (for example a friend's l
 
 What is different:
 
-- **Tower Tumble doesn't work** from another computer (its tile says why). The other seven games do.
+- **Tower Tumble doesn't work** from another computer (its tile says why). All the other games do.
 - **Your own songs** are added on the laptop, from the laptop's files, and stay in its browser. So do the set-up and the evening score. All of it is tied to the address: if this computer gets a new one, they are not there. Fix the address in your router, and keep copies of the songs.
 - The QR code shows this computer's address by itself.
 

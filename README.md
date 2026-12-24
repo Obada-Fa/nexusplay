@@ -65,6 +65,9 @@ its entry says why, and every other game works.
   alone each game), four play two against two. From five on there is a queue: winners stay.
 - **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
   winner stays after a match and the others make room for whoever is waiting.
+- **Snake**, 1–8 at once: the old one with square blocks, everyone on one board. Alone you play until you crash, for the best
+  score of the evening. With two or more the last snake left wins the round (after 90 seconds: the longest); first to 3, or
+  the most wins after 7 rounds. Swipe anywhere on the phone to turn.
 - **Ghost House** by Shero, 1–8 at once: one is a ghost only its own phone shows, the others hunt it with flashlights;
   the computer fills up to three. Everyone is the ghost once, or choose the short game (3 rounds at most). It needs
   WebGL 2 on the TV. Rules and code: [docs/ghost-house.md](docs/ghost-house.md).
@@ -98,6 +101,7 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
    | PolarBash | | | | | | |
    | WormBlitz | | | | | | |
    | Ghost House | | | | | | |
+   | Snake | | | | | | |
 
    Also note the computer, the browser, the screen's resolution and its refresh rate (usually 60 Hz).
 
