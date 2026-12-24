@@ -1,8 +1,10 @@
-// The address the QR code and the join link use when the TV page was opened as "localhost".
+// The addresses the QR code and the join link can use; the TV page picks one of them.
 import { networkInterfaces } from "os";
 import { NextResponse } from "next/server";
-import { lanIp } from "@/lib/lan";
+import type { LocalAddresses } from "@/lib/address";
+import { lanAddresses } from "@/lib/lan";
 
+// Read again at every request: the computer may get another address while the game runs.
 export function GET() {
-  return NextResponse.json({ ip: lanIp(networkInterfaces(), process.env.LAN_IP) });
+  return NextResponse.json({ fixed: process.env.LAN_IP?.trim() || null, all: lanAddresses(networkInterfaces()) } satisfies LocalAddresses);
 }

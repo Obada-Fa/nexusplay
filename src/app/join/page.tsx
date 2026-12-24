@@ -14,6 +14,7 @@ import { PaddleController } from "@/components/pong-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
+import { NoServer, useUnreachable } from "@/components/no-server";
 import { RulesPhone } from "@/components/rules-card";
 import { PhoneVolume } from "@/components/volume";
 import { EveningButton } from "@/components/evening-board";
@@ -701,6 +702,7 @@ function TvAway({ player, interrupted }: { player: Player; interrupted: string }
 type ConnStatus = "connecting" | "connected" | "error";
 
 const ROOM_RETRY_MS = 60000;
+const LOST = "Connection lost. Reconnecting…";
 
 function JoinForm() {
   const searchParams = useSearchParams();
@@ -716,6 +718,7 @@ function JoinForm() {
     }
     return "connecting";
   });
+  const unreachable = useUnreachable(connStatus === "connected");
   const [joinedPlayer, setJoinedPlayer] = useState<Player | null>(null);
   const [joinedRoom, setJoinedRoom] = useState<string>("");
   const [initialGame, setInitialGame] = useState("");
@@ -744,14 +747,14 @@ function JoinForm() {
       setSession(state);
     });
     socket.on("connect", () => {
-      setConnStatus("connected");
+      setConnStatus("connected"); setError(old => old === LOST ? "" : old);
       if (reconnectRef.current) socket.emit("player_join", reconnectRef.current);
     });
     socket.on("connect_error", () => setConnStatus("error"));
     socket.on("disconnect", () => {
       socket.sendBuffer = []; clearTimeout(retry);
       setConnStatus("connecting"); setJoining(false);
-      setError("Connection lost. Reconnecting…");
+      setError(LOST);
     });
 
     socket.on("join_success", ({ player, roomCode: rc, gameName }) => {
@@ -862,6 +865,7 @@ function JoinForm() {
         </div>
       </div>}
       {session && !tvAway && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} turn={turn} />}
+      {unreachable && <div className="session-overlay"><NoServer seated /></div>}
     </div>;
   }
 
@@ -873,7 +877,7 @@ function JoinForm() {
   const { dot, label, ring } = statusConfig[connStatus];
 
   return (
-    <main className="join-page h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']">
+    <main className={`${unreachable ? "join-offline " : ""}join-page h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']`}>
       <div className="join-logo mb-8 text-center">
       <Link href="/host" className="absolute top-4 right-4 text-xs text-white/60 z-10">Use as host</Link>
         <p className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.3)]">🎮</p>
@@ -888,7 +892,7 @@ function JoinForm() {
         {label}
       </div>
 
-      <div className="join-card-form w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
+      {unreachable ? <NoServer seated={false} /> : <div className="join-card-form w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
         <div className="mb-5">
           <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Name
@@ -959,9 +963,9 @@ function JoinForm() {
             </span>
           ) : "Join Game →"}
         </button>
-      </div>
+      </div>}
 
-      <p className="mt-6 text-[11px] text-white/60 font-mono text-center">
+      <p className="join-hint mt-6 text-[11px] text-white/60 font-mono text-center">
         Ask the host for the 4-digit code on screen
       </p>
     </main>

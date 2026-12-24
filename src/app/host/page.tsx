@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { SessionMenu } from "@/components/session-menu";
-import { JoinCard } from "@/components/join-card";
+import { JoinCard, JoinHelp } from "@/components/join-card";
 import { GameIcon } from "@/components/game-icons";
 import { RhythmHost } from "@/components/rhythm-host";
 import { FpsReadout } from "@/components/fps-readout";
@@ -18,7 +18,7 @@ import { EveningBoard } from "@/components/evening-board";
 import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
 import { Evening, Finish, type Board, type Side } from "@/lib/evening";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
-import { joinLink, type JoinLink } from "@/lib/join-link";
+import { useJoinLink } from "@/lib/join-link";
 import { copyText } from "@/lib/copy";
 import { GAMES } from "@/lib/games";
 import { getSocket, destroySocket } from "@/lib/socket";
@@ -98,7 +98,6 @@ export default function HostPage() {
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [join, setJoin] = useState<JoinLink | null>(null);
   const [copied, setCopied] = useState<"" | "ok" | "failed">("");
   const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
@@ -219,14 +218,6 @@ export default function HostPage() {
     else if (was.galleryIndex !== galleryIndex || (paused && was.menuAt !== menuAt)) sound.play("move");
     heard.current = { galleryIndex, paused, menuAt };
   }, [galleryIndex, paused, menuAt]);
-
-  // ─── QR Code generation ──────────────────────────────────────────────────
-  useEffect(() => {
-    if (!roomCode) return;
-    let stale = false;
-    void joinLink(roomCode).then(link => { if (!stale) setJoin(link); });
-    return () => { stale = true; };
-  }, [roomCode]);
 
   // ─── Socket setup ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -738,8 +729,8 @@ export default function HostPage() {
   }, [activeGame, launchGame]);
 
   const handleCopy = async () => {
-    if (!join) return;
-    setCopied(await copyText(join.url) ? "ok" : "failed");
+    if (!join.link) return;
+    setCopied(await copyText(join.link.url) ? "ok" : "failed");
     setTimeout(() => setCopied(""), 2000);
   };
 
@@ -787,10 +778,12 @@ export default function HostPage() {
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
+  const join = useJoinLink(roomCode, inviting || (activeGame === null && card === null));
+
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
       {session && <SessionMenu state={session} enabled command={command} turn={turnSound} zoom={hudZoom} />}
-      {inviting && join && <JoinCard link={join} roomCode={roomCode} zoom={hudZoom} />}
+      {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
       {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
         <div className="session-panel" style={{ zoom: hudZoom }}>
           <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
@@ -1024,10 +1017,11 @@ export default function HostPage() {
               <div>
                 <span>ROOM</span>
                 <strong>{roomCode}</strong>
-                <small>{join?.address}</small>
+                <small>{join.link?.address}</small>
                 <button onClick={handleCopy}>{copied === "ok" ? "✓ Copied" : copied ? "Didn't work" : "Copy link"}</button>
+                <JoinHelp join={join} />
               </div>
-              {join ? <img src={join.qr} alt={`QR ${roomCode}`} /> : <i />}
+              {join.link ? <img src={join.link.qr} alt={`QR ${roomCode}`} /> : <i />}
             </div>
           </footer>
         </div>

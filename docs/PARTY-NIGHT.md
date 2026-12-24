@@ -1,0 +1,59 @@
+# Party night with Nexus Play
+
+**[you]** = only you can check this, with your real TV, phones and network. Everything else was tried in the running game, with simulated phones.
+
+## The day before
+
+1. In the project folder, type `npm run party`. Wait for `Ready` and `Game server ready` (about 20 seconds). Keep that window open.
+2. Open **`http://localhost:3000`** in **Chrome** on the TV's computer. Use the same browser and the same address every time, and no private window: your songs, the TV set-up and the score are kept for that address only.
+3. Click once on the page, otherwise the browser keeps the sound off. Press **F11** for full screen **[you]**.
+4. **[you] Phones.** Try one real phone of each type (one iPhone, one Android), on the Wi-Fi your guests will use. Scan the code, join, play one round of DashZone, lock the phone for ten seconds and unlock it. It must return to its place.
+   - The page doesn't open? Click **Phone can't connect?** under the QR code, then **Try the next address**, and scan again. The browser remembers what you chose.
+   - No address works? Let ports 3000 and 3001 through this computer's firewall, for your home network only. Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
+5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
+6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
+7. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
+8. **[you]** Turn off sleep, screen saver and automatic lock on the TV's computer: phones don't count as using it. Put two or three phone chargers near the sofa.
+
+## On the night
+
+1. Type `npm start`: the same without building, ready in a few seconds. Never start it twice.
+2. Open `http://localhost:3000`, click once, press F11.
+3. Join with your own phone **first**: the first phone is the main remote.
+4. Yesterday's points still there? On your phone: **Score**, **Start a new evening**, **Yes, back to 0**.
+
+**How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
+
+**What the main remote can do:** choose and start a game, skip the rules (**Start now**), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself.
+
+## A good order
+
+| 2–4 people | One game | 5–8 people | One game |
+|---|---|---|---|
+| 1. SlitherPlay | 3 min | 1. SlitherPlay (all) | 3 min |
+| 2. DashZone | 1 min | 2. DashZone (all) | 1–2 min |
+| 3. PongArena | 1–4 min with two, 1 min with 3–4 | 3. ArrowJam (4) | 1½ min a song |
+| 4. ArrowJam | 1½ min a song | 4. PongArena (4) | under 1 min |
+| 5. PolarBash | 2–5 min | 5. PolarBash (4) | 2–5 min |
+| 6. WormBlitz | 3–10 min, 4 teams 7–20 min | 6. WormBlitz (4) | 7–20 min |
+
+- (all) = everybody at once; (4) = four play, the others take turns.
+- Times for SlitherPlay and ArrowJam are fixed; the others come from simulated players, so yours will differ.
+- WormBlitz: choose **2 worms** and **30 s** a turn. With 4 worms it takes twice as long. Play it last.
+- Every finished game gives points, short or long. A game you stop gives none.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Phone can't open the page | Same Wi-Fi, not the guest Wi-Fi; mobile data and VPN off. Then **Phone can't connect?** on the TV. |
+| Phone: "can't reach the game" | Check the Wi-Fi, and that the window with `npm start` is still open. If both are fine, the firewall blocks port 3001. |
+| Phone locked or closed | Unlock it, or scan the code again and press **Join Game**: same name and colour. Within 45 seconds the score of that game is kept too. |
+| "This room is full" | 8 phones is the most. Who stops presses **Leave** in the menu. |
+| TV: "Sound is off" | Click once on the page. Still quiet: press **M**, then check the TV's own volume. |
+| TV page closed, frozen | Open `http://localhost:3000` again within 2 minutes. Everybody is still in; only the running game stops. |
+| TV: "Lost the game server" | Press Ctrl+C in the window and type `npm start` again. Everybody returns by themselves. The running game is lost, and the main remote may move: **Pass remote**. |
+| `address already in use` when starting | It is already running in another window. Use that one. |
+| TV: other room, 0 players | The game is open in two tabs. Close the new one. |
+| Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
+| A game takes too long | **☰ Menu**, **Return to lobby**, **Confirm return to lobby**. |

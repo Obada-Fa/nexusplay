@@ -41,6 +41,9 @@ test('a dropped phone keeps its seat, an expired or left seat is freed, and keys
     // Left on one page and joined on another one of the same phone: two different players.
     const [first, pf] = await join({ playerKey: K(8), tabKey: K(8) }); event = once(host, 'player_left', e => e.playerId === pf.id); first.emit('player_leave', {}); await event;
     const [, second] = await join({ playerKey: K(8), tabKey: K(2) }); assert.notEqual(second.id, pf.id);
+    // Two guests with the same name are told apart, also when it is a long one or written differently.
+    const names = []; for (const playerName of ['Mia', 'Maximilian Lange', ' mia ', 'Maximilian Lange']) names.push((await join({ playerName }))[1].name);
+    assert.deepEqual(names, ['Mia', 'Maximilian Lange', 'mia 2', 'Maximilian Lan 2']);
     // A phone nobody knows can't resume.
     const late = await connect(); event = once(late, 'join_error'); late.emit('player_join', { roomCode: '4321', playerKey: K(7), tabKey: K(7), resume: true }); assert.equal((await event).resume, true);
     assert.ok(!seen.some(line => line.includes(K(1)) || line.includes(K(3))));

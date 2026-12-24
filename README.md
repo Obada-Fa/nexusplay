@@ -4,6 +4,9 @@ A party-game console for the living room: the TV runs the games in a browser, up
 
 ## Start a party
 
+Hosting tonight? [docs/PARTY-NIGHT.md](docs/PARTY-NIGHT.md) has the check of the day before, a good order of games and
+what to do when something goes wrong.
+
 ```bash
 npm install      # once
 npm run party
@@ -15,9 +18,11 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
 
 - `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
 - Phones must be on the same network, and the firewall must let ports 3000 and 3001 through.
-- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, choose
-  another one from `hostname -I` (Linux) or `ipconfig` (Windows): `LAN_IP=192.168.1.20 npm run party`. In Windows
-  PowerShell: `$env:LAN_IP="192.168.1.20"; npm run party`.
+- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, click
+  **Phone can't connect?** under the code and try the next address; that browser remembers the choice while the address
+  exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
+  `$env:LAN_IP="192.168.1.20"; npm run party`).
+- A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
 - Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is

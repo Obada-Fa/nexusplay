@@ -148,6 +148,13 @@ function freeName(room) {
   let n = 1; while (taken.has(`Player ${n}`)) n++;
   return `Player ${n}`;
 }
+// Two guests called Mia: the second one is "Mia 2", so "Mia can start now" means one person.
+function ownName(room, wanted) {
+  const taken = new Set([...room.players.values()].map(p => p.name.toLowerCase()));
+  let name = wanted;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${wanted.slice(0, 15 - String(n).length).trimEnd()} ${n}`;
+  return name;
+}
 function findSeat(room, playerKey, tabKey) {
   if (!isKey(playerKey)) return null;
   const mine = [...room.seats].filter(([, seat]) => seat.playerKey === playerKey);
@@ -250,7 +257,7 @@ io.on("connection", (socket) => {
     const id = before?.id ?? socket.id;
     const player = {
       id,
-      name: typeof playerName === "string" && playerName.trim() ? playerName.trim().slice(0, 16) : before?.name ?? freeName(room),
+      name: typeof playerName === "string" && playerName.trim() ? ownName(room, playerName.trim().slice(0, 16)) : before ? ownName(room, before.name) : freeName(room),
       color: colors.includes(before?.color) ? before.color : colors[0],
       joinedAt: Date.now(),
     };
@@ -596,6 +603,6 @@ io.on("connection", (socket) => {
 httpServer.listen(PORT, HOST, () => {
   const lan = lanIp(networkInterfaces(), process.env.LAN_IP);
   console.log(`\n🎮 Game server ready on port ${PORT} (check: http://localhost:${PORT}/health)`);
-  console.log(`   Phones reach this computer at ${lan}. Not right? Start with LAN_IP=<address>.`);
+  console.log(`   Phones reach this computer at ${lan}. Not right? Press "Phone can't connect?" on the TV.`);
   console.log(`   Open the TV page on port 3000, not this one: http://localhost:3000\n`);
 });
