@@ -37,4 +37,11 @@ export const GAMES: GameInfo[] = [
     description: "Turn-based artillery war. Destructible worlds, 15 weapons, up to 4 teams.",
     color: "#f472b6",
   },
+  {
+    id: "rhythm",
+    name: "ArrowJam",
+    icon: "🎵",
+    description: "Swipe the arrows on your phone in time with the music. Songs included, or play your own. Up to 4 at once, more take turns.",
+    color: "#ff5fa2",
+  },
 ];

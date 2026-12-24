@@ -4,6 +4,7 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { networkInterfaces } from "os";
+import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -154,7 +155,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if (room?.session.paused && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input"].includes(event)) return;
+    if (room?.session.paused && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event)) return;
     next();
   });
 
@@ -293,7 +294,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 4) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 5) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -431,7 +432,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);
@@ -474,6 +475,38 @@ io.on("connection", (socket) => {
       || (action.kind === "lobby" && ["theme", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1));
     if (!valid) return;
     io.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.data.playerId, action });
+  });
+
+  // ── ArrowJam ──────────────────────────────────────────────────────────────
+  // Phones and the shared screen set their clocks to this one (monotonic, never the time of day), so a
+  // swipe counts at the moment it was made and not when it arrives.
+  const pings = new Bucket(20, 12), swipes = new Bucket(12, 14), actions = new Bucket(12, 12);
+  const trust = new PhoneTrust();
+  socket.on("rhythm_ping", (_, ack) => {
+    if (typeof ack !== "function" || !socket.data.roomCode || !pings.take(performance.now())) return;
+    ack(performance.now());
+    if (socket.data.isHost) return;
+    // The phone's own delay, measured from here at a moment the phone can't predict.
+    setTimeout(() => {
+      const sent = performance.now();
+      socket.volatile.timeout(2000).emit("rhythm_probe", {}, error => { if (!error) trust.addRtt(performance.now() - sent); });
+    }, Math.random() * 150);
+  });
+  socket.on("rhythm_swipe", ({ roomCode, dir, t }) => {
+    const now = performance.now(), room = rooms.get(roomCode);
+    if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || room.currentGame?.gameName !== "ArrowJam") return;
+    if (!["left", "down", "up", "right"].includes(dir) || !swipes.take(now)) return;
+    io.to(room.hostSocketId).emit("player_rhythm_swipe", { playerId: socket.data.playerId, dir, t: trust.check(t, now) });
+  });
+  socket.on("rhythm_action", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action || typeof action !== "object") return;
+    const level = v => v === 0 || v === 1 || v === 2;
+    const clean = action.kind === "hello" && level(action.level) && Number.isFinite(action.shift) ? { kind: "hello", level: action.level, shift: Math.max(-40, Math.min(40, Math.round(action.shift))) }
+      : action.kind === "level" && level(action.value) ? { kind: "level", value: action.value }
+      : action.kind === "key" && ["up", "down", "left", "right", "ok"].includes(action.key) && controls(room, socket) ? { kind: "key", key: action.key } : null;
+    if (!clean || !actions.take(performance.now())) return;
+    io.to(room.hostSocketId).emit("player_rhythm_action", { playerId: socket.data.playerId, action: clean });
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────

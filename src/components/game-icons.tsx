@@ -196,8 +196,21 @@ export function WormsIcon(p: IconProps) {
   );
 }
 
+function RhythmIcon(p: IconProps) {
+  const id = useId().replace(/:/g, "");
+  const arrow = "M0 -15 L14 0 H6 V14 H-6 V0 H-14z";
+  return (
+    <Frame id={id} from="#8a2a6a" to="#160a2a" {...p}>
+      <path d="M18 78 H102" stroke="#fff" strokeOpacity=".5" strokeWidth="3" strokeLinecap="round" />
+      <path d={arrow} transform="translate(32 46) rotate(-90)" fill="#ff5fa2" stroke="#2a0a20" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={arrow} transform="translate(88 34) rotate(90)" fill="#ffb02e" stroke="#2a0a20" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={arrow} transform="translate(60 78) scale(1.35)" fill="#5fe07a" stroke="#0a2a14" strokeWidth="2.5" strokeLinejoin="round" />
+    </Frame>
+  );
+}
+
 const ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
-  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon,
+  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon, rhythm: RhythmIcon,
 };
 
 export function GameIcon({ id, ...p }: IconProps & { id: string }) {

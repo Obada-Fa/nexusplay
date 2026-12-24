@@ -44,6 +44,12 @@ export interface ClientToServerEvents {
   pong_status: (payload: PongStatus) => void;
   dash_status: (payload: DashStatus) => void;
   polar_action: (payload: { roomCode: string; action: PolarAction }) => void;
+  rhythm_status: (payload: RhythmStatus) => void;
+  /** Answers with the server's own clock in ms. */
+  rhythm_ping: (payload: Record<string, never>, ack: (serverMs: number) => void) => void;
+  /** t: when the swipe was made, on the server's clock; null while the phone hasn't synced yet. */
+  rhythm_swipe: (payload: { roomCode: string; dir: Dir; t: number | null }) => void;
+  rhythm_action: (payload: { roomCode: string; action: RhythmAction }) => void;
   host_create_room: (payload: { roomCode: string; hostKey?: string; reclaim?: boolean; interrupted?: string }) => void;
   player_join: (payload: JoinRequest) => void;
   player_leave: (payload: Record<string, never>) => void;
@@ -90,6 +96,10 @@ export interface ServerToClientEvents {
   pong_status: (payload: PongStatus) => void;
   dash_status: (payload: DashStatus) => void;
   player_polar_action: (payload: { playerId: string; action: PolarAction }) => void;
+  rhythm_status: (payload: RhythmStatus) => void;
+  rhythm_probe: (payload: Record<string, never>, ack: () => void) => void;
+  player_rhythm_swipe: (payload: { playerId: string; dir: Dir; t: number }) => void;
+  player_rhythm_action: (payload: { playerId: string; action: RhythmAction }) => void;
   room_created: (payload: { roomCode: string; galleryIndex: number }) => void;
   // Another tab of the same screen took this room over.
   host_moved: (payload: Record<string, never>) => void;
@@ -220,6 +230,26 @@ export interface PolarStatus {
 }
 
 export type PolarAction = { kind: "ready" } | { kind: "class"; value: string } | { kind: "stage"; dir: 1 | -1 };
+
+// ─── ArrowJam (swipe the arrows to the music) ───────────────────────────────
+
+export type Dir = "left" | "down" | "up" | "right";
+export type RhythmLevel = 0 | 1 | 2;
+export type RhythmScreen = "songs" | "setup" | "loading" | "play" | "results" | "fix";
+export type RhythmKey = "up" | "down" | "left" | "right" | "ok";
+/** "key" is the main remote; everybody sets their own level. "hello" brings back what this phone remembers. */
+export type RhythmAction = { kind: "hello"; level: RhythmLevel; shift: number } | { kind: "level"; value: RhythmLevel } | { kind: "key"; key: RhythmKey };
+export interface RhythmStatus {
+  playerId: string; screen: RhythmScreen; level: RhythmLevel; shift: number;
+  /** Playing this song. Otherwise `queue` is the place in line, 0 with a place in the next song. */
+  playing: boolean; queue: number; lead: boolean;
+  /** What the main remote has selected on the TV. */
+  focus: string; hint: string; song: string;
+  /** Whether swipes count right now, and the count-in. */
+  live: boolean; countdown: number;
+  score: number; combo: number; verdict: string | null; beats: number;
+  place: number; players: number; accuracy: number; best: number; out: boolean;
+}
 
 // ─── WormBlitz (turn-based artillery) ───────────────────────────────────────
 

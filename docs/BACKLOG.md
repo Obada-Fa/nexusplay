@@ -80,6 +80,20 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | W4 | The phone's CPU row doesn't show the number of CPU teams. | done, for every player | S |
 | W5 | Waiting phones can't look at their arsenal. | open | M |
 
+## ArrowJam
+
+Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones and test music made in code, not with real phones, a real TV or real recordings.
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| A1 | Swipe arrows in time with the music, 1–4 at once, more take turns, own music files with automatic arrows. | done | L |
+| A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
+| A3 | Own files must be chosen again after the TV page reloads. The browser can remember them on localhost after one click. | open | S |
+| A4 | Songs can't be removed from or sorted in the list. | open | S |
+| A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
+| A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
+| A7 | StepMania and osu! arrow files. | not planned, see the design | L |
+
 ## Questions for the owner
 
 1. Sound and music for the four silent games: made in code like WormBlitz, or recorded?
@@ -87,3 +101,4 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 3. Computer paddle: easier, or a choice of three levels?
 4. Answered: one cube per player, last one running wins. Still to confirm: cubes that crash in the same frame for first place each get a point, if they outlasted somebody.
 5. PolarBash: let players who fell in throw snowballs or steer an ice floe?
+6. ArrowJam: name, the same 100,000 points on every level, 90 seconds of an own song by default, and one player swapping out per song: keep these?

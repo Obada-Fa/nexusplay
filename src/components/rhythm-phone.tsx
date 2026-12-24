@@ -1,0 +1,98 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { getSocket } from "@/lib/socket";
+import { ordinal } from "@/lib/format";
+import { ClockSync } from "@/lib/rhythm/clock";
+import { DIR_COLOR, VERDICT_COLOR } from "@/lib/rhythm/render";
+import { SwipeDetector } from "@/lib/rhythm/swipe";
+import { LEVELS } from "@/lib/rhythm/types";
+import type { Dir, Player, RhythmAction, RhythmKey, RhythmLevel, RhythmStatus } from "@/types/socket";
+import styles from "./rhythm-phone.module.css";
+
+const TURN: Record<Dir, number> = { up: 0, right: 90, down: 180, left: 270 }, ABOUT = ["At most one arrow a beat", "Every half beat", "Fast, now and then two thumbs"], MINE = "nexus:arrowjam-me";
+const Arrow = ({ dir, size }: { dir: Dir; size: number }) => <svg viewBox="0 0 24 24" width={size} height={size} style={{ transform: `rotate(${TURN[dir]}deg)` }} aria-hidden><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" /></svg>;
+const mine = (): { level: RhythmLevel; shift: number } => {
+  try { const m = JSON.parse(localStorage.getItem(MINE) ?? ""); return { level: [0, 1, 2].includes(m?.level) ? m.level : 0, shift: Number.isFinite(m?.shift) ? m.shift : 0 }; } catch { return { level: 0, shift: 0 }; }
+};
+
+export function RhythmController({ player, roomCode, status, lead }: { player: Player; roomCode: string; status: RhythmStatus | null; lead: string | null }) {
+  const act = (action: RhythmAction) => getSocket().emit("rhythm_action", { roomCode, action });
+  // This phone remembers its level and its own part of the TV set-up.
+  useEffect(() => { getSocket().emit("rhythm_action", { roomCode, action: { kind: "hello", ...mine() } }); }, [roomCode]);
+  const level = status?.level, shift = status?.shift, known = useRef(false);
+  useEffect(() => {
+    if (level === undefined || shift === undefined) return;
+    const was = mine();
+    if (!known.current && (level !== was.level || shift !== was.shift)) { known.current = level === was.level; return; } // our hello is still on its way
+    known.current = true;
+    try { localStorage.setItem(MINE, JSON.stringify({ level, shift })); } catch { /* private tab */ }
+  }, [level, shift]);
+  // The back swipe at the screen's edge would leave the game.
+  useEffect(() => {
+    const stay = () => window.history.pushState(null, "", window.location.href);
+    stay(); window.addEventListener("popstate", stay); return () => window.removeEventListener("popstate", stay);
+  }, []);
+
+  if (!status) return <div className={styles.wait}><h2>ArrowJam</h2><p>Waiting for the TV…</p></div>;
+  const s = status;
+  if ((s.screen === "play" && s.playing) || (s.screen === "setup" && (s.live || !s.lead))) return <Pad player={player} roomCode={roomCode} status={s} setup={s.screen === "setup"} />;
+
+  const place = s.queue ? <p className={styles.queue}>{s.screen === "play" ? s.queue === 1 ? "You're next: you play the next song" : `${ordinal(s.queue)} in line` : `You wait this one out. ${ordinal(s.queue)} in line`}</p> : s.screen === "play" ? <p className={styles.queue}>You play the next song</p> : null;
+  return <div className={styles.menu}>
+    <div className={styles.top}>
+      {s.screen === "results" && s.place > 0 ? <div className={styles.result}><strong>{s.players > 1 ? ordinal(s.place) : s.score.toLocaleString("en-US")}</strong><span>{s.players > 1 ? `${s.score.toLocaleString("en-US")} points · ` : ""}{Math.round(s.accuracy * 100)}% · {s.best} in a row</span></div>
+        : <h2>{s.screen === "play" ? s.song : s.screen === "loading" ? "Get ready…" : s.lead ? "Choose a song" : `${lead ?? "The main remote"} picks the song`}</h2>}
+      {place}
+      <fieldset className={styles.levels}><legend>Your level</legend>{LEVELS.map((name, i) => <button key={name} aria-pressed={s.level === i} onClick={() => act({ kind: "level", value: i as RhythmLevel })}>{name}</button>)}</fieldset>
+      <p className={styles.about}>{ABOUT[s.level]}. Every level can reach 100,000.</p>
+    </div>
+    {s.lead && s.screen !== "play" && <div className={styles.remote}>
+      <div className={styles.focus}><b>{s.focus}</b><span>{s.hint}</span></div>
+      <div className={styles.keys}>{(["up", "left", "ok", "right", "down"] as RhythmKey[]).map(key => <button key={key} className={styles[key]} aria-label={key} onPointerDown={e => { e.preventDefault(); act({ kind: "key", key }); navigator.vibrate?.(8); }}>{key === "ok" ? "OK" : <Arrow dir={key} size={26} />}</button>)}</div>
+    </div>}
+  </div>;
+}
+
+/** The swipe area. It never shows coming arrows: those are on the TV. */
+function Pad({ player, roomCode, status, setup }: { player: Player; roomCode: string; status: RhythmStatus; setup: boolean }) {
+  const area = useRef<HTMLDivElement>(null), sync = useRef<ClockSync | null>(null), [mark, setMark] = useState<{ dir: Dir; n: number } | null>(null), live = useRef(status.live);
+  useEffect(() => { live.current = status.live; }, [status.live]);
+  useEffect(() => {
+    const socket = getSocket(), clock = new ClockSync(), el = area.current!; sync.current = clock;
+    let count = 0, timer: ReturnType<typeof setTimeout>;
+    // Five times a second at first, then once a second.
+    const ping = () => { const sent = performance.now(); socket.volatile.emit("rhythm_ping", {}, server => clock.add(sent, server, performance.now())); timer = setTimeout(ping, count++ < 25 ? 200 : 1000); };
+    const fresh = () => { if (document.hidden) return; clock.clear(); count = 0; clearTimeout(timer); ping(); };
+    const probe = (_: unknown, ack: () => void) => ack();
+    ping(); document.addEventListener("visibilitychange", fresh); socket.on("connect", fresh); socket.on("rhythm_probe", probe);
+
+    const fingers = new Map<number, SwipeDetector>(); let n = 0;
+    const down = (e: PointerEvent) => { fingers.set(e.pointerId, new SwipeDetector(e.clientX, e.clientY, e.timeStamp)); };
+    const move = (e: PointerEvent) => {
+      const finger = fingers.get(e.pointerId); if (!finger) return;
+      const points = e.getCoalescedEvents?.() ?? [];
+      for (const p of points.length ? points : [e]) {
+        const hit = finger.move(p.clientX, p.clientY, p.timeStamp); if (!hit) continue;
+        if (live.current) socket.emit("rhythm_swipe", { roomCode, dir: hit.dir, t: clock.ready ? hit.t + clock.offset : null });
+        navigator.vibrate?.(8); setMark({ dir: hit.dir, n: ++n }); break;
+      }
+    };
+    const up = (e: PointerEvent) => { move(e); fingers.delete(e.pointerId); };
+    const still = (e: Event) => { if (e.cancelable) e.preventDefault(); }; // no scrolling, zooming or going back
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    for (const type of ["touchstart", "touchmove", "gesturestart", "contextmenu"]) el.addEventListener(type, still, { passive: false });
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", fresh); socket.off("connect", fresh); socket.off("rhythm_probe", probe); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); for (const type of ["touchstart", "touchmove", "gesturestart", "contextmenu"]) el.removeEventListener(type, still); };
+  }, [roomCode]);
+  const { verdict, beats } = status, bad = verdict === "MISS" || verdict === "WRONG WAY";
+  useEffect(() => { if (beats && bad) navigator.vibrate?.([18, 40, 18]); }, [beats, bad]);
+
+  return <div ref={area} className={styles.pad} style={{ ["--me" as string]: player.color }}>
+    <div className={styles.score}><b>{player.name}</b>{!setup && <strong>{status.score.toLocaleString("en-US")}</strong>}<span>{setup ? "" : LEVELS[status.level]}</span></div>
+    <div className={styles.middle}>
+      {status.countdown ? <em>{status.countdown}</em> : mark ? <div key={mark.n} className={styles.mark} style={{ color: DIR_COLOR[mark.dir] }}><Arrow dir={mark.dir} size={150} /></div> : <div className={styles.idle}><Arrow dir="up" size={110} /></div>}
+      <p className={styles.verdict} style={{ color: VERDICT_COLOR[verdict ?? ""] ?? "#fff" }}>{setup ? !status.live ? "Get ready" : `${beats} of 8` : verdict ?? "Swipe anywhere"}</p>
+    </div>
+    <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Keep your eyes on the TV"}</p>
+  </div>;
+}

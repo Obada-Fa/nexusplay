@@ -111,3 +111,14 @@ Verify Slither gameplay and the eight-player network flow with:
 ```bash
 node --test tests/slither*.mjs
 ```
+
+## ArrowJam: playing your own songs
+
+1. Open the game on the TV's computer at `http://localhost:3000` and choose **ArrowJam**.
+2. Click **Add my music** with the mouse and pick one or more files, or drag them onto the page. MP3 and WAV always work; M4A, OGG and FLAC work in Chrome. A song may last 20 seconds to 15 minutes and be 200 MB.
+3. The TV makes the arrows itself, in a few seconds per song. Pick the song with the main remote.
+4. Arrows too fast, too slow or beside the beat? Choose **Fix the arrows**: half or double speed, tap along, earlier or later. This TV remembers it for that song.
+
+The files stay in the browser: nothing is uploaded, copied or stored. After the page is reloaded, choose them again.
+
+The first song starts with **Set up this TV**: a beat plays and everybody swipes up along with it, so the game knows how late the TV's sound is. Do it again after changing the TV, soundbar or picture mode. If the TV says that sound is off, press any key on it once.

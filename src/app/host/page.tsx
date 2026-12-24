@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { SessionMenu } from "@/components/session-menu";
 import { GameIcon } from "@/components/game-icons";
+import { RhythmHost } from "@/components/rhythm-host";
 import { FpsReadout } from "@/components/fps-readout";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import QRCode from "qrcode";
@@ -35,6 +36,7 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
   dash: { preview: "/games/dash.webp", tagline: "One course. Last cube running wins.", players: "1–8", tags: ["Race", "One button"] },
   pong: { preview: "/games/pong.webp", tagline: "The original duel, now in teams.", players: "1–8", tags: ["Versus", "Teams"] },
   polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
+  rhythm: { preview: "/games/rhythm.webp", tagline: "Hit the arrows to the music.", players: "1–8", tags: ["Rhythm", "Your own songs"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
 };
 
@@ -770,18 +772,18 @@ export default function HostPage() {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
               className="w-full h-full rounded-2xl"
               style={{ background: "#0a0a14" }}
             />
-          </div>
+          </div>}
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -790,7 +792,7 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" ? "hidden" : "flex flex-col items-end gap-2"}>
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" ? "hidden" : "flex flex-col items-end gap-2"}>
               <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>

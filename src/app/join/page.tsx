@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey } from "@/types/socket";
+import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey, RhythmStatus } from "@/types/socket";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { GAMES } from "@/lib/games";
 import { ordinal } from "@/lib/format";
 import { DashController } from "@/components/dash-phone";
+import { RhythmController } from "@/components/rhythm-phone";
 import { PaddleController } from "@/components/pong-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
@@ -513,6 +514,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
   const [snakeStatus, setSnakeStatus] = useState<SlitherStatus | null>(null);
   const [pongStatus, setPongStatus] = useState<PongStatus | null>(null);
   const [dashStatus, setDashStatus] = useState<DashStatus | null>(null);
+  const [rhythmStatus, setRhythmStatus] = useState<RhythmStatus | null>(null);
   const [polarStatus, setPolarStatus] = useState<PolarStatus | null>(null);
   const [wormsStatus, setWormsStatus] = useState<WormsStatus | null>(null);
 
@@ -546,6 +548,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     socket.on("polar_status", setPolarStatus);
     socket.on("pong_status", setPongStatus);
     socket.on("dash_status", setDashStatus);
+    socket.on("rhythm_status", setRhythmStatus);
     socket.on("worms_status", setWormsStatus);
     socket.on("game_started", onGameStarted);
     socket.on("player_died", onDied);
@@ -557,6 +560,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
       socket.off("polar_status", setPolarStatus);
       socket.off("pong_status", setPongStatus);
       socket.off("dash_status", setDashStatus);
+      socket.off("rhythm_status", setRhythmStatus);
       socket.off("worms_status", setWormsStatus);
       socket.off("game_started", onGameStarted);
       socket.off("player_died", onDied);
@@ -640,6 +644,9 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
       </div>
     );
   }
+
+  // ── ArrowJam ──────────────────────────────────────────────────────────
+  if (gameName === "ArrowJam") return <RhythmController player={player} roomCode={roomCode} status={rhythmStatus} lead={lead} />;
 
   // ── DashZone ──────────────────────────────────────────────────────────
   if (gameName === "DashZone") {

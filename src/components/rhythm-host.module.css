@@ -1,0 +1,31 @@
+.over { position: absolute; inset: 16px; color: #fff; pointer-events: none; font-weight: 600; }
+.over button { pointer-events: auto; }
+.page { position: absolute; inset: 0; padding: 26px 40px 20px; display: flex; flex-direction: column; gap: 16px; background: radial-gradient(circle at 20% 0%, #2a1840, #0b0e1f 60%); border-radius: 16px; }
+.page header { display: flex; align-items: baseline; gap: 22px; padding-left: 110px; }
+.page h1 { font-size: 36px; font-weight: 900; line-height: 1.2; } .page h1 span { color: #ff5fa2; }
+.page header p { flex: 1; min-width: 0; font-size: 15px; color: #ffffffc0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room { font-size: 14px; color: #ffffffc0; } .room strong { font-size: 24px; color: #fff; letter-spacing: 3px; margin-left: 6px; }
+.columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; }
+.columns section, .columns aside { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.over h2 { font-size: 18px; font-weight: 900; } .page h2 { font-size: 13px; color: #ffffffb0; text-transform: uppercase; letter-spacing: 1px; }
+.list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 3px; scrollbar-width: none; }
+.list li { flex: none; }
+.list button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 9px 16px; border-radius: 12px; background: #ffffff10; border: 2px solid transparent; }
+.list b { font-size: 18px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list span { font-size: 13px; color: #ffffffb8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1em; }
+.list .on { background: #ff5fa233; border-color: #ff5fa2; } .list [aria-disabled="true"] b { color: #ffffff80; }
+.row { flex-direction: row; justify-content: center; } .row button { min-width: 200px; text-align: center; }
+.page footer { font-size: 13px; color: #ffffffa8; text-align: center; padding-left: 110px; }
+.names { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15px; } .names span { display: inline-flex; align-items: center; gap: 7px; } .names i { width: 11px; height: 11px; border-radius: 50%; }
+.center, .side { position: absolute; background: #141830f2; border: 1px solid #ffffff26; border-radius: 20px; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
+.center { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; text-align: center; } .center h2 { font-size: 28px; overflow-wrap: anywhere; } .center p { font-size: 17px; color: #ffffffd8; }
+.side { left: 24px; top: 70px; width: 330px; max-height: calc(100% - 90px); padding: 18px; } .side h2 { overflow-wrap: anywhere; } .side p { font-size: 14px; color: #ffffffd0; }
+.side .list button { padding: 6px 12px; } .side .list b { font-size: 15px; } .side .list span { font-size: 11px; }
+.bar { height: 10px; border-radius: 5px; background: #ffffff20; overflow: hidden; } .bar i { display: block; height: 100%; background: #ff5fa2; }
+.results { display: flex; flex-direction: column; gap: 12px; }
+.results li { position: relative; display: flex; align-items: center; gap: 18px; padding: 12px 20px; border-left: 6px solid; border-radius: 14px; background: #ffffff10; }
+.results em { font-style: normal; font-size: 24px; font-weight: 900; width: 56px; } .results div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .results div b { font-size: 21px; font-weight: 900; } .results span { font-size: 14px; color: #ffffffc8; }
+.results strong { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; } .results small { font-size: 12px; width: 74px; color: #ffffffb0; }
+.swap { font-size: 16px; color: #ffffffd0; }
+.sound { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 26px 40px; border-radius: 20px; background: #ffe66d; color: #14101f; display: flex; flex-direction: column; text-align: center; gap: 4px; font-size: 18px; } .sound b { font-size: 28px; font-weight: 900; }
+.note { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); max-width: 80%; padding: 10px 22px; border-radius: 14px; background: #2b3160; border: 1px solid #ffffff40; font-size: 16px; overflow-wrap: anywhere; }

@@ -1,0 +1,24 @@
+.wait, .menu, .pad { height: 100%; width: 100%; color: #fff; background: #0b0e1f; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+.wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; } .wait h2 { font-size: 30px; font-weight: 900; }
+.menu { display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; gap: 14px; padding: 14px 20px 20px; touch-action: manipulation; overflow: auto; }
+.top { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; text-align: center; } .top h2 { font-size: 24px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+.queue { font-size: 16px; font-weight: 700; color: #ffe66d; } .about { font-size: 13px; color: #ffffffb0; }
+.result strong { display: block; font-size: 44px; line-height: 1.1; font-weight: 900; color: #ffe66d; } .result span { font-size: 15px; color: #ffffffd0; }
+.levels { border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .levels legend { font-size: 13px; color: #ffffffb0; margin: 0 auto 6px; }
+.levels button { min-height: 54px; border-radius: 14px; font-size: 17px; font-weight: 800; background: #ffffff14; border: 2px solid #ffffff26; } .levels button[aria-pressed="true"] { background: #ff5fa2; border-color: #ffc2da; color: #1c0712; }
+.remote { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
+.focus { padding: 10px 14px; border-radius: 14px; background: #ffffff12; text-align: center; } .focus b, .focus span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .focus b { font-size: 18px; } .focus span { font-size: 13px; color: #ffffffb0; min-height: 1.4em; }
+.keys { display: grid; grid-template: "a u b" 62px "l o r" 76px "c d e" 62px / 1fr 1.2fr 1fr; gap: 8px; }
+.keys button { display: grid; place-items: center; border-radius: 16px; background: #ffffff18; border: 1px solid #ffffff2a; touch-action: none; } .keys button:active { background: #ffffff40; }
+.up { grid-area: u; } .left { grid-area: l; } .right { grid-area: r; } .down { grid-area: d; } .keys .ok { grid-area: o; background: #ff5fa2; color: #1c0712; font-size: 24px; font-weight: 900; }
+.pad { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 18px 22px 24px; touch-action: none; border: 6px solid var(--me); border-radius: 26px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--me) 24%, #0b0e1f), #0b0e1f 75%); }
+.pad * { pointer-events: none; }
+.score { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; } .score b { color: var(--me); max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .score strong { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; } .score span { color: #ffffffc0; }
+.middle { display: flex; flex-direction: column; align-items: center; gap: 4px; } .middle em { font-size: 120px; line-height: 150px; font-weight: 900; font-style: normal; color: #ffe66d; }
+.idle { opacity: .25; } .mark { height: 150px; animation: pop .4s ease-out forwards; } @keyframes pop { from { transform: scale(1.12); } to { transform: scale(1); opacity: .4; } }
+.verdict { font-size: 28px; font-weight: 900; min-height: 1.4em; } .eyes { font-size: 16px; font-weight: 700; color: #ffffffd0; text-align: center; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .menu { flex-direction: row; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .keys { grid-template: "a u b" 48px "l o r" 58px "c d e" 48px / 1fr 1.2fr 1fr; gap: 6px; } .remote { gap: 8px; } .focus { padding: 5px 12px; } .levels button { min-height: 46px; }
+  .pad { padding: 8px 20px 10px; } .middle { flex-direction: row; gap: 26px; } .middle em { font-size: 90px; line-height: 110px; } .mark, .idle { height: 110px; } .mark svg, .idle svg { height: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
