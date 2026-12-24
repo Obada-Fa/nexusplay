@@ -2,6 +2,19 @@
 
 From the audit of 2026-12-24: every game played with a headless shared screen (1920×1080) and two or three emulated phones, portrait 390×760 and landscape 844×340. Ordered per section by how much a player notices it. Size: S (one file, small), M (a few files), L (a design or a session of its own). "Done" means fixed and rechecked in the running app, not on real phones or a real TV.
 
+## Owner feedback, 24 December 2026
+
+Playing the games comes first: no changes to DashZone or PongArena until the playtest numbers are in.
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| D7 | DashZone often feels unfair: "the thing jumps and it lands on the spike right away". Known from the code: a group of obstacles may leave as little as 4 frames (0.07 s) to start the jump in solo and 7 (0.12 s) in a race, and nothing checks whole sequences of groups. | measuring first (playtest) | M |
+| P9 | PongArena is "boring" and "very slow". Known from the code: one against one, the ball needs about 4 s to cross a wide screen at the serve and 2 s at top speed. | measuring first (playtest) | M |
+| C33 | The look of the whole console is rejected: "very AI-ish, glowy, smooth, edgy", with emojis. New design for the console, all games and the phones; the functions stay. In the code now: about 105 glow, blur, shadow and gradient effects in 16 files, and 56 emojis. | needs a design plan with the owner | L |
+| C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | ready | M |
+
+**Design rule from the owner, for everything new:** no glow, neon, blur, glass, shiny gradients, sci-fi purple and blue, or emojis.
+
 ## Whole console
 
 | # | Item | Status | Size |
@@ -39,7 +52,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C29 | Another computer as the TV (the game runs on this one): the page is then on plain `http`, without the browser's secure features. | done: menu, QR code, the six games, own songs, sound, TV reload and evening score work, normal and kit (headless, through the LAN address). Not tried on a real second computer | S |
 | C30 | Another computer as the TV: the screen may go to sleep (no wake lock over `http`), and Tower Tumble needs the TV on the computer that runs it. | open: steps in PARTY-NIGHT; Tower Tumble would need another way to trust the TV | M |
 | C31 | `npm run kit` overwrote the app's build, and `npm start` after it left phones offline. | done: the app's build is set aside while the kit is built | S |
-| C32 | The console's main menu remote still has small ← Start → buttons. | idea: the same swipe area as ArrowJam's (swipe left and right, tap to start) | S |
+| C32 | The console's main menu remote still has small ← Start → buttons. | replaced by C34 | S |
 
 ## SlitherPlay
 
