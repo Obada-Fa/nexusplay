@@ -11,6 +11,8 @@ import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.j
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
+// The Nexus TV kit serves its pages from here too, on this one port. Otherwise Next.js has them, on port 3000.
+const site = process.env.NEXUS_WWW ? (await import("./src/lib/kit/site.js")).openSite(process.env.NEXUS_WWW, onlyRoom) : null;
 
 // ─── In-memory room registry ─────────────────────────────────────────────────
 // rooms[roomCode] = {
@@ -39,14 +41,23 @@ const PLAYER_COLORS = [
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ status: "ok", rooms: rooms.size }));
+    // `playing`: this computer's own screen shows a game or its rules, so Back on the TV remote is for that page (Nexus TV asks).
+    res.end(JSON.stringify({ ok: true, status: "ok", rooms: rooms.size, playing: ownRooms().some(([, room]) => room.currentGame) }));
     return;
   }
+  if (site) { void site(req, res); return; }
   res.writeHead(404);
   res.end();
 });
 
+// Rooms shown on this very computer, not on somebody's laptop.
+function ownRooms() {
+  return [...rooms].filter(([, room]) => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(io.sockets.sockets.get(room.hostSocketId)?.handshake.address));
+}
+function onlyRoom() { const own = ownRooms(); return own.length === 1 ? own[0][0] : null; }
+
 const io = new Server(httpServer, {
+  serveClient: false, // The pages bring their own.
   // Notice a dead phone in about 10 s, not 45: its seat is held, so a false alarm costs nothing.
   pingInterval: 5000,
   pingTimeout: 6000,
@@ -633,5 +644,5 @@ httpServer.listen(PORT, HOST, () => {
   const lan = lanIp(networkInterfaces(), process.env.LAN_IP);
   console.log(`\n🎮 Game server ready on port ${PORT} (check: http://localhost:${PORT}/health)`);
   console.log(`   Phones reach this computer at ${lan}. Not right? Press "Phone can't connect?" on the TV.`);
-  console.log(`   Open the TV page on port 3000, not this one: http://localhost:3000\n`);
+  console.log(site ? `   TV page: http://localhost:${PORT}/host\n` : `   Open the TV page on port 3000, not this one: http://localhost:3000\n`);
 });

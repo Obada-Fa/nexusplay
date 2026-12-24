@@ -23,6 +23,8 @@ import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { useJoinLink } from "@/lib/join-link";
 import { copyText } from "@/lib/copy";
 import { GAMES } from "@/lib/games";
+import { KIT } from "@/lib/kit/flag";
+import { keepAwake } from "@/lib/awake";
 import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
 import type { SnakeState } from "@/types/socket";
@@ -85,7 +87,7 @@ function polarSnapshot(g: PolarEngine): PolarHud {
 export default function HostPage() {
   const router = useRouter();
   const [room, setRoom] = useState<HostRoom | null>(null);
-  // `/host?fps=1`: frame rate readout for checking another computer.
+  // `/host?fps=1`, F on the keyboard or ▲ in the menu: frame rate readout for checking another computer.
   const [showFps, setShowFps] = useState(false);
   const roomCode = room?.roomCode ?? "";
   // "lost" while the server is unreachable, "moved" when another tab took the room over.
@@ -171,7 +173,7 @@ export default function HostPage() {
     if (!places) return;
     eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
   }, [showScore]);
-  const { tower, now: towerNow } = useTower(activeGame === null && card === null);
+  const { tower, now: towerNow } = useTower(!KIT && activeGame === null && card === null);
   const missing = (idx: number) => GAMES[idx].id === "tower" ? WHY[tower.state] : undefined;
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
@@ -212,6 +214,7 @@ export default function HostPage() {
     const key = (e: KeyboardEvent) => {
       const action = e.ctrlKey || e.metaKey || e.altKey ? undefined : ({ m: "mute", M: "mute", "+": "up", "=": "up", "-": "down", _: "down" } as const)[e.key as "m"];
       if (action && !(e.repeat && action === "mute")) turnSound(action);
+      if (e.key.toLowerCase() === "f" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) setShowFps(on => !on);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -719,6 +722,9 @@ export default function HostPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [activeGame, slitherAgain]);
 
+  // Phones don't count as using this computer, so its screen would go dark in the middle of a party.
+  useEffect(() => status === "ready" ? keepAwake() : undefined, [status]);
+
   // ─── Keyboard navigation for gallery ──────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -730,7 +736,7 @@ export default function HostPage() {
         setGalleryIndex((prev) => (prev + 1) % GAMES.length);
       } else if (e.key === "Enter") {
         launchGame(galleryIndexRef.current);
-      }
+      } else if (e.key === "ArrowUp" && !e.repeat) setShowFps(on => !on);
     };
     
     window.addEventListener("keydown", handleKeyDown);
@@ -973,6 +979,7 @@ export default function HostPage() {
       ) : (
         /* ── Gallery: console home screen ──────────────────────────────── */
         <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color, zoom: Math.max(1, hudZoom * 0.8) }}>
+          {showFps && <div className="fps-readout" role="status">Frame rate: shown during games · ▲ turns it off</div>}
           {/* Ambient backdrop: the selected game's own footage, blurred */}
           <div className="nx-backdrop" aria-hidden>
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt="" className={idx === galleryIndex ? "on" : ""} />)}

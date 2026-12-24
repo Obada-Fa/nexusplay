@@ -34,7 +34,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C25 | The join form had to be scrolled on small or sideways phones. The TV didn't show who had joined. | done | S |
 | C26 | Only trying shows which address of the computer phones can reach, and changing it meant a restart with `LAN_IP`. A phone that opened the page but got no answer from the game server waited for ever. | done: **Phone can't connect?** in the menu and the pause menu tries the next address and remembers it; the phone says what is wrong and what to try | M |
 | C27 | Two guests with the same name couldn't be told apart ("Mia can start now"). | done: the second one is "Mia 2" | S |
-| C28 | The TV's computer may go to sleep or start its screen saver, because phones don't count as using it. A wake lock works on `http://localhost:3000`. | open; until then a step in PARTY-NIGHT.md | S |
+| C28 | The TV's computer may go to sleep or start its screen saver, because phones don't count as using it. | done: the TV page holds a screen wake lock while its room is open (`src/lib/awake.ts`) | S |
 | C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
 
 ## SlitherPlay

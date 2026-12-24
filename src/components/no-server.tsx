@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { KIT } from "@/lib/kit/flag";
 import { getSocket } from "@/lib/socket";
 import styles from "./no-server.module.css";
 
@@ -33,7 +34,7 @@ export function NoServer({ seated }: { seated: boolean }) {
     <ol>
       <li>Use the <b>same Wi-Fi as the TV</b>, not the guest Wi-Fi. Turn mobile data and VPN off.</li>
       <li>Still nothing? Ask the host to press <b>Phone can&apos;t connect?</b> on the TV, and scan the new code.</li>
-      <li>For the host: is the game still running, and does the firewall let port 3001 through?</li>
+      <li>For the host: is the game still running, and does the firewall let port {KIT ? window.location.port : 3001} through?</li>
     </ol>
     <button disabled={trying} onClick={() => { setTrying(true); getSocket().disconnect().connect(); }}>{trying ? "Trying…" : "Try again now"}</button>
   </section>;

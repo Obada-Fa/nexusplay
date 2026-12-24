@@ -17,6 +17,10 @@
 /.next/
 /out/
 
+# Nexus TV kit (npm run kit)
+/.next-kit/
+/kit/
+
 # production
 /build
 

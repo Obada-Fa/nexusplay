@@ -41,6 +41,17 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
 While changing the code, use `npm run dev`; it starts both too, with slower pages. `npm test`, `npm run lint` and
 `npm run build` check the work.
 
+## Nexus TV kit
+
+`npm run kit` builds `kit/nexus-play/`: the pages as plain files and one `server.js`, on one port (8091), with nothing to
+install. Copy that folder over `tvapp/games/nexus-play/` in Nexus TV. `node server.js` in the folder runs it anywhere with
+Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble isn't in the kit yet;
+Nexus TV has its own tile for it.
+
+- `src/lib/kit/site.js` does what Next.js does otherwise: files, phone redirect, headers and `/api`.
+- `GET /health` also says `playing`: a game or its rules card is on this computer's own screen. Nexus TV then gives Back to the
+  page (pause menu); otherwise Back leaves the console.
+
 ## The other games and how many can play
 
 - **DashZone**, 1–8: alone it is a high-score run. With two or more everybody has a cube on the same
@@ -84,7 +95,8 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
 **now** is the last second, **avg** the whole game, **worst** the slowest full second and **longest
 frame** the longest hitch. The first second and pauses don't count. On a 60 Hz screen an avg of 58 or more
 with a worst above 50 is fine; an avg under 50, or a worst under 30, is visible. A single long frame of
-100 ms or so is one hiccup. Without `?fps=1` nothing is measured or shown.
+100 ms or so is one hiccup. Without `?fps=1` nothing is measured or shown. On the TV itself, **F** on its keyboard or **▲** in the
+menu switches the readout on and off (on Nexus TV there is no address bar to type in).
 
 ## SlitherPlay
 

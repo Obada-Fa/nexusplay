@@ -13,6 +13,7 @@
     "start:next": "node node_modules/next/dist/bin/next start -H 0.0.0.0",
     "tower": "node scripts/tower-tumble.mjs",
     "tower:build": "node scripts/tower-tumble.mjs build",
+    "kit": "node scripts/kit.mjs",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "test": "node --test \"tests/*.test.mjs\""
   },
@@ -31,6 +32,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^10.0.0",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "tailwindcss": "^4",

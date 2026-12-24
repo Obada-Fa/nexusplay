@@ -81,7 +81,7 @@ The five current games use the same contract as built-in modules, without a fram
 | Step | Result you can try | Size |
 |---|---|---|
 | 0 | Nexus Play running on the iMac in a browser, frame rate noted per game | S |
-| 1 | Nexus Play as a kit: one port, one file, started by Nexus TV | M |
+| 1 | Nexus Play as a kit: one port, one file, started by Nexus TV (built 2026-12-24, `npm run kit`; without Tower Tumble) | M |
 | 2 | Contract, with the five games split into modules; no visible change | M |
 | 3 | Tower Tumble inside the console on this PC: one QR code, back to the menu | M |
 | 4 | Shared names, stats and hall of fame | M |

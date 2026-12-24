@@ -13,7 +13,7 @@
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
 6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
 7. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
-8. **[you]** Turn off sleep, screen saver and automatic lock on the TV's computer: phones don't count as using it. Put two or three phone chargers near the sofa.
+8. The game keeps the TV's screen on while its page is open as `http://localhost:3000`. **[you]** Leave the TV for longer than its sleep time once to see that it works; if not, turn off sleep, screen saver and automatic lock. Put two or three phone chargers near the sofa.
 
 ## On the night
 
