@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
@@ -9,6 +9,11 @@ import { JoinCard } from "@/components/join-card";
 import { GameIcon } from "@/components/game-icons";
 import { RhythmHost } from "@/components/rhythm-host";
 import { FpsReadout } from "@/components/fps-readout";
+import { RulesCard } from "@/components/rules-card";
+import { Speaker, TvVolume, VolumeBars } from "@/components/volume";
+import { sound, type SoundState } from "@/lib/sound/console";
+import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
+import { RulesSeen } from "@/lib/rules";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { joinLink, type JoinLink } from "@/lib/join-link";
 import { copyText } from "@/lib/copy";
@@ -46,6 +51,9 @@ const GAME_META: Record<string, { preview: string; tagline: string; players: str
 const WORMS_KEYMAP: Record<string, WormsKey> = {
   ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "fire", Enter: "jump", Backspace: "backflip",
 };
+
+const SILENT: SoundState = { ...START_LEVEL, blocked: false };
+const noSound = () => SILENT;
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
 
@@ -100,6 +108,14 @@ export default function HostPage() {
   const executeRef = useRef<(action: "restart" | "lobby") => void>(() => {});
   const command = (action: RemoteCommand) => getSocket().emit("remote_command", { roomCode, action });
   const activeGameRef = useRef<string | null>(null);
+  // The rules card stands between choosing a game and playing it: until it goes, no game exists yet.
+  const [card, setCard] = useState<number | null>(null);
+  const cardRef = useRef<{ index: number; at: number } | null>(null);
+  const rulesSeen = useRef(new RulesSeen());
+  const audio = useSyncExternalStore(sound.subscribe, sound.snapshot, noSound);
+  // The new level is shown large for a moment, whoever turned it.
+  const [turned, setTurned] = useState(0);
+  const turnSound = useCallback((action: VolumeAction) => { sound.turn(action); sound.play("volume"); setTurned(n => n + 1); }, []);
   // Whoever has the main remote also sets up the game; if they have no place in it, its first player does.
   const controllerRef = useRef<string | null>(null);
   const isLead = useCallback((id: string, seated: (string | null | undefined)[]) => id === (seated.includes(controllerRef.current) ? controllerRef.current : seated[0]), []);
@@ -133,10 +149,57 @@ export default function HostPage() {
   // Sync ref with state
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
+  const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
+  const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
+  const launchGame = useCallback((idx: number) => {
+    const socket = getSocket();
+    if (!socket.connected || activeGameRef.current || cardRef.current) return; // Not connected: phones can't play along, and the server wouldn't know.
+    const rules = rulesSeen.current.needed(GAMES[idx].id, present());
+    sound.play("pick");
+    socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name, rules });
+    if (rules) { cardRef.current = { index: idx, at: performance.now() }; setCard(idx); } else begin(idx);
+  }, [begin]);
+  const endCard = useCallback((skipped: boolean) => {
+    const shown = cardRef.current;
+    // The press that chose the game doesn't take its rules away as well.
+    if (!shown || (skipped && performance.now() - shown.at < 700)) return;
+    cardRef.current = null; setCard(null);
+    rulesSeen.current.shown(GAMES[shown.index].id, present());
+    getSocket().emit("rules_done", {});
+    begin(shown.index);
+  }, [begin]);
   const slitherAgain = useCallback(() => {
     if (!slitherRef.current?.rematch()) return;
     getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
   }, []);
+
+  // ─── Sound: one volume for everything, told to the server for the main remote's phone ──
+  useEffect(() => sound.open(), []);
+  useEffect(() => {
+    if (status === "ready") getSocket().emit("host_sound", { volume: audio.volume, muted: audio.muted, blocked: audio.blocked });
+  }, [audio, status]);
+  useEffect(() => {
+    if (!turned) return;
+    const timer = setTimeout(() => setTurned(0), 1800);
+    return () => clearTimeout(timer);
+  }, [turned]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const action = e.ctrlKey || e.metaKey || e.altKey ? undefined : ({ m: "mute", M: "mute", "+": "up", "=": "up", "-": "down", _: "down" } as const)[e.key as "m"];
+      if (action && !(e.repeat && action === "mute")) turnSound(action);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [turnSound]);
+  // Quiet clicks for the menus, whoever moves through them.
+  const paused = Boolean(session?.paused), menuAt = `${session?.menuIndex}${session?.confirm}`;
+  const heard = useRef({ galleryIndex: 0, paused: false, menuAt });
+  useEffect(() => {
+    const was = heard.current;
+    if (was.paused !== paused) sound.play(paused ? "back" : "pick");
+    else if (was.galleryIndex !== galleryIndex || (paused && was.menuAt !== menuAt)) sound.play("move");
+    heard.current = { galleryIndex, paused, menuAt };
+  }, [galleryIndex, paused, menuAt]);
 
   // ─── QR Code generation ──────────────────────────────────────────────────
   useEffect(() => {
@@ -171,6 +234,7 @@ export default function HostPage() {
     });
 
     socket.on("player_joined", ({ player }) => {
+      if (!playersRef.current.has(player.id)) sound.play("join");
       playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
@@ -184,7 +248,8 @@ export default function HostPage() {
     });
 
     socket.on("player_left", ({ playerId }) => {
-      playersRef.current.delete(playerId); awayRef.current.delete(playerId);
+      if (playersRef.current.delete(playerId)) sound.play("leave");
+      awayRef.current.delete(playerId);
       setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
       setPlayerCount(snakesRef.current.size);
@@ -229,11 +294,10 @@ export default function HostPage() {
     });
 
     socket.on("gallery_select", () => {
-      if (activeGameRef.current) return;
-      const idx = galleryIndexRef.current;
-      setActiveGame(GAMES[idx].id);
-      socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
+      launchGame(galleryIndexRef.current);
     });
+    socket.on("rules_skip", () => endCard(true));
+    socket.on("sound_turn", ({ action }) => turnSound(action));
 
     socket.on("session_state", (state) => {
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
@@ -319,7 +383,7 @@ export default function HostPage() {
       // The input of every phone is cut off, so the match can't go on; the server keeps the room and the seats.
       interrupted = GAMES.find(g => g.id === activeGameRef.current)?.name ?? interrupted;
       setLink(now => now === "moved" ? now : "lost");
-      setStatus("connecting"); setActiveGame(null);
+      setStatus("connecting"); setActiveGame(null); cardRef.current = null; setCard(null);
       snakesRef.current.clear(); playersRef.current.clear(); awayRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
     });
 
@@ -337,6 +401,8 @@ export default function HostPage() {
       socket.off("player_back");
       socket.off("gallery_navigate");
       socket.off("gallery_select");
+      socket.off("rules_skip");
+      socket.off("sound_turn");
       socket.off("session_state");
       socket.off("remote_execute");
       socket.off("player_steer");
@@ -351,7 +417,7 @@ export default function HostPage() {
       socket.off("host_moved");
       destroySocket();
     };
-  }, [room, slitherAgain, isLead]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -389,6 +455,7 @@ export default function HostPage() {
     if (activeGame !== "snake") return;
     const game = new SlitherEngine(snakesRef.current);
     game.onDeath = s => getSocket().emit("player_died", { playerId: s.player.id, score: s.bank });
+    game.onSound = sound.play;
     game.reset(); slitherRef.current = game;
     lastTimeRef.current = 0; accumulatorRef.current = 0;
     animFrameRef.current = requestAnimationFrame(gameLoop);
@@ -406,6 +473,8 @@ export default function HostPage() {
     const pong = activeGame === "pong" ? new PongEngine() : null, dash = activeGame === "dash" ? new DashEngine() : null;
     for (const player of playersRef.current.values()) { pong?.addPlayer(player); dash?.addPlayer(player); }
     for (const id of awayRef.current) { pong?.setAway(id, true); dash?.setAway(id, true); }
+    if (pong) pong.onSound = sound.play;
+    if (dash) dash.onSound = sound.play;
     pong?.start();
     if (dash) dash.best = dashBestRef.current;
     pongRef.current = pong; dashRef.current = dash;
@@ -454,6 +523,7 @@ export default function HostPage() {
     if (activeGame !== "polarbash") return;
     preloadBearSprites();
     const game = new PolarEngine();
+    game.onSound = sound.play;
     for (const s of snakesRef.current.values()) game.addPlayer(s.player);
     polarRef.current = game;
     let last = 0, acc = 0, hudAt = 0;
@@ -510,7 +580,7 @@ export default function HostPage() {
     game.setKeyboard(game.humans.length === 0);
     wormsRef.current = game;
     const view = new WormsRenderer();
-    const audio = new WormsAudio();
+    const audio = new WormsAudio(sound);
     wormsAudioRef.current = audio;
     let last = 0, acc = 0, hudAt = 0, raf = 0;
     const frame = (ts: number) => {
@@ -541,13 +611,10 @@ export default function HostPage() {
     };
     raf = requestAnimationFrame(frame);
     animFrameRef.current = raf;
-    const unlock = () => audio.unlock();
     const onKey = (e: KeyboardEvent) => {
       if (pausedRef.current) return;
-      audio.unlock();
       const down = e.type === "keydown", k = e.key;
       if (k in WORMS_KEYMAP || k === "Tab") e.preventDefault();
-      if (k === "m" || k === "M") { if (down) audio.toggleMute(); return; }
       if (game.phase === "lobby") {
         if (!down) return;
         if (k === "ArrowLeft") game.setTheme(game.theme - 1);
@@ -576,14 +643,12 @@ export default function HostPage() {
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
-    window.addEventListener("pointerdown", unlock);
     const visibility = () => { last = 0; acc = 0; for (const t of game.teams) for (const key of [...t.keys]) game.press(t, key, false); };
     document.addEventListener("visibilitychange", visibility);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
-      window.removeEventListener("pointerdown", unlock);
       document.removeEventListener("visibilitychange", visibility);
       audio.close();
       if (wormsRef.current === game) wormsRef.current = null;
@@ -623,16 +688,10 @@ export default function HostPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [activeGame, slitherAgain]);
 
-  const launchGame = (idx: number) => {
-    if (!getSocket().connected) return; // Phones can't play along, and the server wouldn't know.
-    setActiveGame(GAMES[idx].id);
-    getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
-  };
-
   // ─── Keyboard navigation for gallery ──────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeGame) return; // Only navigate gallery when not in a game
+      if (activeGame || cardRef.current) return; // Only navigate gallery when not in a game
       
       if (e.key === "ArrowLeft") {
         setGalleryIndex((prev) => (prev - 1 + GAMES.length) % GAMES.length);
@@ -645,7 +704,7 @@ export default function HostPage() {
     
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeGame]);
+  }, [activeGame, launchGame]);
 
   const handleCopy = async () => {
     if (!join) return;
@@ -659,9 +718,10 @@ export default function HostPage() {
     executeRef.current = action => {
       if (action === "lobby") {
         pausedRef.current = false;
-        setActiveGame(null); activeGameRef.current = null;
+        setActiveGame(null); activeGameRef.current = null; cardRef.current = null; setCard(null);
         getSocket().emit("game_ended", { roomCode });
-      } else {
+      } else if (cardRef.current) endCard(false);
+      else {
         const idx = GAMES.findIndex(g => g.id === activeGameRef.current);
         if (idx < 0) return;
         // Keep room membership separate from game entities across fresh rounds.
@@ -670,7 +730,7 @@ export default function HostPage() {
         getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
       }
     };
-  }, [roomCode]);
+  }, [roomCode, endCard]);
 
   useEffect(() => {
     if (status === "ready") getSocket().emit("host_gallery", { galleryIndex });
@@ -678,25 +738,25 @@ export default function HostPage() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!activeGame) return;
+      if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
       if (action) { e.preventDefault(); getSocket().emit("remote_command", { roomCode, action }); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, session, roomCode]);
+  }, [activeGame, card, session, roomCode]);
 
   const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
     : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
     : resting;
   // A full house needs no invitation, unless someone lost their connection and wants back in.
-  const inviting = activeGame !== null && link === "ok" && (session?.paused || breather) && (playerCount < 8 || away.length > 0);
+  const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session && <SessionMenu state={session} enabled command={command} zoom={hudZoom} />}
+      {session && <SessionMenu state={session} enabled command={command} turn={turnSound} zoom={hudZoom} />}
       {inviting && join && <JoinCard link={join} roomCode={roomCode} zoom={hudZoom} />}
       {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
         <div className="session-panel" style={{ zoom: hudZoom }}>
@@ -709,6 +769,8 @@ export default function HostPage() {
       <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
         {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
         {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
+        {audio.blocked && !audio.muted && link !== "lost" && <div className="sound-blocked"><Speaker off size={22} /><span><b>Sound is off.</b> Press a key or click on this TV.</span></div>}
+        {(turned > 0 || (audio.muted && activeGame === "rhythm")) && <div className="sound-turned"><Speaker off={audio.muted} size={26} />{audio.muted ? <b>Muted</b> : <VolumeBars {...audio} />}</div>}
         {away.length > 0 && <div>{away.map(p => <span key={p.id} className="away-name"><i style={{ background: p.color }} /><b>{p.name}</b></span>)} lost connection. {away.length > 1 ? "Seats" : "Seat"} held…</div>}
       </div>
       {/* ── Console status bar ─────────────────────────────────────────── */}
@@ -727,6 +789,7 @@ export default function HostPage() {
         </div>
 
         <div className="flex items-center gap-4">
+          <TvVolume sound={audio} turn={turnSound} />
           <span className="text-xs text-white/70 font-mono">
             {playerCount} PLAYER{playerCount !== 1 ? "S" : ""}
           </span>
@@ -869,6 +932,8 @@ export default function HostPage() {
           )}
           </div>
         </div>
+      ) : card !== null ? (
+        <RulesCard game={GAMES[card]} players={playerCount} lead={session?.controllerName ?? ""} held={paused} zoom={hudZoom} backdrop={GAME_META[GAMES[card].id].preview} onDone={endCard} />
       ) : (
         /* ── Gallery: console home screen ──────────────────────────────── */
         <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color, zoom: Math.max(1, hudZoom * 0.8) }}>
@@ -967,7 +1032,7 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
             {Array.from({ length: h.cpus }, (_, i) => <div key={i} style={{ borderColor: "#ffffff22" }}><i style={{ background: "#888" }} /><b>CPU {i + 1}</b><em>BOT</em></div>)}
           </div>
           {h.next.length > 0 && <p>Next battle: {h.next.join(", ")}</p>}
-          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse · M mute</p>
+          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse</p>
           <button className="worms-go" disabled={h.teamCount < 2} onClick={() => g()?.startMatch()}>Deploy {h.teamCount} teams ↵</button>
         </div>
       </div>

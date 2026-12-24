@@ -1,4 +1,5 @@
 import type { DashObstacle, DashParticle, DashStatus, Player } from "@/types/socket";
+import type { OnSound } from "@/lib/sound/effects";
 
 /** World units: always 600 high, as wide as the screen's shape. One step() is 1/60 s. */
 export const DASH = { height: 600, ground: 450, cube: 32, cubeX: 80, gravity: 0.75, jump: -13, scroll: 7, minGap: 220, maxGap: 420, retrySteps: 42 };
@@ -69,6 +70,7 @@ export class DashEngine {
   obstacles: DashObstacle[] = [];
   particles: DashParticle[] = [];
   private random: () => number;
+  onSound?: OnSound;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
 
   // ── Players ───────────────────────────────────────────────────────────────
@@ -125,12 +127,14 @@ export class DashEngine {
     for (const c of scored) c.wins++;
     this.roundWon = scored;
     this.running = false; this.phase = "roundover"; this.timer = RACE.roundOver;
+    this.onSound?.(scored.length ? "round" : "draw");
   }
   private afterRound() {
     const lead = this.leaders();
     if ((lead.length === 1 && lead[0].wins >= RACE.wins) || this.round >= RACE.maxRounds) {
       this.matchWon = lead;
       this.phase = "matchover"; this.timer = RACE.rematch; this.obstacles = [];
+      this.onSound?.("win");
     } else this.startRound();
   }
   get roundWinners() { return this.roundWon.map(c => c.name); }
@@ -158,6 +162,7 @@ export class DashEngine {
   }
   private jump(c: DashCube) {
     c.vy = DASH.jump; c.grounded = false; c.buffer = 0;
+    this.onSound?.("jump", { step: this.cubes.indexOf(c) }); // every lane a little higher
     for (let i = 0; i < 6; i++) this.spark(c, DASH.ground, (this.random() - 0.5) * 4, -this.random() * 3, c.color, this.random() * 3 + 2);
   }
   private spark(c: DashCube, y: number, vx: number, vy: number, color: string, size: number) {
@@ -194,6 +199,7 @@ export class DashEngine {
         this.running = false; this.retry = DASH.retrySteps;
         const score = Math.floor(this.score);
         this.newBest = score > this.best; this.best = Math.max(this.best, score);
+        if (this.newBest) this.onSound?.("round");
       } else this.score += 0.05;
     } else if (this.retry > 0) this.retry--;
     else if (this.cubes.length > 1) this.startMatch();
@@ -201,12 +207,13 @@ export class DashEngine {
   private stepRace() {
     // Rounds don't start against an empty lane: wait for the phone that dropped, or for its seat to be freed.
     if (this.phase === "countdown" && this.present < 2) { this.timer = RACE.countdown; this.obstacles = []; return; }
+    if (this.phase === "countdown" && this.timer > 0 && this.timer <= 180 && this.timer % 60 === 0) this.onSound?.("tick");
     if (this.timer > 0) this.timer--;
     if (this.phase === "countdown") {
       // Until the course rolls in: a phone that drops sits out, one that comes back runs along.
       if (this.timer > RACE.rolling) { for (const c of this.cubes) if (c.away ? c.entered : !c.entered && !this.tiebreak) this.place(c, !c.away); return; }
       this.scroll();
-      if (this.timer <= 0) this.phase = "run";
+      if (this.timer <= 0) { this.phase = "run"; this.onSound?.("go"); }
     } else if (this.phase === "run") {
       this.elapsed++;
       this.scroll();
@@ -229,6 +236,7 @@ export class DashEngine {
   }
   private burst(c: DashCube) {
     c.running = false;
+    this.onSound?.("smash");
     for (let i = 0; i < 20; i++) this.spark(c, DASH.ground + c.y - DASH.cube / 2, (this.random() - 0.5) * 10, (this.random() - 0.7) * 8, i % 2 ? c.color : COLORS[Math.floor(this.random() * COLORS.length)], this.random() * 5 + 3);
   }
   private spawn() {

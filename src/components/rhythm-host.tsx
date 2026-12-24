@@ -6,6 +6,7 @@ import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
 import { SETUP, Show, type Item, type Snapshot } from "@/lib/rhythm/show";
 import { LEVELS } from "@/lib/rhythm/types";
+import { sound } from "@/lib/sound/console";
 import type { Player, RhythmAction, RhythmKey, SessionState } from "@/types/socket";
 import styles from "./rhythm-host.module.css";
 
@@ -28,11 +29,15 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
     for (const id of away.current) show.setAway(id, true);
     show.setPaused(sessionPaused.current);
     void show.deck.unlock();
+    const volume = () => show.deck.setVolume(sound.gain);
+    volume(); const quiet = sound.subscribe(volume);
+    // Menu clicks, never over a song or the set-up beat.
+    const click = (key: RhythmKey) => { if (!show.deck.playing) sound.play(key === "ok" ? "pick" : "move"); };
 
     const joined = ({ player }: { player: Player }) => show.addPlayer(player), left = ({ playerId }: { playerId: string }) => show.removePlayer(playerId);
     const gone = ({ playerId }: { playerId: string }) => show.setAway(playerId, true), back = ({ playerId }: { playerId: string }) => show.setAway(playerId, false);
     const swipe = ({ playerId, dir, t }: { playerId: string; dir: "left" | "down" | "up" | "right"; t: number }) => { show.swipe(playerId, dir, t); soon.add(playerId); };
-    const action = ({ playerId, action: a }: { playerId: string; action: RhythmAction }) => { show.action(playerId, a, playerId === leadRef.current); dirty = true; sentAt = 0; };
+    const action = ({ playerId, action: a }: { playerId: string; action: RhythmAction }) => { if (a.kind === "key" && playerId === leadRef.current) click(a.key); show.action(playerId, a, playerId === leadRef.current); dirty = true; sentAt = 0; };
     socket.on("player_joined", joined); socket.on("player_left", left); socket.on("player_away", gone); socket.on("player_back", back);
     socket.on("player_rhythm_swipe", swipe); socket.on("player_rhythm_action", action);
 
@@ -52,11 +57,11 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
     };
     raf = requestAnimationFrame(frame);
 
-    const onKey = (e: KeyboardEvent) => { const key = KEYS[e.key]; if (sessionPaused.current || !key || (e.repeat && key === "ok")) return; e.preventDefault(); show.key(key, true); };
+    const onKey = (e: KeyboardEvent) => { const key = KEYS[e.key]; if (sessionPaused.current || !key || (e.repeat && key === "ok")) return; e.preventDefault(); click(key); show.key(key, true); };
     const wake = () => void show.wake(), visible = () => show.setHidden(document.hidden);
     window.addEventListener("keydown", onKey); window.addEventListener("keydown", wake); window.addEventListener("pointerdown", wake); window.addEventListener("resize", resize); document.addEventListener("visibilitychange", visible);
     return () => {
-      cancelAnimationFrame(raf); show.close(); showRef.current = null;
+      cancelAnimationFrame(raf); quiet(); show.close(); showRef.current = null;
       socket.off("player_joined", joined); socket.off("player_left", left); socket.off("player_away", gone); socket.off("player_back", back);
       socket.off("player_rhythm_swipe", swipe); socket.off("player_rhythm_action", action);
       window.removeEventListener("keydown", onKey); window.removeEventListener("keydown", wake); window.removeEventListener("pointerdown", wake); window.removeEventListener("resize", resize); document.removeEventListener("visibilitychange", visible);
@@ -78,6 +83,8 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
   </ul>;
   const resting = snap?.screen === "songs" || snap?.screen === "results";
   useEffect(() => { onRest(resting); }, [resting, onRest]);
+  const ended = snap?.screen === "results";
+  useEffect(() => { if (ended) sound.play("win"); }, [ended]);
   const s = snap, first = s?.rows.filter(r => r.place === 1) ?? [];
   return <div className="absolute inset-0 p-4"
     onDragOver={e => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)}

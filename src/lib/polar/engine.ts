@@ -1,4 +1,5 @@
 import type { Player } from "../../types/socket";
+import type { OnSound } from "@/lib/sound/effects";
 
 // Polar Push (Crash Bash) replica. Host-authoritative; world units/seconds, floe centred on (0,0).
 export const STAGES = [
@@ -69,6 +70,8 @@ export class PolarEngine {
   feed: { text: string; color: string; until: number }[] = [];
   onFall?: (bear: Bear) => void;
 
+  onSound?: OnSound;
+  private pan(x: number) { return x / HALF; }
   constructor(private random = Math.random) {
     for (let i = 0; i < RULES.maxBears; i++) this.bears.push(this.makeBear(i, null));
     this.resetTiles();
@@ -128,7 +131,7 @@ export class PolarEngine {
   }
   humans() { return this.bears.filter(b => b.playerId); }
 
-  setStage(i: number) { if (this.phase === "lobby") this.stage = (i + STAGES.length) % STAGES.length; }
+  setStage(i: number) { if (this.phase === "lobby") { this.stage = (i + STAGES.length) % STAGES.length; this.onSound?.("move"); } }
   setClass(id: string, c: string) {
     const bear = this.bySlotPlayer(id);
     if (bear && this.phase === "lobby" && CLASSES.some(k => k.id === c)) bear.cls = c as ClassId;
@@ -136,7 +139,7 @@ export class PolarEngine {
   toggleReady(id: string) {
     const bear = this.bySlotPlayer(id);
     if (!bear) return;
-    if (this.phase === "lobby") { bear.ready = !bear.ready; this.maybeStart(); }
+    if (this.phase === "lobby") { bear.ready = !bear.ready; this.onSound?.(bear.ready ? "pick" : "back"); this.maybeStart(); }
     else if (this.phase === "matchover" && this.timer <= 0) this.toLobby();
   }
   private maybeStart() {
@@ -200,6 +203,7 @@ export class PolarEngine {
     if (b.input !== null) b.face = b.input;
     b.stamina -= RULES.dashCost;
     b.dashT = RULES.dashTime;
+    this.onSound?.("dash", { pan: this.pan(b.x) });
     const s = RULES.dashSpeed * (0.85 + c.speed * 0.15) * (b.power > 0 ? 1.15 : 1);
     b.vx = Math.cos(b.face) * s; b.vy = Math.sin(b.face) * s;
     this.puff(b.x - Math.cos(b.face) * 20, b.y - Math.sin(b.face) * 20, 7, "#e8f6ff", 60);
@@ -222,13 +226,18 @@ export class PolarEngine {
     this.stepFx(dt);
     switch (this.phase) {
       case "lobby": this.stepLobby(dt); return;
-      case "intro": if ((this.timer -= dt) <= 0) { this.phase = "countdown"; this.timer = 3; } return;
-      case "countdown": if ((this.timer -= dt) <= 0) this.phase = "playing"; return;
+      case "intro": if ((this.timer -= dt) <= 0) { this.phase = "countdown"; this.timer = 3; this.onSound?.("tick"); } return;
+      case "countdown": {
+        const shown = Math.ceil(this.timer);
+        if ((this.timer -= dt) <= 0) { this.phase = "playing"; this.onSound?.("go"); }
+        else if (Math.ceil(this.timer) < shown) this.onSound?.("tick");
+        return;
+      }
       case "roundover":
         this.stepBears(dt, false);
         if ((this.timer -= dt) <= 0) {
           const champ = this.bears.find(b => b.wins >= RULES.winsNeeded);
-          if (champ) { this.champion = champ.slot; this.phase = "matchover"; this.timer = 2; }
+          if (champ) { this.champion = champ.slot; this.phase = "matchover"; this.timer = 2; this.onSound?.("win"); }
           else this.startRound();
         }
         return;
@@ -257,7 +266,7 @@ export class PolarEngine {
     const st = this.stageInfo;
     this.clock = Math.max(0, this.clock - dt);
     if (this.clock <= 0 && !this.suddenDeath) {
-      this.suddenDeath = true; this.log("SUDDEN DEATH — the floe is melting!", "#ff8a65");
+      this.suddenDeath = true; this.onSound?.("danger"); this.log("SUDDEN DEATH — the floe is melting!", "#ff8a65");
     }
     for (const b of this.bears) if (!b.playerId && b.alive) this.think(b, dt);
     if (st.tilt) this.stepTilt(dt);
@@ -272,6 +281,7 @@ export class PolarEngine {
       this.roundWinner = w ? w.slot : null;
       if (w) { w.wins++; this.log(`${w.name} wins round ${this.round}!`, w.color); }
       this.phase = "roundover"; this.timer = 3;
+      this.onSound?.(w ? "round" : "draw");
     }
   }
 
@@ -307,7 +317,7 @@ export class PolarEngine {
     this.beam.a += dt * 6;
     const cx = Math.floor((this.beam.x + HALF) / T), cy = Math.floor((this.beam.y + HALF) / T);
     const t = this.tiles[cy * n + cx];
-    if (t && t.alive && t.crack === 0) t.crack = 1.1;
+    if (t && t.alive && t.crack === 0) { t.crack = 1.1; this.onSound?.("crack", { pan: this.pan(this.beam.x) }); }
   }
 
   private stepTiles(dt: number) {
@@ -346,6 +356,7 @@ export class PolarEngine {
       eater.power = RULES.powerTime; eater.stamina = 100;
       this.puff(f.x, f.y, 12, "#ffd76a", 120, "spark");
       this.log(`${eater.name} ate a power fish!`, eater.color);
+      this.onSound?.("fish", { pan: this.pan(f.x) });
       return false;
     });
   }
@@ -453,6 +464,7 @@ export class PolarEngine {
       if (killer && killer !== b) killer.knocks++;
       this.log(killer && killer !== b ? `${killer.name} pushed ${b.name} into the sea!` : `${b.name} fell in!`, b.color);
       this.splash(b.x, b.y);
+      this.onSound?.("splash", { pan: this.pan(b.x) });
       this.onFall?.(b);
     }
   }
@@ -504,6 +516,7 @@ export class PolarEngine {
       if (aHit || bHit) {
         this.shake = Math.max(this.shake, aHit && bHit ? 0.5 : 0.3);
         this.puff(a.x + nx * R, a.y + ny * R, 10, "#ffffff", 140, "spark");
+        this.onSound?.("bump", { pan: this.pan(a.x) });
       }
     }
   }

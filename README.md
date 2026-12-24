@@ -22,6 +22,10 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
   still the same player with the same name, but the score of that match is gone.
+- Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.
+  One volume counts for all games: **M**, **+** and **−** on the TV, or the speaker button on the main remote. The TV remembers it.
+- Before a game the TV shows its rules and every phone its controls, for 12 seconds. The main remote or ENTER starts sooner.
+  A game that everybody present has already seen starts straight away.
 
 While changing the code, use `npm run dev`; it starts both too, with slower pages. `npm test`, `npm run lint` and
 `npm run build` check the work.

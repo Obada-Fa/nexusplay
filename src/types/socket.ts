@@ -24,6 +24,10 @@ export interface SessionState {
   hostAway: boolean;
   /** Name of the game that stopped because the shared screen dropped, until the next game starts. */
   interrupted: string;
+  /** The rules card is on the shared screen; the game starts when it goes. */
+  rules: boolean;
+  /** Volume of the shared screen. `blocked`: its browser waits for a first key or click there. */
+  sound: { volume: number; muted: boolean; blocked: boolean };
   players: { id: string; name: string; color: string; here: boolean }[];
 }
 
@@ -37,6 +41,11 @@ export interface SlitherStatus {
 
 export interface ClientToServerEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
+  sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
+  host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
+  /** Main remote: start now. `rules_done`: the shared screen took the card away. */
+  rules_skip: (payload: { roomCode: string }) => void;
+  rules_done: (payload: Record<string, never>) => void;
   remote_give: (payload: { roomCode: string; playerId: string }) => void;
   host_gallery: (payload: { galleryIndex: number }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -75,7 +84,7 @@ export interface ClientToServerEvents {
   player_died: (payload: { playerId: string; score: number }) => void;
   
   // Host -> Server: Game started (relayed to controllers)
-  game_started: (payload: { gameIndex: number; gameName: string }) => void;
+  game_started: (payload: { gameIndex: number; gameName: string; rules?: boolean }) => void;
 
   // Pong paddle movement (controller → host)
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
@@ -90,6 +99,8 @@ export interface ClientToServerEvents {
 // ─── Server → Client events ───────────────────────────────────────────────────
 export interface ServerToClientEvents {
   session_state: (payload: SessionState) => void;
+  sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
+  rules_skip: (payload: Record<string, never>) => void;
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
   worms_status: (payload: WormsStatus) => void;
   player_worms_input: (payload: { playerId: string; action: WormsAction }) => void;

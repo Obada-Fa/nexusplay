@@ -98,7 +98,7 @@ function hostGone(roomCode, room) {
     room.session.interrupted = room.currentGame.gameName;
     room.currentGame = null; room.session.revision++;
   }
-  room.session.paused = false; room.session.confirm = null;
+  room.session.paused = false; room.session.confirm = null; room.session.rules = false;
   for (const seat of room.seats.values()) { clearTimeout(seat.timer); seat.timer = null; }
   room.hostTimer = setTimeout(() => {
     console.log(`[R] Host of room ${roomCode} did not return.`);
@@ -157,7 +157,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if (room?.session.paused && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event)) return;
     next();
   });
 
@@ -183,6 +183,8 @@ io.on("connection", (socket) => {
       past: new Map(), // playerKey → player whose seat ran out or who left
       currentGame: null,
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
+        // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
+        rules: false, sound: { volume: 8, muted: false, blocked: false },
         // The server restarted under a running game: the screen tells which one was lost.
         interrupted: typeof interrupted === "string" ? interrupted.slice(0, 20) : "" },
     });
@@ -326,6 +328,28 @@ io.on("connection", (socket) => {
     broadcast(room);
   });
 
+  // ── MAIN REMOTE: volume and the rules card; the shared screen decides and reports back ──
+  socket.on("sound_turn", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || !["up", "down", "mute"].includes(action)) return;
+    io.to(room.hostSocketId).emit("sound_turn", { action });
+  });
+  socket.on("host_sound", ({ volume, muted, blocked }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(volume) || volume < 0 || volume > 10) return;
+    room.session.sound = { volume, muted: Boolean(muted), blocked: Boolean(blocked) }; broadcast(room);
+  });
+  socket.on("rules_skip", ({ roomCode }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || !room.session.rules || room.session.paused) return;
+    io.to(room.hostSocketId).emit("rules_skip", {});
+  });
+  socket.on("rules_done", () => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !room.session.rules) return;
+    room.session.rules = false; broadcast(room);
+  });
+
   // ── MAIN REMOTE: hands the remote to another player ──────────────────────
   socket.on("remote_give", ({ roomCode, playerId }) => {
     const room = rooms.get(roomCode);
@@ -404,13 +428,14 @@ io.on("connection", (socket) => {
   });
 
   // ── HOST: Game started (relay to controllers) ─────────────────────────────
-  socket.on("game_started", ({ gameIndex, gameName }) => {
+  socket.on("game_started", ({ gameIndex, gameName, rules }) => {
     const roomCode = socket.data.roomCode;
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = { gameIndex, gameName };
     room.session.interrupted = "";
+    room.session.rules = rules === true;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
     broadcast(room);
     io.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName });
@@ -423,6 +448,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = null;
+    room.session.rules = false;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
     broadcast(room);
     io.to(roomCode).emit("game_ended");

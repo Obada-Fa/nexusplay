@@ -1,7 +1,9 @@
 "use client";
 import type { RemoteCommand, SessionState } from "@/types/socket";
+import type { VolumeAction } from "@/lib/sound/level";
+import { VolumeRow } from "@/components/volume";
 
-export function SessionMenu({ state, enabled, command, zoom = 1 }: { zoom?: number; state: SessionState; enabled: boolean; command: (action: RemoteCommand) => void }) {
+export function SessionMenu({ state, enabled, command, turn, zoom = 1 }: { turn: (action: VolumeAction) => void; zoom?: number; state: SessionState; enabled: boolean; command: (action: RemoteCommand) => void }) {
   if (!state.paused) return null;
   return <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Game paused">
     <div className="session-panel" style={{ zoom }}>
@@ -14,6 +16,7 @@ export function SessionMenu({ state, enabled, command, zoom = 1 }: { zoom?: numb
       </> : <>
         {(["resume", "restart", "lobby"] as const).map((action, i) => <button autoFocus={i === 0} className={state.menuIndex === i ? "selected" : ""} key={action} onClick={() => command(action)}>{["Resume", "Restart game", "Return to lobby"][i]}</button>)}
         <div className="flex gap-2"><button aria-label="Previous menu item" onClick={() => command("up")}>↑</button><button onClick={() => command("select")}>Select</button><button aria-label="Next menu item" onClick={() => command("down")}>↓</button></div>
+        <VolumeRow sound={state.sound} turn={turn} />
       </>}
     </div>
   </div>;

@@ -1,0 +1,47 @@
+/** Seconds the rules card stays when nobody touches anything. */
+export const RULES_SECONDS = 12;
+
+/** One thing a thumb does: which part of the phone, and the words under the picture. */
+export interface Rules { lines: (players: number) => string[]; left?: string; right?: string; middle?: string }
+
+// At most three lines, short enough to read from the sofa. The numbers are those of the engines (tests/rules.test.mjs compares them).
+export const RULES: Record<string, Rules> = {
+  snake: {
+    lines: () => ["Eat orbs to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
+    left: "Drag to steer", right: "Hold to boost",
+  },
+  dash: {
+    lines: n => n > 1 ? ["Everyone runs the same course.", "Hit something and you're out.", "Last one running wins. First to 3."] : ["Jump over everything on the course.", "Hit something and the run is over.", "Beat your best score."],
+    middle: "Tap anywhere to jump",
+  },
+  pong: {
+    lines: n => ["Don't let the ball past your side.", n > 2 ? "In a team, each guards half the side." : "Every hit makes the ball faster.", n > 4 ? "First to 3 wins. Winners stay on." : "First to 5 wins."],
+    left: "Hold to go up", right: "Hold to go down",
+  },
+  polarbash: {
+    lines: () => ["Push the other bears off the ice.", "The ice breaks: stay off the edge.", "Last bear standing. 3 rounds wins."],
+    left: "Drag to walk", right: "Tap to ram",
+  },
+  worms: {
+    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins."],
+    left: "Walk and aim", right: "Hold, then let go",
+  },
+  rhythm: {
+    lines: () => ["Watch the arrows fall on the TV.", "At the line, swipe the same way.", "The closer in time, the more points."],
+    middle: "Swipe anywhere",
+  },
+};
+
+/** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */
+export class RulesSeen {
+  private seen = new Map<string, Set<string>>();
+  needed(game: string, here: string[]) {
+    const seen = this.seen.get(game);
+    return !seen || here.some(id => !seen.has(id));
+  }
+  shown(game: string, here: string[]) {
+    const seen = this.seen.get(game) ?? new Set<string>();
+    for (const id of here) seen.add(id);
+    this.seen.set(game, seen);
+  }
+}

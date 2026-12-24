@@ -1,4 +1,5 @@
 import type { Player, PaddleDir, PongStatus } from "@/types/socket";
+import type { OnSound } from "@/lib/sound/effects";
 
 /** World units: the court is always 600 high and as wide as the screen's shape, so speed and paddle size look the same on every screen. */
 export const PONG = { height: 600, paddleW: 14, paddleH: 90, margin: 30, ball: 8, paddleSpeed: 5, ballSpeed: 4, maxVx: 8, maxVy: 6, win: 5, serveSteps: 45, rematchSteps: 60 };
@@ -33,6 +34,7 @@ export class PongEngine {
   /** Who plays alone when there are three; moves on after every game. */
   private alone = 2;
   private random: () => number;
+  onSound?: OnSound;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
 
   // ── Court ─────────────────────────────────────────────────────────────────
@@ -148,10 +150,11 @@ export class PongEngine {
       return;
     }
     for (const side of SIDES) this[side].paddles.forEach((p, i) => this.movePaddle(p, this.zone(side, i)));
-    if (this.phase === "serve") { if (this.timer <= 0) this.phase = "playing"; return; }
+    if (this.phase === "serve") { if (this.timer <= 0) { this.phase = "playing"; this.onSound?.(this.left.score + this.right.score ? "serve" : "go"); } return; }
 
     const b = this.ball, r = PONG.ball;
     b.x += b.vx; b.y += b.vy;
+    if (b.y - r <= 0 || b.y + r >= PONG.height) this.onSound?.("wall", { pan: b.x / this.width * 2 - 1 });
     if (b.y - r <= 0) { b.y = r; b.vy = Math.abs(b.vy); }
     if (b.y + r >= PONG.height) { b.y = PONG.height - r; b.vy = -Math.abs(b.vy); }
     const lx = PONG.margin, rx = this.width - PONG.margin - PONG.paddleW;
@@ -173,11 +176,13 @@ export class PongEngine {
     b.vx = Math.max(-rules.maxVx, Math.min(rules.maxVx, -b.vx * rules.speedUp));
     b.vy = Math.max(-rules.maxVy, Math.min(rules.maxVy, b.vy + ((b.y - this[side].paddles[i].y) / this.zone(side, i)[2] - 0.5) * 2 * (this.teams ? 1.6 : 1)));
     this.flash[side] = 1;
+    this.onSound?.("hit", { pan: side === "left" ? -0.8 : 0.8, v: Math.abs(b.vx) / rules.maxVx });
     return true;
   }
   private point(side: Side) {
     this[side].score++;
-    if (this[side].score < this.target) { this.serve(); return; }
+    if (this[side].score < this.target) { this.onSound?.("point", { pan: side === "left" ? -0.5 : 0.5 }); this.serve(); return; }
+    this.onSound?.("win");
     this.phase = "over"; this.winner = side; this.winnerName = this.names(side); this.timer = TEAMS.nextSteps;
     for (const p of this.humans()) p.games++;
   }

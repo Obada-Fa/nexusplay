@@ -1,4 +1,5 @@
 import type { Player, Point, SnakeState } from "../../types/socket";
+import type { OnSound } from "../sound/effects";
 
 export const RULES = { radius: 10, spacing: 5, initialLength: 26, maxLength: 240, speed: 112, boostSpeed: 205, duration: 180, shield: 2.5 };
 /** Seconds the results stay, so a thumb still on the boost button can't wipe them. */
@@ -27,6 +28,7 @@ export class SlitherEngine {
   particles: Spark[] = [];
   feed: { text: string; color: string; until: number }[] = [];
   onDeath?: (snake: SnakeState) => void;
+  onSound?: OnSound;
   constructor(public snakes: Map<string, SnakeState>, private random = Math.random) {}
 
   reset() {
@@ -41,7 +43,10 @@ export class SlitherEngine {
       this.spawn(snake);
     }
     this.replenish();
+    if (this.phase === "countdown") this.onSound?.("tick");
   }
+  /** Where something happens, for the ear: -1 left, 1 right. */
+  private pan(p: Point) { return p.x / this.width * 2 - 1; }
   /** Starts the next round from the results; false when it is too soon or a round is running. */
   rematch() {
     if (this.phase !== "finished" || this.pause > 0) return false;
@@ -113,12 +118,16 @@ export class SlitherEngine {
     if (this.phase === "finished") { this.pause = Math.max(0, this.pause - dt); return; }
     if (!this.snakes.size) { this.phase = "waiting"; return; }
     if (this.phase === "countdown") {
+      const shown = Math.ceil(this.countdown);
       this.countdown -= dt;
-      if (this.countdown <= 0) this.phase = "playing";
+      if (this.countdown <= 0) { this.phase = "playing"; this.onSound?.("go"); }
+      else if (Math.ceil(this.countdown) < shown) this.onSound?.("tick");
       return;
     }
+    const left = Math.ceil(this.remaining);
     this.remaining = Math.max(0, this.remaining - dt);
-    if (this.remaining <= 0) { this.phase = "finished"; this.pause = RESULTS_PAUSE; return; }
+    if (this.remaining <= 0) { this.phase = "finished"; this.pause = RESULTS_PAUSE; this.onSound?.("win"); return; }
+    if (left <= 11 && Math.ceil(this.remaining) < left) this.onSound?.("hurry");
     const alive = [...this.snakes.values()].filter(s => !s.isDead);
     for (const s of alive) {
       s.shield = Math.max(0, s.shield - dt);
@@ -189,6 +198,8 @@ export class SlitherEngine {
       this.feed.unshift({ text: killer ? `${killer.player.name} cut off ${s.player.name}` : `${s.player.name} hit the edge`, color: s.player.color, until: this.time + 4 });
       this.feed = this.feed.slice(0, 3);
       this.onDeath?.(s);
+      this.onSound?.("crash", { pan: this.pan(s.segments[0]) });
+      if (killer && !deaths.has(killer)) this.onSound?.("cut", { pan: this.pan(killer.segments[0]) });
     }
     for (const s of alive) {
       if (s.isDead) continue;
@@ -199,6 +210,8 @@ export class SlitherEngine {
         s.bank += orb.value * 5;
         this.burst(orb, orb.color, orb.value > 1 ? 5 : 2);
         this.food.splice(i, 1);
+        // Longer snakes eat a little higher, so everybody's own growth can be heard.
+        this.onSound?.(orb.value === 5 ? "gold" : "eat", { pan: this.pan(orb), step: Math.floor((s.targetLength - RULES.initialLength) / 25) % 5 });
       }
     }
     this.replenish();

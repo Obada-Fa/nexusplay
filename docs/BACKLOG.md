@@ -16,11 +16,12 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C8 | Players without a name were all called "Player". | done: "Player 1", "Player 2"; the phone remembers its name | S |
 | C9 | If the shared screen reloads or loses the server, the room and the running game are gone and everyone has to scan again. | done: the room is held 2 minutes for the same browser, phones wait and return by themselves, also after a server restart. The running match stops and both screens say so | M |
 | C10 | Phones go to sleep during play. The browser's wake lock needs https, which a LAN address doesn't have. | open, see CONSOLE-PLAN | M |
-| C11 | Only WormBlitz has sound. | open, question 1 | M |
+| C11 | Only WormBlitz has sound. | done: effects made in code for all games, one volume and mute for everything, on the TV and the main remote | M |
 | C12 | Anyone who can reach the server can create a room; codes have 4 digits and joining has no rate limit. Fine at home, not on the internet. | open | S |
 | C13 | Extra phones beyond a game's limit can only watch. | done: everybody gets a turn. SlitherPlay and DashZone take all 8, PongArena has a queue, in PolarBash and WormBlitz the winner stays and up to three others make room | M |
 | C14 | Main remote can't be handed to someone else on purpose. | done: Pass remote in the menu; the TV names the holder, who also sets up PolarBash and WormBlitz | S |
 | C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
+| C17 | New guests didn't know the rules or the controls. | done: a card before the game for whoever hasn't seen it, main remote skips it | M |
 | C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | open: only matters with shared stats | S |
 | C18 | Two of the eight player colours were teal, one emerald and one pale blue: hard to tell apart on a TV. | done: red, blue, yellow, green, violet, orange, white, pink | S |
 | C19 | A dropped phone held up READY for everybody in PolarBash and WormBlitz until its seat ran out (45 s). | done: nobody waits for it, and it is passed over in the queue | S |
@@ -105,7 +106,7 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 
 ## Questions for the owner
 
-1. Sound and music for the four silent games: made in code like WormBlitz, or recorded?
+1. Answered: sound is made in code. Still open: background music for the games without any.
 2. Answered: more than two can play almost everything. Still to confirm: in PolarBash and WormBlitz the winner stays and the others swap out, as in Pong.
 3. Computer paddle: easier, or a choice of three levels?
 4. Answered: one cube per player, last one running wins. Still to confirm: cubes that crash in the same frame for first place each get a point, if they outlasted somebody.
