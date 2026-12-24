@@ -244,8 +244,21 @@ export function GhostIcon(p: IconProps) {
   );
 }
 
+/** A small Earth in dots, land in three nations' colours. */
+export function DotsIcon(p: IconProps) {
+  const id = useId().replace(/:/g, "");
+  const LAND = ["  ##   ", " ###  a", "###  aa", " ## aaa", "  #  aa", "  bb a ", "  bb   ", "  b    "], TINT: Record<string, string> = { "#": "#2ed573", a: "#3b9dff", b: "#f2542d" };
+  return (
+    <Frame id={id} from="#fff4d9" to="#ffd766" {...p}>
+      <circle cx="60" cy="60" r="43" fill="#d8eef0" stroke="#2b2a33" strokeWidth="4" />
+      {LAND.flatMap((row, j) => [...row].map((c, i) => { const x = 60 + (i - 3) * 10.5, y = 60 + (j - 3.5) * 10.5; return Math.hypot(x - 60, y - 60) < 38 ? <circle key={`${i}-${j}`} cx={x} cy={y} r={c === " " ? 2 : 4.4} fill={TINT[c] ?? "#a5d3d9"} /> : null; }))}
+      <path d="M52 78 Q70 40 92 54" fill="none" stroke="#2b2a33" strokeWidth="3" strokeDasharray="0 6" strokeLinecap="round" /><circle cx="93" cy="55" r="5.5" fill="#f2542d" stroke="#2b2a33" strokeWidth="2.5" />
+    </Frame>
+  );
+}
+
 const ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
-  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon, rhythm: RhythmIcon, tower: TowerIcon, ghost: GhostIcon,
+  snake: SlitherIcon, dash: DashIcon, pong: PongIcon, polarbash: PolarIcon, worms: WormsIcon, rhythm: RhythmIcon, tower: TowerIcon, ghost: GhostIcon, dots: DotsIcon,
 };
 
 export function GameIcon({ id, ...p }: IconProps & { id: string }) {

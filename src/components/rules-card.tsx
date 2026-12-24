@@ -7,7 +7,7 @@ import { RULES, RULES_SECONDS } from "@/lib/rules";
 import type { GameInfo } from "@/types/socket";
 import styles from "./rules-card.module.css";
 
-const LOGO: Record<string, [string, string]> = { snake: ["slither", "play."], dash: ["Dash", "Zone"], pong: ["Pong", "Arena"], polarbash: ["Polar", "Bash"], worms: ["Worm", "Blitz"], rhythm: ["Arrow", "Jam"], tower: ["Tower", "Tumble"], ghost: ["Ghost ", "House"] };
+const LOGO: Record<string, [string, string]> = { snake: ["slither", "play."], dash: ["Dash", "Zone"], pong: ["Pong", "Arena"], polarbash: ["Polar", "Bash"], worms: ["Worm", "Blitz"], rhythm: ["Arrow", "Jam"], tower: ["Tower", "Tumble"], ghost: ["Ghost ", "House"], dots: ["Dot ", "World"] };
 function Logo({ game }: { game: string }) { const [a, b] = LOGO[game]; return <>{a}<span>{b}</span></>; }
 function Hands({ game }: { game: string }) {
   const { left, middle, right } = RULES[game];
