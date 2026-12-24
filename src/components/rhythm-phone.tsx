@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { ClockSync } from "@/lib/rhythm/clock";
 import { DIR_COLOR, VERDICT_COLOR } from "@/lib/rhythm/render";
 import { SwipeDetector } from "@/lib/rhythm/swipe";
+import { MenuSwipe } from "@/lib/rhythm/menu-swipe";
 import { LEVELS } from "@/lib/rhythm/types";
 import type { Dir, Player, RhythmAction, RhythmKey, RhythmLevel, RhythmStatus } from "@/types/socket";
 import styles from "./rhythm-phone.module.css";
@@ -28,10 +29,12 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
     known.current = true;
     try { localStorage.setItem(MINE, JSON.stringify({ level, shift })); } catch { /* private tab */ }
   }, [level, shift]);
-  // The back swipe at the screen's edge would leave the game.
+  // The back swipe at the screen's edge would leave the game, and a pull down would reload it.
   useEffect(() => {
+    const root = document.documentElement.style, before = root.overscrollBehavior;
+    root.overscrollBehavior = "none";
     const stay = () => window.history.pushState(null, "", window.location.href);
-    stay(); window.addEventListener("popstate", stay); return () => window.removeEventListener("popstate", stay);
+    stay(); window.addEventListener("popstate", stay); return () => { window.removeEventListener("popstate", stay); root.overscrollBehavior = before; };
   }, []);
 
   if (!status) return <div className={styles.wait}><h2>ArrowJam</h2><p>Waiting for the TV…</p></div>;
@@ -39,7 +42,8 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
   if ((s.screen === "play" && s.playing) || (s.screen === "setup" && (s.live || !s.lead))) return <Pad player={player} roomCode={roomCode} status={s} setup={s.screen === "setup"} />;
 
   const place = s.queue ? <p className={styles.queue}>{s.screen === "play" ? s.queue === 1 ? "You're next: you play the next song" : `${ordinal(s.queue)} in line` : `You wait this one out. ${ordinal(s.queue)} in line`}</p> : s.screen === "play" ? <p className={styles.queue}>You play the next song</p> : null;
-  return <div className={styles.menu}>
+  const remote = s.lead && s.screen !== "play";
+  return <div className={remote ? `${styles.menu} ${styles.leading}` : styles.menu}>
     <div className={styles.top}>
       {s.screen === "results" && s.place > 0 ? <div className={styles.result}><strong>{s.players > 1 ? ordinal(s.place) : s.score.toLocaleString("en-US")}</strong><span>{s.players > 1 ? `${s.score.toLocaleString("en-US")} points · ` : ""}{Math.round(s.accuracy * 100)}% · {s.best} in a row</span></div>
         : <h2>{s.screen === "play" ? s.song : s.screen === "loading" ? "Get ready…" : s.lead && s.screen === "remove" ? "Remove from the TV?" : s.lead ? "Choose a song" : `${lead ?? "The main remote"} picks the song`}</h2>}
@@ -47,10 +51,50 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
       <fieldset className={styles.levels}><legend>Your level</legend>{LEVELS.map((name, i) => <button key={name} aria-pressed={s.level === i} onClick={() => act({ kind: "level", value: i as RhythmLevel })}>{name}</button>)}</fieldset>
       <p className={styles.about}>{ABOUT[s.level]}. Every level can reach 100,000.</p>
     </div>
-    {s.lead && s.screen !== "play" && <div className={styles.remote}>
-      <div className={styles.focus}><b>{s.focus}</b><span>{s.hint}</span></div>
-      <div className={styles.keys}>{(["up", "left", "ok", "right", "down"] as RhythmKey[]).map(key => <button key={key} className={styles[key]} aria-label={key} onPointerDown={e => { e.preventDefault(); act({ kind: "key", key }); navigator.vibrate?.(8); }}>{key === "ok" ? "OK" : <Arrow dir={key} size={26} />}</button>)}</div>
-    </div>}
+    {remote && <SwipeRemote screen={`${s.screen}:${s.setUp}`} focus={s.focus} hint={s.hint} press={key => act({ kind: "key", key })} />}
+  </div>;
+}
+
+const KEY_OF: Record<string, RhythmKey> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
+const NAMES: [RhythmKey, string][] = [["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"], ["ok", "OK"]];
+const DIRS: Dir[] = ["up", "right", "down", "left"];
+const STILL = ["touchstart", "touchmove", "gesturestart", "contextmenu"];
+
+/** The main remote in the menus: the TV's selection, on an area to swipe and tap. */
+function SwipeRemote({ screen, focus, hint, press }: { screen: string; focus: string; hint: string; press: (key: RhythmKey) => void }) {
+  const area = useRef<HTMLDivElement>(null), fingers = useRef<MenuSwipe | null>(null), sender = useRef(press), [mark, setMark] = useState<{ key: RhythmKey; n: number } | null>(null), count = useRef(0);
+  useEffect(() => { sender.current = press; });
+  const send = useCallback((key: RhythmKey) => { sender.current(key); navigator.vibrate?.(8); setMark({ key, n: ++count.current }); }, []);
+  useEffect(() => {
+    const el = area.current!, touch = new MenuSwipe(send, () => !document.hidden && getSocket().connected && !el.closest("[inert]"));
+    fingers.current = touch;
+    const down = (e: PointerEvent) => { if (e.button !== 0) return; if (e.pointerType === "mouse") el.setPointerCapture(e.pointerId); touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); };
+    const move = (e: PointerEvent) => { const points = e.getCoalescedEvents?.() ?? []; for (const p of points.length ? points : [e]) touch.move(e.pointerId, p.clientX, p.clientY, p.timeStamp); };
+    const up = (e: PointerEvent) => touch.up(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+    const cancel = (e: PointerEvent) => touch.cancel(e.pointerId);
+    const away = () => touch.clear();
+    const still = (e: Event) => { if (e.cancelable) e.preventDefault(); }; // no scrolling, zooming or going back
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", cancel);
+    for (const type of STILL) el.addEventListener(type, still, { passive: false });
+    document.addEventListener("visibilitychange", away); window.addEventListener("blur", away);
+    return () => {
+      touch.clear(); fingers.current = null;
+      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", cancel);
+      for (const type of STILL) el.removeEventListener(type, still);
+      document.removeEventListener("visibilitychange", away); window.removeEventListener("blur", away);
+    };
+  }, [send]);
+  // A finger that was down on the last screen must not press anything on this one.
+  useEffect(() => { fingers.current?.reset(); }, [screen]);
+
+  return <div ref={area} className={styles.swipe} tabIndex={0} role="application" aria-label="TV remote. Swipe or use the arrow keys to move, tap or press Enter for OK."
+    onKeyDown={e => { const key = KEY_OF[e.key]; if (!key || (key === "ok" && (e.repeat || e.target !== e.currentTarget))) return; e.preventDefault(); send(key); }}>
+    {DIRS.map(dir => <i key={dir} className={`${styles.edge} ${styles[`edge-${dir}`]}`} aria-hidden><Arrow dir={dir} size={28} /></i>)}
+    {mark && <div key={mark.n} className={styles.flash} style={{ color: mark.key === "ok" ? "#ff5fa2" : DIR_COLOR[mark.key] }} aria-hidden>{mark.key === "ok" ? <b>OK</b> : <Arrow dir={mark.key} size={150} />}</div>}
+    <div className={styles.focus} aria-live="polite"><b>{focus}</b><span>{hint}</span></div>
+    <p className={styles.how} aria-hidden><strong>Swipe to move · Tap for OK</strong><span>Keep your finger down to go on</span></p>
+    {/* For screen readers, which keep swipes for themselves. */}
+    <div className={styles.unseen}>{NAMES.map(([key, name]) => <button key={key} tabIndex={-1} onClick={() => send(key)}>{name}</button>)}</div>
   </div>;
 }
 

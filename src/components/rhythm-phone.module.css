@@ -6,11 +6,23 @@
 .result strong { display: block; font-size: 44px; line-height: 1.1; font-weight: 900; color: #ffe66d; } .result span { font-size: 15px; color: #ffffffd0; }
 .levels { border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .levels legend { font-size: 13px; color: #ffffffb0; margin: 0 auto 6px; }
 .levels button { min-height: 54px; border-radius: 14px; font-size: 17px; font-weight: 800; background: #ffffff14; border: 2px solid #ffffff26; } .levels button[aria-pressed="true"] { background: #ff5fa2; border-color: #ffc2da; color: #1c0712; }
-.remote { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
-.focus { padding: 10px 14px; border-radius: 14px; background: #ffffff12; text-align: center; } .focus b, .focus span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .focus b { font-size: 18px; } .focus span { font-size: 13px; color: #ffffffb0; min-height: 1.4em; }
-.keys { display: grid; grid-template: "a u b" 62px "l o r" 76px "c d e" 62px / 1fr 1.2fr 1fr; gap: 8px; }
-.keys button { display: grid; place-items: center; border-radius: 16px; background: #ffffff18; border: 1px solid #ffffff2a; touch-action: none; } .keys button:active { background: #ffffff40; }
-.up { grid-area: u; } .left { grid-area: l; } .right { grid-area: r; } .down { grid-area: d; } .keys .ok { grid-area: o; background: #ff5fa2; color: #1c0712; font-size: 24px; font-weight: 900; }
+/* The main remote: title and level stay small, the swipe area gets the rest of the screen. */
+.menu.leading { justify-content: flex-start; gap: 8px; padding: 8px 8px 10px; touch-action: none; overflow: hidden; }
+.leading .top { flex-shrink: 0; gap: 6px; } .leading .top h2 { font-size: 18px; } .leading .queue { font-size: 14px; } .leading .about { font-size: 12px; }
+.leading .result strong { display: inline; font-size: 26px; margin-right: 10px; } .leading .result span { font-size: 14px; }
+.leading .levels legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .leading .levels button { min-height: 44px; font-size: 15px; }
+.swipe { flex: 1; min-height: 0; align-self: stretch; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 44px 48px; text-align: center; touch-action: none; cursor: grab; border-radius: 22px; border: 2px solid #ff5fa280; background: radial-gradient(circle at 50% 50%, #2a1b4a, #12132b 75%); }
+.swipe:focus-visible { outline: 3px solid #ffe66d; outline-offset: -5px; }
+.swipe > :not(.unseen) { pointer-events: none; }
+.edge { position: absolute; display: grid; color: #ffffff80; font-style: normal; }
+.edge-up { top: 10px; left: calc(50% - 14px); } .edge-down { bottom: 10px; left: calc(50% - 14px); } .edge-left { left: 10px; top: calc(50% - 14px); } .edge-right { right: 10px; top: calc(50% - 14px); }
+.focus { position: relative; z-index: 1; max-width: 100%; text-shadow: 0 2px 10px #0b0e1f, 0 0 4px #0b0e1f; }
+.focus b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-size: 32px; line-height: 1.15; font-weight: 900; }
+.focus span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin-top: 6px; font-size: 16px; color: #ffffffd0; }
+.how { position: relative; z-index: 1; } .how strong { display: block; font-size: 17px; font-weight: 800; color: #ffc2da; } .how span { display: block; font-size: 13px; color: #ffffffb0; }
+.flash { position: absolute; inset: 0; display: grid; place-items: center; animation: flash .5s ease-out forwards; } .flash b { font-size: 110px; font-weight: 900; }
+@keyframes flash { from { opacity: .65; transform: scale(1.12); } to { opacity: 0; transform: scale(1); } }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pad { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 18px 22px 24px; touch-action: none; border: 6px solid var(--me); border-radius: 26px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--me) 24%, #0b0e1f), #0b0e1f 75%); }
 .pad * { pointer-events: none; }
 .score { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; } .score b { color: var(--me); max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .score strong { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; } .score span { color: #ffffffc0; }
@@ -18,7 +30,9 @@
 .idle { opacity: .25; } .mark { height: 150px; animation: pop .4s ease-out forwards; } @keyframes pop { from { transform: scale(1.12); } to { transform: scale(1); opacity: .4; } }
 .verdict { font-size: 28px; font-weight: 900; min-height: 1.4em; } .eyes { font-size: 16px; font-weight: 700; color: #ffffffd0; text-align: center; }
 @media (orientation: landscape) and (max-height: 480px) {
-  .menu { flex-direction: row; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .keys { grid-template: "a u b" 48px "l o r" 58px "c d e" 48px / 1fr 1.2fr 1fr; gap: 6px; } .remote { gap: 8px; } .focus { padding: 5px 12px; } .levels button { min-height: 46px; }
+  .menu { flex-direction: row; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .levels button { min-height: 46px; }
+  .menu.leading { gap: 10px; padding: 6px 8px; } .leading .top { width: 236px; align-self: center; } .leading .top h2 { font-size: 17px; } .leading .about { display: none; } .leading .result strong { display: block; margin: 0; } .leading .levels { gap: 5px; } .leading .levels button { font-size: 13px; }
+  .swipe { gap: 8px; padding: 34px 48px; } .focus b { font-size: 26px; -webkit-line-clamp: 2; } .focus span { font-size: 14px; margin-top: 2px; -webkit-line-clamp: 1; } .how strong { font-size: 15px; }
   .pad { padding: 8px 20px 10px; } .middle { flex-direction: row; gap: 26px; } .middle em { font-size: 90px; line-height: 110px; } .mark, .idle { height: 110px; } .mark svg, .idle svg { height: 110px; }
 }
-@media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mark { animation: none; } .flash { animation: flash .5s steps(1, end) forwards; transform: none; } }

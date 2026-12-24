@@ -12,8 +12,9 @@
    - No address works? Let ports 3000, 3001 and 8090 through this computer's firewall, for your home network only (8090 is Tower Tumble). Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
 6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.
-7. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
-8. The game keeps the TV's screen on while its page is open as `http://localhost:3000`. **[you]** Leave the TV for longer than its sleep time once to see that it works; if not, turn off sleep, screen saver and automatic lock. Put two or three phone chargers near the sofa.
+7. On the main remote, ArrowJam's screens are one swipe area: swipe to move (hold to keep going), tap for OK.
+8. Keep a copy of your song files on this computer: the browser can lose its own copy when the disk is nearly full.
+9. The game keeps the TV's screen on while its page is open as `http://localhost:3000`. **[you]** Leave the TV for longer than its sleep time once to see that it works; if not, turn off sleep, screen saver and automatic lock. Put two or three phone chargers near the sofa.
 
 ## On the night
 
@@ -25,6 +26,23 @@
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 
 **What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself.
+
+## Another computer as the TV
+
+The game keeps running on this computer. The other one (for example a friend's laptop on the TV) only opens the page in **Chrome**; nothing is installed there. Tried from this computer through its network address with two simulated phones, not yet with a real second computer **[you]**.
+
+1. Connect both computers to the **same Wi-Fi** (not a guest Wi-Fi, which keeps devices apart). VPN off on both.
+2. **This computer:** type `npm run party`, and `npm start` from then on. The window says `Phones reach this computer at …`: write that address down, for example `192.168.1.20`. Don't let this computer go to sleep while you play.
+3. **The laptop:** open `http://<address>:3000/host` (not `localhost`). Click once on the page, press **F11**.
+4. Doesn't open? Let ports **3000** and **3001** through this computer's firewall, for your home network only (this computer's firewall is `ufw`: `sudo ufw allow from 192.168.1.0/24 to any port 3000,3001 proto tcp`, with your own network's first three numbers). With the Nexus TV kit's `server.js` it is one port, **8091**. Test on the laptop: `http://<address>:3001/health` must show `"status":"ok"`.
+5. **Sleep on the laptop.** Over `http://` a browser can't keep the screen on: turn off sleep, screen saver, automatic lock and "sleep when the lid closes", and plug in the charger **[you]**.
+6. Sound and picture come from the laptop: check its output is the TV or soundbar, and do ArrowJam's **Set up this TV** again **[you]**.
+
+What is different:
+
+- **Tower Tumble doesn't work** from another computer (its tile says why). The other six games do.
+- **Your own songs** are added on the laptop, from the laptop's files, and stay in its browser. So do the set-up and the evening score. All of it is tied to the address: if this computer gets a new one, they are not there. Fix the address in your router, and keep copies of the songs.
+- The QR code shows this computer's address by itself.
 
 ## A good order
 

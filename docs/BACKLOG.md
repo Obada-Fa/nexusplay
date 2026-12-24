@@ -36,6 +36,10 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C27 | Two guests with the same name couldn't be told apart ("Mia can start now"). | done: the second one is "Mia 2" | S |
 | C28 | The TV's computer may go to sleep or start its screen saver, because phones don't count as using it. | done: the TV page holds a screen wake lock while its room is open (`src/lib/awake.ts`) | S |
 | C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
+| C29 | Another computer as the TV (the game runs on this one): the page is then on plain `http`, without the browser's secure features. | done: menu, QR code, the six games, own songs, sound, TV reload and evening score work, normal and kit (headless, through the LAN address). Not tried on a real second computer | S |
+| C30 | Another computer as the TV: the screen may go to sleep (no wake lock over `http`), and Tower Tumble needs the TV on the computer that runs it. | open: steps in PARTY-NIGHT; Tower Tumble would need another way to trust the TV | M |
+| C31 | `npm run kit` overwrote the app's build, and `npm start` after it left phones offline. | done: the app's build is set aside while the kit is built | S |
+| C32 | The console's main menu remote still has small ← Start → buttons. | idea: the same swipe area as ArrowJam's (swipe left and right, tap to start) | S |
 
 ## SlitherPlay
 
@@ -102,6 +106,8 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 | A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
 | A8 | In "Set up this TV", the remote's right arrow didn't reach Skip. | done | S |
 | A9 | With eight phones one person swaps per song, so the last in line waits four songs. | open, question 6 | S |
+| A10 | The main remote chose songs with five small buttons. | done: one swipe area over most of the screen (swipe to move, hold to keep moving, tap for OK; arrow keys, Enter and screen readers too). Not tried on a real phone | S |
+| A11 | During a song, a swipe that starts in the very corner of the phone (inside the rounded frame) isn't noticed. | open | S |
 | A3 | Own files had to be chosen again after the TV page reloads. | done: kept in the TV's browser (`src/lib/rhythm/vault.ts`), with their arrows and corrections; nothing is decoded before a song is played | M |
 | A4 | Songs can't be removed from or sorted in the list. | done: remove one or all, after asking. Sorting: open | S |
 | A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
