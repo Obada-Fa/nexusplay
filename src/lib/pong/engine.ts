@@ -2,19 +2,35 @@ import type { Player, PaddleDir, PongStatus } from "@/types/socket";
 import type { OnSound } from "@/lib/sound/effects";
 
 /** World units: the court is always 600 high and as wide as the screen's shape, so speed and paddle size look the same on every screen. */
-export const PONG = { height: 600, paddleW: 14, paddleH: 90, margin: 30, ball: 8, paddleSpeed: 5, ballSpeed: 4, maxVx: 8, maxVy: 6, win: 5, serveSteps: 45, rematchSteps: 60 };
+export const PONG = {
+  height: 600, paddleW: 14, paddleH: 90, margin: 30, ball: 8, win: 5, serveSteps: 45, rematchSteps: 60,
+  /** About 1.6 s from paddle to paddle at the serve on a 16:9 screen, half that after 15 hits. */
+  ballSpeed: 10, maxVx: 20, maxVy: 15, speedUp: 1.05,
+  /** How far up or down a serve goes at most, and how much the end of a paddle turns the ball. */
+  serveSpread: 7.5, spin: 2.5,
+  /**
+   * A short press moves the paddle gently; held for more than `rushAfter` steps it moves `rush` times as fast, so that it
+   * meets, from the middle, a ball at top speed after a person's reaction, all but the last few units of the court.
+   * Faster than that and two good players never miss.
+   */
+  paddleSpeed: 7, rushAfter: 8, rush: 1.4,
+  /** The first serve of a game waits longer and flies flatter, so that everybody finds their paddle. */
+  firstServe: 90,
+  /** The computer sends back this share of the balls, and needs this many steps before it moves. */
+  cpuReturns: 0.8, cpuReact: 12,
+};
 /**
  * Teams (3 or more players): each partner guards one half of the side. Whoever plays alone guards all of it with a
  * longer, quicker paddle; the sizes come from simulated games that ended about even.
  * The ball is faster than one against one, because half a side is easier to guard.
  */
-export const TEAMS = { paddleH: 56, soloH: 70, soloSpeed: 7, awaySpeed: 3, ballSpeed: 6, maxVx: 15, maxVy: 10, speedUp: 1.1, firstServe: 150, queueWin: 3, nextSteps: 420 };
+export const TEAMS = { paddleH: 56, soloH: 70, paddleSpeed: 7, soloSpeed: 10, awaySpeed: 5, ballSpeed: 9, maxVx: 22.5, maxVy: 15, speedUp: 1.1, serveSpread: 7.5, spin: 2.4, firstServe: 150, queueWin: 3, nextSteps: 420 };
 export type Side = "left" | "right";
-export type Paddle = { id: string | null; name: string; color: string; y: number; dir: PaddleDir; away: boolean; games: number };
+export type Paddle = { id: string | null; name: string; color: string; y: number; dir: PaddleDir; away: boolean; games: number; held: number };
 type Team = { paddles: Paddle[]; score: number };
 const SIDES = ["left", "right"] as const;
 const other = (side: Side): Side => side === "left" ? "right" : "left";
-const paddle = (p: Player | null): Paddle => ({ id: p?.id ?? null, name: p?.name ?? "AI", color: p?.color ?? "#ffffff", y: 0, dir: "stop", away: false, games: 0 });
+const paddle = (p: Player | null): Paddle => ({ id: p?.id ?? null, name: p?.name ?? "AI", color: p?.color ?? "#ffffff", y: 0, dir: "stop", away: false, games: 0, held: 0 });
 
 /** One step() is 1/60 s. */
 export class PongEngine {
@@ -33,6 +49,8 @@ export class PongEngine {
   flash: Record<Side, number> = { left: 0, right: 0 };
   /** Who plays alone when there are three; moves on after every game. */
   private alone = 2;
+  /** Where the computer is heading for the ball that is coming, for each side. */
+  private plan: Record<Side, { y: number; wait: number } | null> = { left: null, right: null };
   private random: () => number;
   onSound?: OnSound;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
@@ -44,7 +62,7 @@ export class PongEngine {
     const H = PONG.height;
     if (!this.teams) return [0, H, PONG.paddleH, PONG.paddleSpeed];
     if (this[side].paddles.length === 1) return [0, H, TEAMS.soloH, TEAMS.soloSpeed];
-    return [i * H / 2, (i + 1) * H / 2, TEAMS.paddleH, PONG.paddleSpeed];
+    return [i * H / 2, (i + 1) * H / 2, TEAMS.paddleH, TEAMS.paddleSpeed];
   }
   private centre() {
     for (const side of SIDES) this[side].paddles.forEach((p, i) => { const [top, bottom, len] = this.zone(side, i); p.y = (top + bottom - len) / 2; p.dir = "stop"; });
@@ -54,11 +72,12 @@ export class PongEngine {
     this.left.score = this.right.score = 0; this.winner = null; this.winnerName = "";
     this.target = this.queue.length ? TEAMS.queueWin : PONG.win;
     this.centre(); this.serve();
-    if (this.teams) this.timer = TEAMS.firstServe;
   }
   private serve() {
-    this.phase = "serve"; this.timer = PONG.serveSteps;
-    this.ball = { x: this.width / 2, y: PONG.height / 2, vx: (this.teams ? TEAMS.ballSpeed : PONG.ballSpeed) * (this.random() > 0.5 ? 1 : -1), vy: (this.random() - 0.5) * (this.teams ? 5 : 3) };
+    const first = this.left.score + this.right.score === 0, rules = this.teams ? TEAMS : PONG;
+    this.phase = "serve"; this.timer = first ? rules.firstServe : PONG.serveSteps;
+    this.plan = { left: null, right: null };
+    this.ball = { x: this.width / 2, y: PONG.height / 2, vx: rules.ballSpeed * (this.random() > 0.5 ? 1 : -1), vy: (this.random() - 0.5) * 2 * rules.serveSpread * (first ? 0.5 : 1) };
   }
   resize(width: number) {
     this.ball.x *= width / this.width;
@@ -133,7 +152,7 @@ export class PongEngine {
     this.left.paddles = this.left.paddles.filter(p => p.id); this.right.paddles = this.right.paddles.filter(p => p.id);
     while (this.left.paddles.length + this.right.paddles.length < 4) (this.right.paddles.length < this.left.paddles.length ? this.right : this.left).paddles.push(this.queue.shift()!);
   }
-  move(id: string, dir: PaddleDir) { const p = this.humans().find(p => p.id === id); if (p) p.dir = dir; }
+  move(id: string, dir: PaddleDir) { const p = this.humans().find(p => p.id === id); if (p && p.dir !== dir) { p.dir = dir; p.held = 0; } }
   release() { for (const p of this.humans()) p.dir = "stop"; }
 
   // ── Games ─────────────────────────────────────────────────────────────────
@@ -149,7 +168,9 @@ export class PongEngine {
       if (this.timer <= 0 && this.queue.length) this.nextGame();
       return;
     }
-    for (const side of SIDES) this[side].paddles.forEach((p, i) => this.movePaddle(p, this.zone(side, i)));
+    for (const side of SIDES) this[side].paddles.forEach((p, i) => {
+      if (p.id) this.movePaddle(p, this.zone(side, i)); else this.computer(side, p, this.zone(side, i));
+    });
     if (this.phase === "serve") { if (this.timer <= 0) { this.phase = "playing"; this.onSound?.(this.left.score + this.right.score ? "serve" : "go"); } return; }
 
     const b = this.ball, r = PONG.ball;
@@ -163,18 +184,47 @@ export class PongEngine {
     if (b.x < -50) this.point("right");
     else if (b.x > this.width + 50) this.point("left");
   }
-  private movePaddle(p: Paddle, [top, bottom, len, speed]: [number, number, number, number]) {
-    const cpu = !p.id || (p.away && this.teams), max = p.id ? TEAMS.awaySpeed : speed;
-    const dy = cpu ? Math.max(-max, Math.min(max, this.ball.y - len / 2 - p.y)) : p.dir === "up" ? -speed : p.dir === "down" ? speed : 0;
+  private movePaddle(p: Paddle, [top, bottom, len, gentle]: [number, number, number, number]) {
+    const speed = p.dir !== "stop" && ++p.held > PONG.rushAfter ? gentle * PONG.rush : gentle;
+    // A dropped phone in a team: the computer follows the ball for them, slowly.
+    const dy = p.away && this.teams ? Math.max(-TEAMS.awaySpeed, Math.min(TEAMS.awaySpeed, this.ball.y - len / 2 - p.y)) : p.dir === "up" ? -speed : p.dir === "down" ? speed : 0;
     p.y = Math.max(top, Math.min(bottom - len, p.y + dy));
   }
-  /** Sends the ball back if one of the side's paddles is there. */
+  /** The computer's own paddle: it goes where it has decided to, and drifts back to the middle while the ball leaves. */
+  private computer(side: Side, p: Paddle, [top, bottom, len, speed]: [number, number, number, number]) {
+    const coming = this.phase === "playing" && (side === "left" ? this.ball.vx < 0 : this.ball.vx > 0);
+    let goal = (top + bottom - len) / 2, max = speed / 3;
+    if (!coming) this.plan[side] = null;
+    else {
+      const plan = this.plan[side] ??= { y: this.aim(side, len), wait: PONG.cpuReact };
+      if (plan.wait > 0) { plan.wait--; return; }
+      goal = plan.y - len / 2; max = speed;
+    }
+    p.y = Math.max(top, Math.min(bottom - len, p.y + Math.max(-max, Math.min(max, goal - p.y))));
+  }
+  /**
+   * Where the middle of the computer's paddle should be when the ball arrives: under the ball, a little off its centre,
+   * or, for the balls it is to miss, just past the end of the paddle.
+   */
+  private aim(side: Side, len: number) {
+    const b = this.ball, r = PONG.ball, H = PONG.height, span = H - 2 * r;
+    const face = side === "left" ? PONG.margin + PONG.paddleW + r : this.width - PONG.margin - PONG.paddleW - r;
+    const steps = Math.max(0, Math.ceil((face - b.x) / b.vx)), far = ((b.y - r + b.vy * steps) % (2 * span) + 2 * span) % (2 * span);
+    const y = r + (far > span ? 2 * span - far : far);
+    if (this.random() < PONG.cpuReturns) return y + (this.random() - 0.5) * len * 0.7;
+    const off = len / 2 + r + 6 + this.random() * 30;
+    // Behind the ball's way, so that it doesn't run into the paddle after all; the other side if the wall is there.
+    const behind = y - Math.sign(b.vy || 1) * off;
+    return behind >= len / 2 && behind <= H - len / 2 ? behind : y + Math.sign(b.vy || 1) * (off + Math.abs(b.vy) * 2);
+  }
+  /** Sends the ball back if one of the side's paddles touches it. */
   private bounce(side: Side) {
-    const b = this.ball, rules = this.teams ? TEAMS : { ...PONG, speedUp: 1.05 };
-    const i = this[side].paddles.findIndex((p, i) => b.y >= p.y && b.y <= p.y + this.zone(side, i)[2]);
+    const b = this.ball, r = PONG.ball, rules = this.teams ? TEAMS : PONG;
+    const i = this[side].paddles.findIndex((p, i) => b.y + r >= p.y && b.y - r <= p.y + this.zone(side, i)[2]);
     if (i < 0) return false;
     b.vx = Math.max(-rules.maxVx, Math.min(rules.maxVx, -b.vx * rules.speedUp));
-    b.vy = Math.max(-rules.maxVy, Math.min(rules.maxVy, b.vy + ((b.y - this[side].paddles[i].y) / this.zone(side, i)[2] - 0.5) * 2 * (this.teams ? 1.6 : 1)));
+    b.vy = Math.max(-rules.maxVy, Math.min(rules.maxVy, b.vy + ((b.y - this[side].paddles[i].y) / this.zone(side, i)[2] - 0.5) * 2 * rules.spin));
+    this.plan = { left: null, right: null };
     this.flash[side] = 1;
     this.onSound?.("hit", { pan: side === "left" ? -0.8 : 0.8, v: Math.abs(b.vx) / rules.maxVx });
     return true;

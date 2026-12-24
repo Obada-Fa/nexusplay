@@ -23,7 +23,7 @@ export function PaddleController({ color, roomCode, status }: { color: string; r
   </div>;
 
   return (
-    <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 px-4 pb-8 landscape:pb-2 select-none touch-none">
+    <div className="w-full flex-1 flex flex-col items-center justify-end landscape:justify-center gap-3 px-4 pb-8 landscape:pb-2 select-none touch-none">
       <p className="text-center text-sm font-bold text-white/70">
         {status ? <><b className="text-white">{side === "left" ? "Left" : "Right"}{status.spot && `, ${status.spot} half`}</b> · {status.score} – {status.rivalScore} vs {status.rival}</> : "Setting up the court…"}
         {status?.partner && <span className="block text-white/80">Your partner is {status.partner}</span>}
@@ -71,7 +71,7 @@ function PaddleButtons({ color, roomCode }: { color: string; roomCode: string })
     boxShadow: `0 0 ${held ? 40 : 20}px color-mix(in srgb, ${color} ${held ? 60 : 20}%, transparent)`, transform: held ? "scale(.95)" : "none",
   });
   return (
-    <div className="flex items-center gap-5">
+    <div className="w-full flex flex-col items-center gap-4 landscape:w-auto landscape:flex-row landscape:gap-5">
       {([["up", "▲", handleUpStart], ["down", "▼", handleDownStart]] as const).map(([dir, arrow, start]) => (
         <button
           key={dir}
@@ -81,7 +81,7 @@ function PaddleButtons({ color, roomCode }: { color: string; roomCode: string })
           onPointerCancel={handleStop}
           onContextMenu={(e) => e.preventDefault()}
           style={look(heldDir === dir)}
-          className="w-[40vw] max-w-[200px] h-[38vh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black text-white border-2 transition-all duration-75"
+          className="w-[80vw] max-w-[340px] h-[27dvh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black text-white border-2 transition-all duration-75"
         >
           {arrow}
         </button>
