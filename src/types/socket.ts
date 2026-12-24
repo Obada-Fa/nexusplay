@@ -31,6 +31,8 @@ export interface SessionState {
 export interface SlitherStatus {
   playerId: string; phase: string; remaining: number; score: number; length: number; kills: number; dead: boolean; cooldown: number; boost: number;
   place: number; players: number;
+  /** Seconds until the results may be replaced by a new round. */
+  again: number;
 }
 
 export interface ClientToServerEvents {
@@ -247,6 +249,8 @@ export interface RhythmStatus {
   focus: string; hint: string; song: string;
   /** Whether swipes count right now, and the count-in. */
   live: boolean; countdown: number;
+  /** The set-up beat is over; the main remote decides what comes next. */
+  setUp: boolean;
   score: number; combo: number; verdict: string | null; beats: number;
   place: number; players: number; accuracy: number; best: number; out: boolean;
 }

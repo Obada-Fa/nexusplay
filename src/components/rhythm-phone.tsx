@@ -91,8 +91,8 @@ function Pad({ player, roomCode, status, setup }: { player: Player; roomCode: st
     <div className={styles.score}><b>{player.name}</b>{!setup && <strong>{status.score.toLocaleString("en-US")}</strong>}<span>{setup ? "" : LEVELS[status.level]}</span></div>
     <div className={styles.middle}>
       {status.countdown ? <em>{status.countdown}</em> : mark ? <div key={mark.n} className={styles.mark} style={{ color: DIR_COLOR[mark.dir] }}><Arrow dir={mark.dir} size={150} /></div> : <div className={styles.idle}><Arrow dir="up" size={110} /></div>}
-      <p className={styles.verdict} style={{ color: VERDICT_COLOR[verdict ?? ""] ?? "#fff" }}>{setup ? !status.live ? "Get ready" : `${beats} of 8` : verdict ?? "Swipe anywhere"}</p>
+      <p className={styles.verdict} style={{ color: VERDICT_COLOR[verdict ?? ""] ?? "#fff" }}>{setup ? status.setUp ? "Thanks!" : !status.live ? "Get ready" : `${beats} of 8` : verdict ?? "Swipe anywhere"}</p>
     </div>
-    <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Keep your eyes on the TV"}</p>
+    <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : status.setUp ? "The song starts from the main remote" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Keep your eyes on the TV"}</p>
   </div>;
 }

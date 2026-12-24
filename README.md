@@ -1,39 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Nexus Play
 
-## Getting Started
+A party-game console for the living room: the TV runs the games in a browser, up to 8 phones are the controllers.
 
-First, run the development server:
+## Start a party
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install      # once
+npm run party
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+This builds the pages and starts everything: the pages (port 3000) and the game server (port 3001).
+When it says `Ready`, open `http://localhost:3000` on the TV's computer and press F11 for full screen.
+Guests scan the QR code, or type the address next to it and the room code. Ctrl+C stops both.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
+- Phones must be on the same network, and the firewall must let ports 3000 and 3001 through.
+- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, choose
+  another one from `hostname -I` (Linux) or `ipconfig` (Windows): `LAN_IP=192.168.1.20 npm run party`. In Windows
+  PowerShell: `$env:LAN_IP="192.168.1.20"; npm run party`.
+- Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
+  and with the results. Nobody has to stop the game.
+- A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
+  still the same player with the same name, but the score of that match is gone.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+While changing the code, use `npm run dev`; it starts both too, with slower pages. `npm test`, `npm run lint` and
+`npm run build` check the work.
 
 ## The other games and how many can play
 
@@ -52,9 +43,7 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
 1. On the computer with this project, stop `npm run dev` if it runs (development mode is slower), then:
 
    ```bash
-   npm run build
-   npm run dev:server     # terminal 1: game server, port 3001
-   npm run start          # terminal 2: the pages, port 3000
+   npm run party
    ```
 
 2. Find that computer's address: `hostname -I` on Linux (the first number, like `192.168.1.20`),
@@ -84,7 +73,7 @@ with a worst above 50 is fine; an avg under 50, or a worst under 30, is visible.
 
 ## SlitherPlay
 
-Run `npm install` and `npm run dev`. Open `/host` on the shared screen and have
+Open `/host` on the shared screen and have
 players scan its QR code or open `/join` on the same network. Select SlitherPlay
 and press Enter (or START on a phone). Keep the host tab visible while playing.
 

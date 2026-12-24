@@ -12,7 +12,7 @@ import styles from "./rhythm-host.module.css";
 const KEYS: Record<string, RhythmKey> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
 
 /** ArrowJam on the shared screen. Runs from choosing the game until the menu; `epoch` counts restarts, which lead back to the song list. */
-export function RhythmHost({ players, away, session, epoch, roomCode, zoom }: { players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
+export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRest }: { onRest: (resting: boolean) => void; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null), showRef = useRef<Show | null>(null), pickRef = useRef<HTMLInputElement>(null), leadRef = useRef<string | null>(null), sessionPaused = useRef(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -76,6 +76,8 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom }: { 
       </li>;
     })}
   </ul>;
+  const resting = snap?.screen === "songs" || snap?.screen === "results";
+  useEffect(() => { onRest(resting); }, [resting, onRest]);
   const s = snap, first = s?.rows.filter(r => r.place === 1) ?? [];
   return <div className="absolute inset-0 p-4"
     onDragOver={e => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)}

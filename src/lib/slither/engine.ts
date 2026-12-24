@@ -1,6 +1,8 @@
 import type { Player, Point, SnakeState } from "../../types/socket";
 
 export const RULES = { radius: 10, spacing: 5, initialLength: 26, maxLength: 240, speed: 112, boostSpeed: 205, duration: 180, shield: 2.5 };
+/** Seconds the results stay, so a thumb still on the boost button can't wipe them. */
+export const RESULTS_PAUSE = 5;
 export type Orb = Point & { color: string; value: number; phase: number };
 export type Spark = Point & { vx: number; vy: number; life: number; color: string };
 export type Phase = "waiting" | "countdown" | "playing" | "finished";
@@ -19,6 +21,8 @@ export class SlitherEngine {
   remaining = RULES.duration;
   countdown = 3;
   phase: Phase = "waiting";
+  /** Seconds left before a rematch is allowed. */
+  pause = 0;
   food: Orb[] = [];
   particles: Spark[] = [];
   feed: { text: string; color: string; until: number }[] = [];
@@ -29,7 +33,7 @@ export class SlitherEngine {
     const extra = Math.max(0, this.snakes.size - 4);
     this.width = 1200 + extra * 100;
     this.height = 750 + extra * 62.5;
-    this.time = 0; this.remaining = RULES.duration; this.countdown = 3;
+    this.time = 0; this.remaining = RULES.duration; this.countdown = 3; this.pause = 0;
     this.phase = this.snakes.size ? "countdown" : "waiting";
     this.food = []; this.particles = []; this.feed = [];
     for (const snake of this.snakes.values()) {
@@ -37,6 +41,12 @@ export class SlitherEngine {
       this.spawn(snake);
     }
     this.replenish();
+  }
+  /** Starts the next round from the results; false when it is too soon or a round is running. */
+  rematch() {
+    if (this.phase !== "finished" || this.pause > 0) return false;
+    this.reset();
+    return true;
   }
 
   spawn(snake: SnakeState) {
@@ -100,7 +110,7 @@ export class SlitherEngine {
       if (this.snakes.size) this.reset();
       return;
     }
-    if (this.phase === "finished") return;
+    if (this.phase === "finished") { this.pause = Math.max(0, this.pause - dt); return; }
     if (!this.snakes.size) { this.phase = "waiting"; return; }
     if (this.phase === "countdown") {
       this.countdown -= dt;
@@ -108,7 +118,7 @@ export class SlitherEngine {
       return;
     }
     this.remaining = Math.max(0, this.remaining - dt);
-    if (this.remaining <= 0) { this.phase = "finished"; return; }
+    if (this.remaining <= 0) { this.phase = "finished"; this.pause = RESULTS_PAUSE; return; }
     const alive = [...this.snakes.values()].filter(s => !s.isDead);
     for (const s of alive) {
       s.shield = Math.max(0, s.shield - dt);

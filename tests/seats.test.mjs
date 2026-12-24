@@ -32,9 +32,17 @@ test('a dropped phone keeps its seat, an expired or left seat is freed, and keys
     event = once(host, 'player_left', e => e.playerId === pc.id); c.emit('player_leave', {}); await event;
     event = once(c, 'join_success'); c.emit('player_join', { roomCode: '4321', playerName: 'Again' }); await event;
     event = once(c, 'dash_status'); host.emit('dash_status', { playerId: c.id }); await event;
-    // Expired seats are released, and resuming one fails quietly.
+    // An expired seat is free for others, but its guest is remembered: same player, name and colour.
     event = once(host, 'player_left', e => e.playerId === pa.id); a3.disconnect(); await event;
-    const late = await connect(); event = once(late, 'join_error'); late.emit('player_join', { roomCode: '4321', playerKey: K(1), tabKey: K(9), resume: true }); assert.equal((await event).resume, true);
+    const [, returned] = await join({ playerName: undefined, playerKey: K(1), tabKey: K(9), resume: true });
+    assert.deepEqual([returned.id, returned.name, returned.color], [pa.id, pa.name, pa.color]);
+    event = once(host, 'player_left', e => e.playerId === pa.id); clients.at(-1).disconnect(); await event;
+    const [, other] = await join({ playerName: undefined, playerKey: K(6), tabKey: K(6) }); assert.equal(other.name, 'Player 1');
+    // Left on one page and joined on another one of the same phone: two different players.
+    const [first, pf] = await join({ playerKey: K(8), tabKey: K(8) }); event = once(host, 'player_left', e => e.playerId === pf.id); first.emit('player_leave', {}); await event;
+    const [, second] = await join({ playerKey: K(8), tabKey: K(2) }); assert.notEqual(second.id, pf.id);
+    // A phone nobody knows can't resume.
+    const late = await connect(); event = once(late, 'join_error'); late.emit('player_join', { roomCode: '4321', playerKey: K(7), tabKey: K(7), resume: true }); assert.equal((await event).resume, true);
     assert.ok(!seen.some(line => line.includes(K(1)) || line.includes(K(3))));
   } finally { for (const s of clients) s.disconnect(); server.kill(); }
 });

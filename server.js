@@ -4,20 +4,11 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { networkInterfaces } from "os";
+import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
-
-function getLanIp() {
-  const nets = networkInterfaces();
-  for (const ifaces of Object.values(nets)) {
-    for (const iface of ifaces ?? []) {
-      if (iface.family === "IPv4" && !iface.internal) return iface.address;
-    }
-  }
-  return "localhost";
-}
 
 // ─── In-memory room registry ─────────────────────────────────────────────────
 // rooms[roomCode] = {
@@ -135,12 +126,23 @@ function hostBack(socket, roomCode, room) {
 function removePlayer(roomCode, room, playerId) {
   const player = room.players.get(playerId);
   if (!player) return;
-  clearTimeout(room.seats.get(playerId).timer);
+  const seat = room.seats.get(playerId);
+  clearTimeout(seat.timer);
+  if (seat.playerKey) { // The oldest one goes when there are too many: nobody may fill the memory.
+    room.past.delete(seat.playerKey); room.past.set(seat.playerKey, player);
+    if (room.past.size > 32) room.past.delete(room.past.keys().next().value);
+  }
   room.players.delete(playerId); room.seats.delete(playerId);
   if (room.leadId === playerId) room.leadId = null;
   broadcast(room);
   console.log(`[P] ${player.name} left room ${roomCode}`);
   io.to(room.hostSocketId).emit("player_left", { playerId, totalPlayers: room.players.size });
+}
+// "Player 3": the lowest number nobody in the room has.
+function freeName(room) {
+  const taken = new Set([...room.players.values()].map(p => p.name));
+  let n = 1; while (taken.has(`Player ${n}`)) n++;
+  return `Player ${n}`;
 }
 function findSeat(room, playerKey, tabKey) {
   if (!isKey(playerKey)) return null;
@@ -178,6 +180,7 @@ io.on("connection", (socket) => {
       leadId: null,
       players: new Map(),
       seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
+      past: new Map(), // playerKey → player whose seat ran out or who left
       currentGame: null,
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
         // The server restarted under a running game: the screen tells which one was lost.
@@ -223,7 +226,11 @@ io.on("connection", (socket) => {
       io.to(room.hostSocketId).emit("player_back", { playerId: seatId });
       return;
     }
-    if (resume) { socket.emit("join_error", { message: "Your seat was released. Join again.", resume: true }); return; }
+    // The seat ran out, but the guest is known: they come back as the same player, with the same colour if it is free.
+    const known = isKey(playerKey) && room.past.get(playerKey);
+    // Not while another open page still has that id: it left the room, but may join again.
+    const before = known && !room.players.has(known.id) && (known.id === socket.id || !io.sockets.sockets.has(known.id)) ? known : null;
+    if (resume && !before) { socket.emit("join_error", { message: "Your seat was released. Join again.", resume: true }); return; }
     if (room.players.size >= 8) { // A held seat gives way to someone who is here.
       for (const [id, seat] of room.seats) if (!seat.socketId) { removePlayer(roomCode, room, id); break; }
     }
@@ -231,18 +238,19 @@ io.on("connection", (socket) => {
       socket.emit("join_error", { message: "This room is full (8 players). Wait for a spot to open." });
       return;
     }
-    const playerIndex = room.players.size;
+    const colors = PLAYER_COLORS.filter(color => ![...room.players.values()].some(p => p.color === color));
+    const id = before?.id ?? socket.id;
     const player = {
-      id: socket.id,
-      name: typeof playerName === "string" && playerName.trim() ? playerName.trim().slice(0, 16) : `Player ${playerIndex + 1}`,
-      color: PLAYER_COLORS.find(color => ![...room.players.values()].some(p => p.color === color)),
+      id,
+      name: typeof playerName === "string" && playerName.trim() ? playerName.trim().slice(0, 16) : before?.name ?? freeName(room),
+      color: colors.includes(before?.color) ? before.color : colors[0],
       joinedAt: Date.now(),
     };
 
-    room.players.set(socket.id, player);
-    room.seats.set(socket.id, { playerKey: isKey(playerKey) ? playerKey : null, tabKey, socketId: socket.id, timer: null });
-    socket.data.playerId = socket.id;
-    socket.join([roomCode, socket.id]);
+    room.players.set(id, player);
+    room.seats.set(id, { playerKey: isKey(playerKey) ? playerKey : null, tabKey, socketId: socket.id, timer: null });
+    socket.data.playerId = id;
+    socket.join([roomCode, id]);
 
     // Tag the socket so we can find its room on disconnect
     socket.data.roomCode = roomCode;
@@ -546,9 +554,8 @@ io.on("connection", (socket) => {
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 httpServer.listen(PORT, HOST, () => {
-  const lan = getLanIp();
-  console.log(`\n🎮 NexusPlay Socket.io server`);
-  console.log(`   Local:   http://localhost:${PORT}`);
-  console.log(`   Network: http://${lan}:${PORT}  ← phones connect here`);
-  console.log(`   Health:  http://localhost:${PORT}/health\n`);
+  const lan = lanIp(networkInterfaces(), process.env.LAN_IP);
+  console.log(`\n🎮 Game server ready on port ${PORT} (check: http://localhost:${PORT}/health)`);
+  console.log(`   Phones reach this computer at ${lan}. Not right? Start with LAN_IP=<address>.`);
+  console.log(`   Open the TV page on port 3000, not this one: http://localhost:3000\n`);
 });

@@ -84,6 +84,8 @@ export class Show {
     if (this.paused) return;
     if (here) void this.wake();
     if (this.screen === "fix" && key === "ok" && this.current()?.id === "tap") { this.tap(); return; }
+    // Start and Skip stand side by side.
+    if (this.screen === "setup" && this.stage === "intro") key = key === "left" ? "up" : key === "right" ? "down" : key;
     const lists = [this.items(), this.side()], list = lists[this.col];
     if (key === "left" || key === "right") { const c = key === "left" ? 0 : 1; if (lists[c].length && c !== this.col) { if (this.col === 0) this.last = this.row; this.col = c; this.row = c ? 0 : this.last; } }
     else if (key === "ok") { const item = this.current(); if (item && !item.off) this.press(item.id, here); return; }
@@ -297,7 +299,7 @@ export class Show {
     const running = this.screen === "play" && !this.held && this.deck.playing;
     return {
       playerId: id, screen: this.screen, level: track?.level ?? this.level(id), shift: this.shifts.get(id) ?? 0, playing: Boolean(track), queue: this.lineup.place(id), lead,
-      focus: focus?.label ?? "", hint: focus?.hint ?? "", song: this.screen === "songs" ? "" : this.song.title, live: running || (this.screen === "setup" && this.stage === "run"), countdown: this.countdown,
+      focus: focus?.label ?? "", hint: focus?.hint ?? "", song: this.screen === "songs" ? "" : this.song.title, live: running || (this.screen === "setup" && this.stage === "run"), countdown: this.countdown, setUp: this.screen === "setup" && this.stage === "done",
       score: track?.score ?? row?.score ?? 0, combo: track?.combo ?? 0, verdict: track?.last?.verdict ?? null, beats: track ? track.counts.PERFECT + track.counts.GREAT + track.counts.GOOD + track.counts.MISS : this.errors[id]?.length ?? 0,
       place: row?.place ?? 0, players: this.rows.length, accuracy: track?.accuracy ?? row?.accuracy ?? 0, best: row?.best ?? 0, out: row?.next === "line",
     };

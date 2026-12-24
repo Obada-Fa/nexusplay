@@ -27,8 +27,8 @@ export function DashController({ player, roomCode, status }: { player: Player; r
         <p className="text-sm text-white/70 mt-1">after {status.round} round{status.round === 1 ? "" : "s"}</p>
         <button disabled={!status.canRematch} onClick={() => getSocket().emit("respawn_request", { roomCode })} className="hidden landscape:block mt-4 w-[260px] py-4 rounded-2xl font-black text-lg uppercase bg-red-500 disabled:opacity-40">Rematch</button>
       </div>
-      <ol className="w-full max-w-[300px] grid gap-1">
-        {status.table.map((p, i) => <li key={i} className="flex items-center gap-2 rounded-lg bg-white/[0.06] px-3 py-1.5 landscape:py-0.5 text-sm font-bold">
+      <ol className="w-full max-w-[300px] grid gap-1 landscape:gap-0.5 [@media(max-height:600px)]:order-1">
+        {status.table.map((p, i) => <li key={i} className="flex items-center gap-2 rounded-lg bg-white/[0.06] px-3 py-1.5 landscape:py-0 text-sm font-bold">
           <i className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: p.color }} /><span className="truncate flex-1 text-left">{p.name}</span><b className="tabular-nums">{p.wins}</b>
         </li>)}
       </ol>

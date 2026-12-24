@@ -25,6 +25,11 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C18 | Two of the eight player colours were teal, one emerald and one pale blue: hard to tell apart on a TV. | done: red, blue, yellow, green, violet, orange, white, pink | S |
 | C19 | A dropped phone held up READY for everybody in PolarBash and WormBlitz until its seat ran out (45 s). | done: nobody waits for it, and it is passed over in the queue | S |
 | C20 | Nobody knows how fast the games run on the owner's other computer. | ready to measure: `/host?fps=1`, steps in the README | S |
+| C21 | A late guest found no room code during PongArena and DashZone, and no QR code outside the menu. | done: code always in the header; QR, code and address in the pause menu, lobbies and results | S |
+| C22 | The QR code was light on dark and small: hard or impossible to scan for some phones. The address could be a Docker or VPN one. | done: dark on white, larger; Wi-Fi address first, `LAN_IP` to choose | S |
+| C23 | After 45 s away a guest came back as somebody new. | done: same player, name and free colour as long as the room exists; that match's score is gone | S |
+| C24 | `npm start` started only the pages. | done: `npm run party` builds and starts everything, `npm start` starts both | S |
+| C25 | The join form had to be scrolled on small or sideways phones. The TV didn't show who had joined. | done | S |
 | C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
 
 ## SlitherPlay
@@ -35,6 +40,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | S2 | Rematch only by clicking on the TV. | done: PLAY AGAIN on every phone, ENTER on the TV | S |
 | S3 | Joystick was 140 px and stuck to the screen edge. | done: up to 210 px with margins | S |
 | S4 | A crash says "Game over / DEFEATED" although you respawn after a moment. | done: "You crashed!", points kept, and a countdown | S |
+| S6 | A stray "Play again" wiped the results, and "Copy link" did nothing over plain http. | done: results stay 5 s; copying works there too | S |
 | S5 | Phone doesn't show your place in the ranking. | done: during play, after a crash and at the end | S |
 
 ## PongArena
@@ -68,6 +74,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | B1 | READY button was a sliver, and cut off in landscape. | done: whole at 844×340 and 740×320, also with a home indicator | S |
 | B2 | Every phone showed stage arrows, but only the first player's worked. | done: hidden for the others | S |
 | B3 | Player cards overlap the bottom edge of the ice a little. | done: the ice stays above the cards and below the clock | S |
+| B5 | Bears had the colour of their place, not of the player. | done; white becomes grey-blue on the ice, computer bears take free colours | S |
 | B4 | After falling in you wait up to a minute with nothing to do. | open, question 5 | M |
 
 ## WormBlitz
@@ -88,6 +95,8 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 |---|------|--------|------|
 | A1 | Swipe arrows in time with the music, 1–4 at once, more take turns, own music files with automatic arrows. | done | L |
 | A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
+| A8 | In "Set up this TV", the remote's right arrow didn't reach Skip. | done | S |
+| A9 | With eight phones one person swaps per song, so the last in line waits four songs. | open, question 6 | S |
 | A3 | Own files must be chosen again after the TV page reloads. The browser can remember them on localhost after one click. | open | S |
 | A4 | Songs can't be removed from or sorted in the list. | open | S |
 | A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |

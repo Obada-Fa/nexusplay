@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const source = ts.transpileModule(readFileSync(new URL('../src/lib/slither/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ES2020 } }).outputText;
-const { SlitherEngine, createSnake, RULES } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { SlitherEngine, createSnake, RULES, RESULTS_PAUSE } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 function setup(n = 2) {
   let seed = 17;
   const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -69,4 +69,13 @@ test('eight-player full round stays finite and bounded', () => {
   }
   assert.equal(game.phase, 'finished'); assert.ok(game.food.length <= 650); assert.ok(game.particles.length <= 300);
   for (const s of snakes) { assert.ok(s.segments.length <= 240); assert.ok(s.segments.every(p => Number.isFinite(p.x + p.y))); }
+});
+test('the results stay for a moment, and only then a rematch starts', () => {
+  const p = { id: 'a', name: 'A', color: '#fff' };
+  const game = new SlitherEngine(new Map([['a', createSnake(p)]])); game.reset();
+  assert.equal(game.rematch(), false);
+  game.phase = 'playing'; game.remaining = 0.01; game.step(1 / 60); assert.equal(game.phase, 'finished');
+  assert.equal(game.rematch(), false); assert.equal(game.phase, 'finished');
+  for (let i = 0; i <= RESULTS_PAUSE * 60; i++) game.step(1 / 60);
+  assert.equal(game.rematch(), true); assert.equal(game.phase, 'countdown');
 });

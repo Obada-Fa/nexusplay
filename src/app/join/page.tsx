@@ -425,14 +425,14 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
       {header}
       <div className="text-center">
         <p className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
-        <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} win` : "Nobody survived"}</h1>
+        <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} won` : "Nobody survived"}</h1>
       </div>
       {teamBars}
       <button disabled={!status.canRematch} onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase disabled:opacity-40" style={{ background: "#ffd23f", color: "#3a1a00" }}>Back to lobby</button>
     </>);
   }
 
-  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. {status.playing ? `${status.playing} are up.` : "Battle in progress."}</p></div>{teamBars}</>);
+  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. {status.playing ? `Up now: ${status.playing}.` : "Battle in progress."}</p></div>{teamBars}</>);
 
   if (!status.myTurn) {
     const myTeamAlive = status.teams.find(t => t.name === status.teamName)?.alive ?? 0;
@@ -580,12 +580,12 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   const place = snakeStatus && snakeStatus.players > 1 ? `${ordinal(snakeStatus.place)} of ${snakeStatus.players}` : "";
   // ── Round over and crash screens (snake only) ──────────────────────────
-  if (gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
-    return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 text-center px-6">
+  if (gameActive && gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
+    return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 landscape:gap-3 text-center px-6 [&>*]:shrink-0">
       <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">{snakeStatus.place === 1 && place ? `You win, ${player.name}!` : `Nice run, ${player.name}.`}</h1>
       <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus.score}</strong></div><div><span>ELIMINATIONS</span><strong>{snakeStatus.kills}</strong></div></div>
       <p className="text-sm text-white/60">{place ? `You finished ${place}.` : "Check the big screen for the results."}</p>
-      <button onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-emerald-300 text-[#09221b]">Play again</button>
+      <button disabled={snakeStatus.again > 0} onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl landscape:py-3 font-black text-lg uppercase bg-emerald-300 text-[#09221b] disabled:opacity-40">{snakeStatus.again ? `Play again in ${snakeStatus.again}` : "Play again"}</button>
     </div>;
   }
   if (dead) {
@@ -865,8 +865,8 @@ function JoinForm() {
   const { dot, label, ring } = statusConfig[connStatus];
 
   return (
-    <main className="h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']">
-      <div className="mb-8 text-center">
+    <main className="join-page h-[100dvh] overflow-y-auto flex flex-col items-center px-6 py-10 landscape:py-4 bg-[#06060e] [&>*]:shrink-0 before:m-auto before:content-[''] after:m-auto after:content-['']">
+      <div className="join-logo mb-8 text-center">
       <Link href="/host" className="absolute top-4 right-4 text-xs text-white/60 z-10">Use as host</Link>
         <p className="text-5xl mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.3)]">🎮</p>
         <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
@@ -875,12 +875,12 @@ function JoinForm() {
         <p className="text-white/60 text-xs mt-2 font-mono tracking-wider uppercase">Join Room</p>
       </div>
 
-      <div className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 ${ring}`}>
+      <div className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border mb-6 join-state ${ring}`}>
         <span className={`w-2 h-2 rounded-full ${dot}`} style={{ color: connStatus === "connected" ? "#34d399" : connStatus === "error" ? "#f87171" : "#fbbf24" }} />
         {label}
       </div>
 
-      <div className="w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
+      <div className="join-card-form w-full max-w-sm rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-7">
         <div className="mb-5">
           <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Name
@@ -889,10 +889,12 @@ function JoinForm() {
             type="text"
             maxLength={16}
             placeholder="Player"
+            autoComplete="nickname"
+            enterKeyHint="go"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-            className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3 text-white text-sm
+            className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-3 text-white text-base
               placeholder-white/40 focus:outline-none focus:border-violet-500/40 transition-all duration-200"
           />
         </div>
@@ -901,7 +903,7 @@ function JoinForm() {
           <label className="block text-[11px] font-mono uppercase tracking-[0.2em] text-white/60 mb-3">
             Room Code
           </label>
-          <div className="flex gap-3 justify-center">
+          <div className="flex gap-3 justify-center [&>input]:min-w-0">
             {[0, 1, 2, 3].map((i) => (
               <input
                 key={i}

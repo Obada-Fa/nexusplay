@@ -29,3 +29,5 @@
 .swap { font-size: 16px; color: #ffffffd0; }
 .sound { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 26px 40px; border-radius: 20px; background: #ffe66d; color: #14101f; display: flex; flex-direction: column; text-align: center; gap: 4px; font-size: 18px; } .sound b { font-size: 28px; font-weight: 900; }
 .note { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); max-width: 80%; padding: 10px 22px; border-radius: 14px; background: #2b3160; border: 1px solid #ffffff40; font-size: 16px; overflow-wrap: anywhere; }
+/* The QR card stands in this corner. */
+.columns aside .names { padding-right: 175px; }

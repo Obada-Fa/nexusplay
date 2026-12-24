@@ -25,6 +25,12 @@ export const RULES = {
 };
 export const HALF = (RULES.tiles * RULES.tile) / 2;
 export const BEAR_COLORS = ["#ff5d5d", "#4db8ff", "#ffd23f", "#5ee07a"];
+// Computer bears take what the people on the ice don't have.
+const CPU_COLORS = [...BEAR_COLORS, "#b66dff", "#ff9416", "#ff6fd0", "#8495ab"];
+const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const apart = (a: string, b: string) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(...x.map((v, i) => v - y[i])); };
+/** White would vanish on the ice. */
+const onIce = (color: string) => Math.min(...rgb(color)) > 220 ? "#8495ab" : color;
 const AI_NAMES = ["Frosty", "Blizzard", "Nanook", "Kodiak"];
 
 export type Phase = "lobby" | "intro" | "countdown" | "playing" | "roundover" | "matchover";
@@ -96,6 +102,9 @@ export class PolarEngine {
     const bear = this.bears.find(b => !b.playerId);
     if (!bear) { if (!this.waiting.some(p => p.id === player.id)) this.waiting.push(player); return false; }
     bear.playerId = player.id; bear.name = player.name; bear.ready = false; bear.input = null;
+    bear.color = onIce(player.color); // The colour they have in every game.
+    for (const cpu of this.bears) if (!cpu.playerId && this.bears.some(b => b !== cpu && apart(b.color, cpu.color) < 90))
+      cpu.color = CPU_COLORS.find(c => this.bears.every(b => b === cpu || apart(b.color, c) >= 90)) ?? cpu.color;
     return true;
   }
   removePlayer(id: string) {
@@ -517,7 +526,7 @@ export class PolarEngine {
     const b = this.bySlotPlayer(id);
     return {
       playerId: id, phase: this.phase, stage: this.stageInfo.name, round: this.round, clock: Math.ceil(this.clock),
-      seated: !!b, queue: this.waiting.findIndex(p => p.id === id) + 1, soon: this.upNext.some(p => p.id === id), slot: b?.slot ?? -1, color: b?.color ?? "#888", cls: b?.cls ?? "allround",
+      seated: !!b, queue: this.waiting.findIndex(p => p.id === id) + 1, soon: this.upNext.some(p => p.id === id), slot: b?.slot ?? -1, color: b?.color ?? this.waiting.find(p => p.id === id)?.color ?? "#888", cls: b?.cls ?? "allround",
       alive: b?.alive ?? false, stamina: Math.round(b?.stamina ?? 0), power: (b?.power ?? 0) > 0,
       wins: b?.wins ?? 0, ready: b?.ready ?? false, countdown: Math.ceil(this.timer),
       roundWinner: this.roundWinner !== null ? this.bears[this.roundWinner].name : null,

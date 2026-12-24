@@ -57,3 +57,11 @@ test('WormBlitz with eight phones: the winner stays, three others make room', ()
   assert.deepEqual(g.snapshot().next, ['F', 'G', 'H']); assert.equal(g.status('e').soon, false); assert.equal(g.status('h').soon, true);
   g.toLobby(); assert.deepEqual(g.seatedHumans().map(h => h.player.id), ['d', 'f', 'g', 'h']); assert.equal(g.status('e').queue, 1); assert.equal(g.humans.length, 8);
 });
+test('PolarBash: people keep their own colour, white is darker on the ice, and computer bears look like nobody else', () => {
+  const g = new PolarEngine(); const color = id => g.bears.find(b => b.playerId === id)?.color;
+  const guests = [['a', '#FFE14D'], ['b', '#2ED573'], ['c', '#F1F5F9'], ['d', '#FF9416']].map(([id, c]) => ({ id, name: id, color: c, joinedAt: 0 }));
+  for (const [i, p] of guests.entries()) {
+    g.addPlayer(p); assert.equal(new Set(g.bears.map(b => b.color.toLowerCase())).size, 4, `after ${i + 1}`);
+    if (p.id !== 'c') assert.equal(color(p.id), p.color); else assert.notEqual(color('c'), p.color);
+  }
+});

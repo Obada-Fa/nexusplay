@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { SessionMenu } from "@/components/session-menu";
+import { JoinCard } from "@/components/join-card";
 import { GameIcon } from "@/components/game-icons";
 import { RhythmHost } from "@/components/rhythm-host";
 import { FpsReadout } from "@/components/fps-readout";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
-import QRCode from "qrcode";
+import { joinLink, type JoinLink } from "@/lib/join-link";
+import { copyText } from "@/lib/copy";
 import { GAMES } from "@/lib/games";
 import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
@@ -82,9 +84,8 @@ export default function HostPage() {
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [joinUrl, setJoinUrl] = useState<string>("");
-  const [copyFeedback, setCopyFeedback] = useState(false);
+  const [join, setJoin] = useState<JoinLink | null>(null);
+  const [copied, setCopied] = useState<"" | "ok" | "failed">("");
   const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
   // Gallery state
@@ -111,7 +112,7 @@ export default function HostPage() {
   const slitherRef = useRef<SlitherEngine | null>(null);
   const accumulatorRef = useRef(0);
   const hudTimeRef = useRef(0);
-  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, feed: [] as string[] });
+  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, again: 0, feed: [] as string[] });
   const lastTimeRef = useRef<number>(0);
 
   const pongRef = useRef<PongEngine | null>(null);
@@ -119,6 +120,8 @@ export default function HostPage() {
   const dashBestRef = useRef(0);
   const [away, setAway] = useState<Player[]>([]);
   const awayRef = useRef(new Set<string>());
+  // PongArena, DashZone and ArrowJam say here when they show results or a menu; the other games have it in their HUD.
+  const [resting, setResting] = useState(false);
   const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
@@ -131,7 +134,7 @@ export default function HostPage() {
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
   const slitherAgain = useCallback(() => {
-    slitherRef.current?.reset();
+    if (!slitherRef.current?.rematch()) return;
     getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
   }, []);
 
@@ -139,32 +142,7 @@ export default function HostPage() {
   useEffect(() => {
     if (!roomCode) return;
     let stale = false;
-    async function buildJoinUrl() {
-      let host = window.location.hostname;
-      // Only swap in the LAN IP when the host page was opened on this machine;
-      // if it was opened via a LAN/Tailscale address, phones can use that same address.
-      if (host === "localhost" || host === "127.0.0.1") {
-        try {
-          const res = await fetch("/api/local-ip");
-          const data = await res.json();
-          if (data.ip && data.ip !== "localhost") host = data.ip;
-        } catch {
-          // Fallback
-        }
-      }
-      if (stale) return;
-      const target = new URL("/join", window.location.origin);
-      target.hostname = host;
-      target.searchParams.set("code", roomCode);
-      const url = target.toString();
-      setJoinUrl(url);
-      QRCode.toDataURL(url, {
-        width: 200,
-        margin: 2,
-        color: { dark: "#ffffff", light: "#1a1a2e" },
-      }).then(image => { if (!stale) setQrDataUrl(image); });
-    }
-    buildJoinUrl();
+    void joinLink(roomCode).then(link => { if (!stale) setJoin(link); });
     return () => { stale = true; };
   }, [roomCode]);
 
@@ -394,14 +372,14 @@ export default function HostPage() {
     renderSlither(ctx, game, canvas.width / dpr, canvas.height / dpr, timestamp / 1000);
     if (timestamp - hudTimeRef.current > 100) {
       hudTimeRef.current = timestamp;
-      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), feed: game.feed.map(f => f.text) });
+      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), again: Math.ceil(game.pause), feed: game.feed.map(f => f.text) });
       const ranking = game.rankings();
       setLeaderboard(ranking.map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
       ranking.forEach((s, i) => getSocket().emit("slither_status", {
         playerId: s.player.id, phase: game.phase, remaining: Math.ceil(game.remaining), score: s.bank,
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
         boost: Math.max(0, Math.min(100, (s.targetLength - 26) / 60 * 100)),
-        place: i + 1, players: ranking.length,
+        place: i + 1, players: ranking.length, again: Math.ceil(game.pause),
       }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));
@@ -447,6 +425,7 @@ export default function HostPage() {
       if (dash) { renderDash(ctx, dash, canvas.width, canvas.height); dashBestRef.current = dash.best; }
       if (ts - sentAt > 100) {
         sentAt = ts;
+        setResting(pong ? pong.phase === "over" : dash!.phase === "matchover" || dash!.canRetry);
         const sock = getSocket();
         for (const id of playersRef.current.keys()) {
           if (pong) sock.emit("pong_status", pong.status(id));
@@ -668,10 +647,10 @@ export default function HostPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeGame]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(joinUrl);
-    setCopyFeedback(true);
-    setTimeout(() => setCopyFeedback(false), 2000);
+  const handleCopy = async () => {
+    if (!join) return;
+    setCopied(await copyText(join.url) ? "ok" : "failed");
+    setTimeout(() => setCopied(""), 2000);
   };
 
   const handleGalleryBack = () => command("menu");
@@ -708,9 +687,17 @@ export default function HostPage() {
     return () => window.removeEventListener("keydown", key);
   }, [activeGame, session, roomCode]);
 
+  const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
+    : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
+    : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
+    : resting;
+  // A full house needs no invitation, unless someone lost their connection and wants back in.
+  const inviting = activeGame !== null && link === "ok" && (session?.paused || breather) && (playerCount < 8 || away.length > 0);
+
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
       {session && <SessionMenu state={session} enabled command={command} zoom={hudZoom} />}
+      {inviting && join && <JoinCard link={join} roomCode={roomCode} zoom={hudZoom} />}
       {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
         <div className="session-panel" style={{ zoom: hudZoom }}>
           <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
@@ -722,7 +709,7 @@ export default function HostPage() {
       <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
         {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
         {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
-        {away.map(p => <div key={p.id}><i style={{ background: p.color }} /><b>{p.name}</b> lost connection. Seat held…</div>)}
+        {away.length > 0 && <div>{away.map(p => <span key={p.id} className="away-name"><i style={{ background: p.color }} /><b>{p.name}</b></span>)} lost connection. {away.length > 1 ? "Seats" : "Seat"} held…</div>}
       </div>
       {/* ── Console status bar ─────────────────────────────────────────── */}
       <header style={{ zoom: hudZoom }} className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
@@ -734,11 +721,9 @@ export default function HostPage() {
           <span className="text-xs bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
             Host
           </span>
-          {!activeGame && (
-            <span className="text-xs text-white/70 font-mono tracking-widest ml-4">
-              ROOM {roomCode}
-            </span>
-          )}
+          <span className="text-sm text-white font-bold font-mono tracking-widest ml-4">
+            ROOM {roomCode}
+          </span>
         </div>
 
         <div className="flex items-center gap-4">
@@ -772,7 +757,7 @@ export default function HostPage() {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -877,7 +862,7 @@ export default function HostPage() {
                   <span className="slither-eyebrow">{snakeHud.phase === "finished" ? "THE GARDEN HAS A CHAMPION" : "SMALL ARENA. BIG RIVALRIES."}</span>
                   <h2>{snakeHud.phase === "countdown" ? snakeHud.countdown : snakeHud.phase === "waiting" ? "Your crew. Your arena." : `${leaderboard[0]?.name ?? "Nobody"} wins!`}</h2>
                   <p>{snakeHud.phase === "finished" ? "Collected points survive every crash. Ready for a rematch?" : snakeHud.phase === "waiting" ? `Join room ${roomCode} on your phone. Best with 2–4 friends, room for 8.` : "Eat glowing orbs. Avoid the edge and other snakes. You can cross your own tail."}</p>
-                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button onClick={slitherAgain}>Play another round ↵</button></>}
+                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button disabled={snakeHud.again > 0} onClick={slitherAgain}>{snakeHud.again ? `Play another round in ${snakeHud.again}` : "Play another round ↵"}</button></>}
                 </div>
               </div>}
             </>
@@ -931,14 +916,18 @@ export default function HostPage() {
           </div>
 
           <footer className="nx-dock">
+            <div>
+            {Boolean(session?.players.length) && <div className="nx-people">{session!.players.map(p => <span key={p.id} className={p.here ? "" : "away"}><i style={{ background: p.color }} />{p.name}</span>)}</div>}
             <div className="nx-hint">← → browse · ENTER play · {session?.controllerName ? <>main remote: <b>{session.controllerName}</b></> : "or use your phone as the remote"}</div>
+            </div>
             <div className="nx-room">
               <div>
                 <span>ROOM</span>
                 <strong>{roomCode}</strong>
-                <button onClick={handleCopy}>{copyFeedback ? "✓ Copied" : "Copy link"}</button>
+                <small>{join?.address}</small>
+                <button onClick={handleCopy}>{copied === "ok" ? "✓ Copied" : copied ? "Didn't work" : "Copy link"}</button>
               </div>
-              {qrDataUrl ? <img src={qrDataUrl} alt={`QR ${roomCode}`} /> : <i />}
+              {join ? <img src={join.qr} alt={`QR ${roomCode}`} /> : <i />}
             </div>
           </footer>
         </div>
@@ -1020,7 +1009,7 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
       {h.phase === "gameover" && <div className="worms-overlay">
         <div className="worms-modal">
           <span className="worms-eyebrow">BATTLE OVER</span>
-          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} win!` : "Mutual destruction!"}</h2>
+          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} ${h.teams[h.winner].kind === "cpu" ? "win" : "wins"}!` : "Mutual destruction!"}</h2>
           <div className="worms-podium">
             {[...h.teams].sort((a, b) => b.alive - a.alive || b.hp - a.hp || b.kills - a.kills).map(t => <div key={t.idx}><b style={{ color: t.color }}>{t.name}</b><span>{t.alive} alive · {t.kills} kill{t.kills === 1 ? "" : "s"} · {t.dealt} dmg</span></div>)}
           </div>
