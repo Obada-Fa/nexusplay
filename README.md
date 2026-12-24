@@ -35,7 +35,7 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   still the same player with the same name, but the score of that match is gone.
 - Score of the evening: every finished game with at least two people gives points. The TV shows them when you
   come back from such a game, and under **Scores** in the menu. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
-  with last place. **Score** on the main remote (in the menu) hides it or starts a new evening. The TV's browser remembers it, and
+  with last place. **Scores** in the menu of the main remote (☰) hides it or starts a new evening. The TV's browser remembers it, and
   12 hours after the last game a new evening starts by itself.
 - Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.
   One volume counts for all games: **M**, **+** and **−** on the TV, or the speaker button on the main remote. The TV remembers it.

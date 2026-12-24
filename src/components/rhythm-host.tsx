@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
-import type { Board, Side } from "@/lib/evening";
+import type { Side } from "@/lib/evening";
 import { SETUP, Show, type Item, type Snapshot } from "@/lib/rhythm/show";
 import { LEVELS } from "@/lib/rhythm/types";
 import { sound } from "@/lib/sound/console";

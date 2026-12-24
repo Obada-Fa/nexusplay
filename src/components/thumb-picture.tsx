@@ -48,7 +48,7 @@ const PADS: Record<string, () => React.ReactNode> = {
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
-    <rect x="6" y="6" width="388" height="196" rx="34" fill="#0c0a14" stroke="#ffffffb0" strokeWidth="6" />
+    <rect x="6" y="6" width="388" height="196" rx="34" fill="#0c0a14" stroke="var(--np-ink)" strokeWidth="6" />
     <rect x="22" y="20" width="356" height="168" rx="20" fill="color-mix(in srgb, var(--gc) 16%, #0a0912)" />
     <g clipPath="url(#thumbs)">{PADS[game]?.()}</g>
   </svg>;

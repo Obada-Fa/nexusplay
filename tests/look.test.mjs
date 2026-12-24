@@ -7,6 +7,7 @@ import { ahead, turn } from '../src/look/shelf.ts';
 import { fitLines, fitText, LINE } from '../src/look/fit.ts';
 import { firstThatFits, message } from '../src/look/status.ts';
 import { podium } from '../src/look/podium.ts';
+import { ENTRIES, question } from '../src/look/pause.ts';
 
 const source = path => readFileSync(new URL(`../src/look/${path}`, import.meta.url), 'utf8');
 
@@ -55,4 +56,18 @@ test('scores: the first on the dock, two who are level both, and with more of th
   const rows = (...points) => points.map((p, i) => ({ name: `P${i}`, points: p, place: points.indexOf(p) + 1 })), look = (...points) => { const { top, points: n, rest } = podium(rows(...points)); return [top, n, rest.map(r => r.place)]; };
   assert.deepEqual(look(), [['No points yet'], 0, []]); assert.deepEqual(look(10), [['P0'], 10, []]); assert.deepEqual(look(42, 36, 31, 31), [['P0'], 42, [2, 3, 3]]);
   assert.deepEqual(look(20, 20, 9), [['P0', 'P1'], 20, [3]]); assert.deepEqual(look(20, 20, 20, 9), [['3 in the lead'], 20, [1, 1, 1, 4]]);
+});
+
+test('pause: the entries are in the order the server counts, and only the two that end a game ask first', () => {
+  const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.deepEqual(ENTRIES.map(([action]) => action), JSON.parse(server.match(/\["resume",[^\]]*\]/)[0]));
+  assert.equal(question(null), null);
+  assert.deepEqual(question('restart'), { title: 'Restart game?', yes: 'Yes, restart game' });
+  assert.deepEqual(question('lobby'), { title: 'Return to lobby?', yes: 'Yes, return to lobby' });
+});
+
+test('the look stays out of the games: its rules for buttons and headings would win from theirs', () => {
+  const page = readFileSync(new URL('../src/app/join/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /className=\{`np-unit \$\{look\.shell\} \$\{look\.unit\}`\}/);
+  assert.match(page, /session\?\.gameName && !card \? look\.dark : look\.look/);
 });

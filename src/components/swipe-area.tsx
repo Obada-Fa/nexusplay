@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { getSocket } from "@/lib/socket";
 import { MenuSwipe } from "@/lib/rhythm/menu-swipe";
 import { ARM } from "@/lib/swipe-menu";
@@ -56,13 +56,12 @@ const uncovered = (el: HTMLElement) => [...document.querySelectorAll('[role="dia
 export function SwipeArea({ screen, label, dirs, names, press, focus, children }: {
   screen: string; label: string; dirs: Dir[]; names: Partial<Record<RhythmKey, string>>; press: (key: RhythmKey) => void; focus?: boolean; children: React.ReactNode;
 }) {
-  const area = useRef<HTMLDivElement>(null), now = useRef({ dirs, press }), since = useRef(Infinity), count = useRef(0);
-  const [mark, setMark] = useState<{ key: RhythmKey; n: number } | null>(null);
+  const area = useRef<HTMLDivElement>(null), now = useRef({ dirs, press }), since = useRef(Infinity);
   useEffect(() => { now.current = { dirs, press }; });
   useEffect(() => { since.current = performance.now(); }, [screen]);
   const send = useCallback((key: RhythmKey) => {
     if (key === "ok" ? performance.now() - since.current < ARM : !now.current.dirs.includes(key)) return;
-    now.current.press(key); navigator.vibrate?.(8); setMark({ key, n: ++count.current });
+    now.current.press(key); navigator.vibrate?.(8);
   }, []);
   useSwipeFingers(area, screen, send, uncovered);
   useStayOnPage();
@@ -70,8 +69,6 @@ export function SwipeArea({ screen, label, dirs, names, press, focus, children }
 
   return <div ref={area} className={styles.area} tabIndex={0} role="application" aria-label={label}
     onKeyDown={e => { const key = KEY_OF[e.key]; if (!key || (key === "ok" && (e.repeat || e.target !== e.currentTarget))) return; e.preventDefault(); send(key); }}>
-    {dirs.map(dir => <i key={dir} className={`${styles.edge} ${styles[dir]}`} aria-hidden><Chevron dir={dir} /></i>)}
-    {mark && <div key={mark.n} className={styles.flash} aria-hidden>{mark.key === "ok" ? <b>OK</b> : <Chevron dir={mark.key} size={160} />}</div>}
     <div className={styles.content} aria-live="polite">{children}</div>
     {/* For screen readers, which keep swipes for themselves. */}
     <div className={styles.unseen}>{(Object.entries(names) as [RhythmKey, string][]).map(([key, name]) => <button key={key} tabIndex={-1} onClick={() => send(key)}>{name}</button>)}</div>

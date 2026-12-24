@@ -21,11 +21,11 @@
 1. Type `npm start`: the same without building, ready in a few seconds. Never start it twice.
 2. Open `http://localhost:3000`, click once, press F11.
 3. Join with your own phone **first**: the first phone is the main remote.
-4. Yesterday's points still there? On your phone: **Score**, **Start a new evening**, **Yes, back to 0**.
+4. Yesterday's points still there? On your phone: **☰**, **Scores**, **Start a new evening**, **Yes, back to 0**.
 
-**How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
+**How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 
-**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself. Choosing a game, the **☰ Menu** and the set-up of PolarBash, WormBlitz and Ghost House are swiped: swipe to choose, tap for OK; in the ☰ Menu, left and right change the volume.
+**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **Menu ☰** (resume, restart, return to lobby), change the TV's volume, and between games, under **☰**: hide or reset the **Scores**, and **Pass the remote** to somebody else. If that phone disappears, the next player gets the remote by itself. Choosing a game, the **Menu ☰** and the set-up of PolarBash, WormBlitz and Ghost House are swiped: swipe to choose, tap for OK; in the Menu ☰, left and right change the volume.
 
 ## Another computer as the TV
 
@@ -70,11 +70,11 @@ What is different:
 |---|---|
 | Phone can't open the page | Same Wi-Fi, not the guest Wi-Fi; mobile data and VPN off. Then **Phone can't connect?** on the TV. |
 | Phone: "can't reach the game" | Check the Wi-Fi, and that the window with `npm start` is still open. If both are fine, the firewall blocks port 3001. |
-| Phone locked or closed | Unlock it, or scan the code again and press **Join Game**: same name and colour. Within 45 seconds the score of that game is kept too. |
+| Phone locked or closed | Unlock it, or scan the code again and press **Join**: same name and colour. Within 45 seconds the score of that game is kept too. |
 | "This room is full" | 8 phones is the most. Who stops presses **Leave** in the menu. |
 | TV: "Sound is off" | Click once on the page. Still quiet: press **M**, then check the TV's own volume. |
 | TV page closed, frozen | Open `http://localhost:3000` again within 2 minutes. Everybody is still in; only the running game stops. |
-| TV: "Lost the game server" | Press Ctrl+C in the window and type `npm start` again. Everybody returns by themselves. The running game is lost, and the main remote may move: **Pass remote**. |
+| TV: "Lost the game server" | Press Ctrl+C in the window and type `npm start` again. Everybody returns by themselves. The running game is lost, and the main remote may move: **☰**, **Pass the remote**. |
 | `address already in use` when starting | It is already running in another window. Use that one. |
 | Phone: "can't open Tower Tumble", other games work | The firewall blocks port 8090. Test: `http://<address>:8090/health` on the phone must show `"ok":true`. |
 | Tower Tumble's tile is grey | It says why. Usually: start again with `npm run party`. The other games work without it. |
@@ -82,4 +82,4 @@ What is different:
 | Tower Tumble waits for somebody who isn't ready | **Start now** at the top of the main remote, or **Enter** on the TV's keyboard. If nobody on one side is there, the computer plays it. |
 | TV: other room, 0 players | The game is open in two tabs. Close the new one. |
 | Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
-| A game takes too long | **☰ Menu**, swipe to **Return to lobby**, tap, swipe to **Yes**, tap. |
+| A game takes too long | **Menu ☰**, swipe to **Return to lobby**, tap, swipe to **Yes**, tap. |

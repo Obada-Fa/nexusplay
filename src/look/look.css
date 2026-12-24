@@ -28,6 +28,9 @@
   --np-text: calc(48 * var(--np-u));  /* the smallest text on a TV */
 }
 
+/* The browser colours what lies beside and below a phone's page like this: next to the notch, under its own bars. */
+html:has([data-np="phone"]), html:has([data-np="phone"]) body { background: var(--np-ground); }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --np-move: 0ms; }
 }

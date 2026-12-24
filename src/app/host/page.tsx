@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
-import { SessionMenu } from "@/components/session-menu";
 import { JoinCard } from "@/components/join-card";
 import { RhythmHost } from "@/components/rhythm-host";
 import { TowerHost } from "@/components/tower-host";
 import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
-import { RulesCard } from "@/components/rules-card";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
 import { TvBar } from "@/look/tv-bar";
+import { TvMoved, TvPause } from "@/look/tv-pause";
+import { TvRules } from "@/look/tv-rules";
 import { TvHome } from "@/look/tv-home";
 import { turn as around } from "@/look/shelf";
 import type { Happening } from "@/look/status";
@@ -733,11 +733,13 @@ export default function HostPage() {
       if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
+      const turn = session?.paused && !session.confirm ? ({ ArrowLeft: "down", ArrowRight: "up" } as const)[e.key as "ArrowLeft"] : undefined;
+      if (turn) { e.preventDefault(); turnSound(turn); }
       if (action) { e.preventDefault(); getSocket().emit("remote_command", { roomCode, action }); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, card, session, roomCode]);
+  }, [activeGame, card, session, roomCode, turnSound]);
 
   const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
@@ -751,15 +753,9 @@ export default function HostPage() {
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session && <SessionMenu state={session} enabled command={command} turn={turnSound} zoom={hudZoom} />}
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} zoom={hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
-      {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
-        <div className="session-panel" style={{ zoom: hudZoom }}>
-          <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
-          <p>Only one screen can show the room. The players stay seated.</p>
-          <button autoFocus onClick={() => { setLink("lost"); getSocket().connect(); }}>Use this screen instead</button>
-        </div>
-      </div>}
+      {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
@@ -884,7 +880,7 @@ export default function HostPage() {
           </div>
         </div>
       ) : card !== null && (
-        <RulesCard game={GAMES[card]} players={playerCount} lead={session?.controllerName ?? ""} held={paused} zoom={hudZoom} backdrop={`/games/${GAMES[card].id}.webp`} onDone={endCard} />
+        <TvRules game={GAMES[card]} players={playerCount} held={paused} onDone={endCard} />
       )}
     </main>
   );
