@@ -7,6 +7,7 @@ import { networkInterfaces } from "os";
 import { createHash } from "crypto";
 import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
+import { cleanDotsInput } from "./src/lib/dots/server.js";
 import { cleanGhostInput } from "./src/lib/ghost/server.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 
@@ -181,7 +182,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -327,7 +328,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 7) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 8) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -500,7 +501,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status", "rhythm_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);
@@ -617,6 +618,14 @@ io.on("connection", (socket) => {
     if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     const clean = cleanGhostInput(action);
     if (clean) io.to(room.hostSocketId).emit("player_ghost_input", { playerId: socket.data.playerId, action: clean });
+  });
+
+  // ── Dot World: orders from the phones ─────────────────────────────────────
+  socket.on("dots_input", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    const clean = cleanDotsInput(action);
+    if (clean) io.to(room.hostSocketId).emit("player_dots_input", { playerId: socket.data.playerId, action: clean });
   });
 
   // ── Disconnect handler ────────────────────────────────────────────────────

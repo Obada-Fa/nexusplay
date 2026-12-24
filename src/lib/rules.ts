@@ -38,6 +38,10 @@ export const RULES: Record<string, Rules> = {
     lines: () => ["One of you is a ghost, unseen on the TV.", "Light burns it. Batteries run out fast.", "The ghost wins by grabbing everyone."],
     left: "Drag to walk", right: "Drag to shine",
   },
+  dots: {
+    lines: () => ["Send soldiers to take more land.", "Bases on your border hold enemies back.", "Own 60% of the Earth, or the most land."],
+    middle: "Turn the Earth, tap a place",
+  },
 };
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */

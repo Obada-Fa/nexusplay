@@ -59,6 +59,13 @@ const ALL: GameInfo[] = [
     description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them. Up to 8 players, the computer fills up.",
     color: "#8fd3ff",
   },
+  {
+    id: "dots",
+    name: "Dot World",
+    icon: "",
+    description: "The whole Earth in dots. Choose your place, send soldiers, build bases and fire rockets until the world is yours.",
+    color: "#ffc933",
+  },
 ];
 // Tower Tumble needs its own server next to this one, which Nexus TV doesn't start yet; there it has its own tile.
 export const GAMES = ALL.filter(game => !KIT || game.id !== "tower");

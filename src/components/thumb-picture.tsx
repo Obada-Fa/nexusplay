@@ -34,6 +34,10 @@ const PADS: Record<string, () => React.ReactNode> = {
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
   ghost: () => <><Stick /><path d="M296 104 L372 30 V112z" fill="#ffe9a8" opacity=".8" /><circle cx="296" cy="104" r="50" fill="#ffffff14" stroke="#ffe9a8" strokeWidth="3" />
     <g className={styles.steer}><circle cx="296" cy="104" r="20" fill="#ffe9a8" stroke="#fff" strokeWidth="3" /><Thumb x={298} y={108} from="right" className="" /></g></>,
+  dots: () => <>
+    <circle cx="200" cy="104" r="74" fill="#d8eef0" stroke="#2b2a33" strokeWidth="4" />
+    {[[-40, -30], [-26, -34], [-34, -18], [-20, -22], [-28, -6], [-12, 24], [-4, 36], [18, -30], [32, -24], [24, -14], [40, -10], [30, 2], [44, 6]].map(([x, y], i) => <circle key={i} cx={200 + x} cy={104 + y} r="6" fill={i < 5 ? "#2ed573" : i < 7 ? "#cbbf9f" : "#f2542d"} />)}
+    <g className={styles.pressed}><circle cx="232" cy="106" r="13" fill="none" stroke="#2b2a33" strokeWidth="5" /></g><Thumb x={234} y={114} from="right" className={styles.tap} /></>,
   rhythm: () => <>
     <g className={styles.up}><path d={ARROW} transform="translate(120 84) scale(1.25)" fill="#5fe07a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
     <g className={styles.right}><path d={ARROW} transform="translate(280 84) rotate(90) scale(1.25)" fill="#ffb02e" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
