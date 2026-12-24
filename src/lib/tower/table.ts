@@ -17,8 +17,6 @@ export class Table {
   phase: Phase = "lobby";
   private winner: 0 | 1 | null = null;
   private away: ReadonlySet<string> = new Set();
-  /** Who plays alone when there are three; moves on after every match. */
-  private alone = 2;
 
   private side(n: 0 | 1) { return this.seats.filter(s => s.side === n); }
   private place(p: Person, side: 0 | 1, games = 0) {
@@ -71,6 +69,8 @@ export class Table {
   /** The line-up for the next match. */
   next() {
     if (this.phase !== "results") return;
+    // With three, the one who has just played alone: whoever comes after them in a fixed order is next.
+    const solo = this.seats.length === 3 ? this.seats.find(s => this.side(s.side).length === 1)?.id : undefined;
     const out = this.leavers(), gone = out.map(({ id, name }) => ({ id, name }));
     for (const s of out) Object.assign(s, this.take(), { games: 0 });
     this.queue.push(...gone);
@@ -78,8 +78,8 @@ export class Table {
     this.fill(); this.pair();
     if (this.seats.length === 3) {
       // In a fixed order, so everybody has a turn alone.
-      this.alone = (this.alone + 1) % 3;
-      const order = [...this.seats].sort((a, b) => (a.id < b.id ? -1 : 1)), [one] = order.splice(this.alone, 1);
+      const order = [...this.seats].sort((a, b) => (a.id < b.id ? -1 : 1));
+      const [one] = order.splice((order.findIndex(s => s.id === solo) + 1) % 3, 1);
       Object.assign(one, { side: 1, spot: 0 });
       order.forEach((s, i) => Object.assign(s, { side: 0, spot: i }));
     }

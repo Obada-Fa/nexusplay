@@ -71,7 +71,10 @@ export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, 
       if (ready.current && table.seats.some(s => s.id === playerId)) frame.send("ticket", { id: playerId });
     };
     const key = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.repeat && !pausedRef.current) { e.preventDefault(); send.current("start"); } };
+    // The main remote's "Start now": only before a match. On the results, players tap for the next one.
+    const begin = () => { if (table.phase === "lobby") send.current("start"); };
     socket.on("player_tower_ask", ask);
+    socket.on("tower_start", begin);
     window.addEventListener("keydown", key);
     const quiet = sound.subscribe(volume), timer = setInterval(look, 250);
     const show = setTimeout(() => setSrc(url), 0);
@@ -80,7 +83,7 @@ export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, 
     look();
     return () => {
       frame.close(); quiet(); clearInterval(timer); clearInterval(slow); clearTimeout(show);
-      socket.off("player_tower_ask", ask); window.removeEventListener("keydown", key); send.current = () => {};
+      socket.off("player_tower_ask", ask); socket.off("tower_start", begin); window.removeEventListener("keydown", key); send.current = () => {};
     };
   }, [port, players, away, roomCode, onRest, onFinish]);
 

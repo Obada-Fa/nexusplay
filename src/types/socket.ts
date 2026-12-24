@@ -67,6 +67,8 @@ export interface ClientToServerEvents {
   rhythm_action: (payload: { roomCode: string; action: RhythmAction }) => void;
   /** Tower Tumble: a phone needs its status, and a ticket if it has a place. */
   tower_ask: (payload: { roomCode: string }) => void;
+  /** Main remote, in Tower Tumble's lobby: start without waiting. The TV page hears it under the same name. */
+  tower_start: (payload: { roomCode: string }) => void;
   tower_ticket: (payload: { playerId: string; ticket: string }) => void;
   tower_status: (payload: TowerStatus) => void;
   host_create_room: (payload: { roomCode: string; hostKey?: string; reclaim?: boolean; interrupted?: string }) => void;
@@ -123,6 +125,7 @@ export interface ServerToClientEvents {
   player_rhythm_swipe: (payload: { playerId: string; dir: Dir; t: number }) => void;
   player_rhythm_action: (payload: { playerId: string; action: RhythmAction }) => void;
   player_tower_ask: (payload: { playerId: string }) => void;
+  tower_start: (payload: Record<string, never>) => void;
   tower_ticket: (payload: { ticket: string }) => void;
   tower_status: (payload: TowerStatus) => void;
   room_created: (payload: { roomCode: string; galleryIndex: number }) => void;

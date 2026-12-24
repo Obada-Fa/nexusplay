@@ -24,7 +24,7 @@
 
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 
-**What the main remote can do:** choose and start a game, skip the rules (**Start now**), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself.
+**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself.
 
 ## A good order
 
@@ -40,7 +40,7 @@
 
 - (all) = everybody at once; (4) = four play, the others take turns.
 - Times for SlitherPlay and ArrowJam are fixed; the others come from simulated players, so yours will differ.
-- Tower Tumble: hold the phone sideways. With three, two play against one and that changes every match. Alone: tap READY, then choose the computer's level.
+- Tower Tumble: hold the phone sideways. With three, two play against one, and somebody else plays alone each time. Matches against the computer give no points. With five or more, winners stay and whoever waits comes in next. Alone: tap READY, then choose the computer's level.
 - WormBlitz: choose **2 worms** and **30 s** a turn. With 4 worms it takes twice as long. Play it last.
 - Every finished game gives points, short or long. A game you stop gives none.
 
@@ -59,7 +59,7 @@
 | Phone: "can't open Tower Tumble", other games work | The firewall blocks port 8090. Test: `http://<address>:8090/health` on the phone must show `"ok":true`. |
 | Tower Tumble's tile is grey | It says why. Usually: start again with `npm run party`. The other games work without it. |
 | TV: "Lost Tower Tumble. Reconnecting…" | It starts again by itself in a few seconds. |
-| Tower Tumble waits for somebody who isn't ready | **Enter** on the TV's keyboard starts without them. |
+| Tower Tumble waits for somebody who isn't ready | **Start now** at the top of the main remote, or **Enter** on the TV's keyboard. If nobody on one side is there, the computer plays it. |
 | TV: other room, 0 players | The game is open in two tabs. Close the new one. |
 | Arrows off the beat | ArrowJam's list: **Set up this TV**. Only one song wrong: **Fix the arrows**. |
 | A game takes too long | **☰ Menu**, **Return to lobby**, **Confirm return to lobby**. |

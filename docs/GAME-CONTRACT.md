@@ -19,7 +19,7 @@ TV `http://localhost:8090/host?console=3000`, phone `http://<address the phone u
 | console → game | `init {code, players, waiting, next: false}` | Who plays. `players: [{id, name, side: 0\|1, spot: 0\|1, here}]`; `waiting`: names, next one first; `code`: the room. |
 | console → game | `players {players, waiting, next}` | The complete line-up again after any change. `next: true` answers `again`: these play the next match. |
 | console → game | `pause`, `resume`, `restart` | From the console's menu. The game's clocks stand still in a pause. |
-| console → game | `start` | Enter on the TV: go on without waiting for everybody. |
+| console → game | `start` | Enter on the TV, or "Start now" on the main remote (in the lobby only, also when its owner doesn't play): go on without waiting for everybody. |
 | console → game | `sound {gain}` | 0 to 1; 0 is mute. Sent again when the browser allows sound. |
 | console → game | `ticket {id}` | A phone needs a ticket. |
 | game → console | `ticket {id, ticket}` | One-time ticket for that player. |

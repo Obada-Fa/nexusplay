@@ -11,7 +11,7 @@ import { ordinal } from "@/lib/format";
 import { DashController } from "@/components/dash-phone";
 import { RhythmController } from "@/components/rhythm-phone";
 import { PaddleController } from "@/components/pong-phone";
-import { TowerPhone } from "@/components/tower-phone";
+import { TowerPhone, TowerStart } from "@/components/tower-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
@@ -725,6 +725,7 @@ function JoinForm() {
   const [initialGame, setInitialGame] = useState("");
   const [session, setSession] = useState<SessionState | null>(null);
   const [passing, setPassing] = useState(false);
+  const [towerLobby, setTowerLobby] = useState(false);
   const reconnectRef = useRef<JoinRequest | null>(null);
   // The server restarted and the TV hasn't opened the room again yet.
   const [roomGone, setRoomGone] = useState(false);
@@ -849,13 +850,14 @@ function JoinForm() {
     return <div className="remote-shell">
       <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : tvAway ? "Waiting for the TV" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span className={main ? "remote-room" : ""}>Room {joinedRoom}</span>
         {main && session && <PhoneVolume sound={session.sound} turn={turn} disabled={!connected} />}
+        {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
         {!tvAway && session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
         {main && !session?.gameName && others.length > 0 && <button disabled={!connected} onClick={() => setPassing(true)}>Pass remote</button>}
         {(tvAway || !session?.gameName) && <button onClick={leave}>Leave</button>}
       </div>
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
         {tvAway ? <TvAway player={joinedPlayer} interrupted={session?.interrupted ?? ""} /> : card ? <RulesPhone key={card.id} game={card} lead={main ? null : session?.controllerName || "The first player"} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
-          : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} />
+          : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} onLobby={setTowerLobby} />
           : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} evening={session?.evening ?? { games: 0, hidden: false }} />}
       </div>
       {passing && main && connected && !session?.gameName && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Pass the main remote">

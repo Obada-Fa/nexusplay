@@ -19,8 +19,16 @@ function goWide() {
   } catch { /* not on this phone */ }
 }
 
+/** For the main remote's bar, whether or not its owner plays: the match starts without whoever hasn't tapped READY. */
+export function TowerStart({ disabled, onStart }: { disabled: boolean; onStart: () => void }) {
+  // The rules card had its own "Start now" a moment ago: a double tap may not skip the lobby too.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setArmed(true), 700); return () => clearTimeout(timer); }, []);
+  return <button className={styles.start} disabled={disabled || !armed} onClick={onStart}>Start now</button>;
+}
+
 /** Tower Tumble on a phone: the game's own page for whoever plays, a place in the line for the others. */
-export function TowerPhone({ player, roomCode }: { player: Player; roomCode: string }) {
+export function TowerPhone({ player, roomCode, onLobby }: { player: Player; roomCode: string; onLobby: (lobby: boolean) => void }) {
   const [status, setStatus] = useState<TowerStatus | null>(null);
   useEffect(() => {
     const socket = getSocket(), ask = () => { socket.emit("tower_ask", { roomCode }); };
@@ -31,6 +39,8 @@ export function TowerPhone({ player, roomCode }: { player: Player; roomCode: str
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     };
   }, [roomCode]);
+  const lobby = status?.phase === "lobby";
+  useEffect(() => { onLobby(lobby); return () => onLobby(false); }, [lobby, onLobby]);
   if (!status) return <div className={styles.wait}><h2>Tower Tumble</h2><p>Loading…</p></div>;
   if (status.seated) return <Frame roomCode={roomCode} after={status.after} />;
   return <div className={styles.wait}>

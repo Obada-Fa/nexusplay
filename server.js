@@ -574,6 +574,12 @@ io.on("connection", (socket) => {
     if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || room.currentGame?.gameName !== TOWER_NAME) return;
     if (asks.take(performance.now())) io.to(room.hostSocketId).emit("player_tower_ask", { playerId: socket.data.playerId });
   });
+  // Start now, from the lobby of Tower Tumble: somebody who never taps READY doesn't hold up the match.
+  socket.on("tower_start", ({ roomCode } = {}) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || room.currentGame?.gameName !== TOWER_NAME || room.session.paused || room.session.rules) return;
+    io.to(room.hostSocketId).emit("tower_start", {});
+  });
   // Only what the TV page of this room sends reaches a phone, and only a player of this room.
   const towerPhone = playerId => {
     const room = rooms.get(socket.data.roomCode);
