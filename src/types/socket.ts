@@ -173,10 +173,23 @@ export type PaddleDir = "up" | "down" | "stop";
 
 export interface PongStatus {
   playerId: string; phase: "serve" | "playing" | "over"; side: "left" | "right" | null; score: number; rival: string; rivalScore: number;
-  won: boolean; winner: string | null; canRematch: boolean; playing: string;
+  won: boolean; winner: string | null; canRematch: boolean; playing: string; target: number;
+  /** Teams: the partner, which half is yours, and whether you play alone against two. */
+  partner: string; spot: "top" | "bottom" | null; solo: boolean;
+  /** Place in the queue (0 on court), how many wait, and how many games until your turn. */
+  queue: number; waiting: number; gamesToGo: number;
+  /** After a game: seconds until the next one starts by itself (0 if it waits for Rematch) and what you do in it. */
+  nextIn: number; next: "stay" | "in" | "out" | null;
 }
 
-export interface DashStatus { playerId: string; running: boolean; score: number; best: number; newBest: boolean; canRetry: boolean }
+export interface DashStatus {
+  playerId: string; phase: "solo" | "countdown" | "run" | "roundover" | "matchover"; running: boolean;
+  /** Solo run. */
+  score: number; best: number; newBest: boolean; idle: boolean; canRetry: boolean;
+  /** Race: place in this round, how many entered it and how many still run. */
+  waiting: boolean; place: number; entered: number; left: number; wins: number; target: number; round: number; tiebreak: boolean; countdown: number;
+  roundWinners: string[]; champions: string[]; won: boolean; canRematch: boolean; table: { name: string; color: string; wins: number }[];
+}
 
 export interface DashObstacle {
   x: number;
@@ -193,13 +206,15 @@ export interface DashParticle {
   life: number;
   color: string;
   size: number;
+  lane: number;
 }
 
 // ─── PolarBash (Crash Bash "Polar Push" replica) ────────────────────────────
 
 export interface PolarStatus {
   playerId: string; phase: string; stage: string; round: number; clock: number;
-  seated: boolean; slot: number; color: string; cls: string;
+  /** Without a bear: place in the queue, and whether the next match is yours. */
+  seated: boolean; queue: number; soon: boolean; slot: number; color: string; cls: string;
   alive: boolean; stamina: number; power: boolean; wins: number; ready: boolean; countdown: number;
   roundWinner: string | null; champion: string | null; isChampion: boolean; canRematch: boolean; lead: boolean;
 }

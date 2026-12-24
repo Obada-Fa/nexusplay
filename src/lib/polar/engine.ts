@@ -82,18 +82,40 @@ export class PolarEngine {
     };
   }
 
-  /** Seats a human in the first CPU slot. Returns false when all four bears are taken (spectator). */
+  /** Players without a bear, next one first. */
+  waiting: Player[] = [];
+  /** Dropped phones: nobody waits for their READY, and they are passed over in the queue. */
+  private away = new Set<string>();
+  setAway(id: string, away: boolean) { if (away) this.away.add(id); else this.away.delete(id); if (away) this.steer(id, null); }
+  private nextUp() { const i = this.waiting.findIndex(p => !this.away.has(p.id)); return this.waiting.splice(Math.max(0, i), 1)[0]; }
+  /** Who gets a bear after this match: the champion keeps theirs, so at most three. */
+  get upNext() { return [...this.waiting].sort((a, b) => Number(this.away.has(a.id)) - Number(this.away.has(b.id))).slice(0, this.bears.length - 1); }
+  /** Seats a human in the first CPU slot. Returns false when all four bears are taken: the player waits for a turn. */
   addPlayer(player: Player) {
     if (this.bySlotPlayer(player.id)) return true;
     const bear = this.bears.find(b => !b.playerId);
-    if (!bear) return false;
+    if (!bear) { if (!this.waiting.some(p => p.id === player.id)) this.waiting.push(player); return false; }
     bear.playerId = player.id; bear.name = player.name; bear.ready = false; bear.input = null;
     return true;
   }
   removePlayer(id: string) {
+    this.waiting = this.waiting.filter(p => p.id !== id); this.away.delete(id);
     const bear = this.bySlotPlayer(id);
     if (!bear) return;
-    bear.playerId = null; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false;
+    this.free(bear);
+    const next = this.nextUp();
+    if (next) this.addPlayer(next);
+    else if (this.phase === "lobby") this.maybeStart(); // Everybody else may have been ready already.
+  }
+  private free(bear: Bear) { bear.playerId = null; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false; }
+  /** The champion stays; those with the fewest round wins make room, as many as there are people waiting. */
+  private rotate() {
+    const out = this.humans().filter(b => b.slot !== this.champion)
+      .sort((a, b) => Number(this.away.has(b.playerId!)) - Number(this.away.has(a.playerId!)) || a.wins - b.wins || a.knocks - b.knocks).slice(0, this.waiting.length);
+    const next = out.map(() => this.nextUp());
+    this.waiting.push(...out.map(b => ({ id: b.playerId!, name: b.name, color: b.color, joinedAt: 0 })));
+    for (const b of out) this.free(b);
+    for (const p of next) this.addPlayer(p);
   }
   humans() { return this.bears.filter(b => b.playerId); }
 
@@ -110,7 +132,7 @@ export class PolarEngine {
   }
   private maybeStart() {
     const h = this.humans();
-    if (h.length && h.every(b => b.ready)) this.startMatch();
+    if (h.some(b => b.ready) && h.every(b => b.ready || this.away.has(b.playerId!))) this.startMatch();
   }
   startMatch() {
     this.round = 0; this.champion = null;
@@ -118,6 +140,7 @@ export class PolarEngine {
     this.startRound();
   }
   toLobby() {
+    if (this.phase === "matchover") this.rotate();
     this.phase = "lobby"; this.champion = null; this.roundWinner = null;
     for (const b of this.bears) b.ready = false;
     this.resetTiles(); this.layout(); this.fish = [];
@@ -494,7 +517,7 @@ export class PolarEngine {
     const b = this.bySlotPlayer(id);
     return {
       playerId: id, phase: this.phase, stage: this.stageInfo.name, round: this.round, clock: Math.ceil(this.clock),
-      seated: !!b, slot: b?.slot ?? -1, color: b?.color ?? "#888", cls: b?.cls ?? "allround",
+      seated: !!b, queue: this.waiting.findIndex(p => p.id === id) + 1, soon: this.upNext.some(p => p.id === id), slot: b?.slot ?? -1, color: b?.color ?? "#888", cls: b?.cls ?? "allround",
       alive: b?.alive ?? false, stamina: Math.round(b?.stamina ?? 0), power: (b?.power ?? 0) > 0,
       wins: b?.wins ?? 0, ready: b?.ready ?? false, countdown: Math.ceil(this.timer),
       roundWinner: this.roundWinner !== null ? this.bears[this.roundWinner].name : null,

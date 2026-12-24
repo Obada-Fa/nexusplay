@@ -13,14 +13,14 @@ export const GAMES: GameInfo[] = [
     id: "dash",
     name: "DashZone",
     icon: "🔷",
-    description: "Tap to jump. Dodge obstacles. One-button rhythm runner.",
+    description: "One cube each on the same course. Tap to jump, last one running wins. Alone: beat your best.",
     color: "#ef4444",
   },
   {
     id: "pong",
     name: "PongArena",
     icon: "🏓",
-    description: "Two-player paddle battle. First to 5 wins.",
+    description: "Paddle battle. 2 duel, 3 or 4 play in teams, more take turns: winners stay.",
     color: "#f59e0b",
   },
   {

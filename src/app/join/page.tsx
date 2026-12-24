@@ -7,6 +7,9 @@ import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsS
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { GAMES } from "@/lib/games";
+import { ordinal } from "@/lib/format";
+import { DashController } from "@/components/dash-phone";
+import { PaddleController } from "@/components/pong-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
@@ -221,124 +224,6 @@ function JoystickController({ roomCode }: { roomCode: string }) {
   );
 }
 
-// ─── DashZone Controller (Tap to jump) ──────────────────────────────────────
-function DashController({ roomCode, status }: { roomCode: string; status: DashStatus | null }) {
-  const [flashing, setFlashing] = useState(false);
-
-  const handleJump = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    getSocket().emit("dash_jump", { roomCode });
-    setFlashing(true);
-    setTimeout(() => setFlashing(false), 80);
-  }, [roomCode]);
-
-  const crashed = status?.running === false;
-  useEffect(() => { if (crashed) navigator.vibrate?.([60, 40, 90]); }, [crashed]);
-  return (
-    <div
-      className="w-full flex-1 flex flex-col landscape:flex-row items-center justify-center gap-6 landscape:gap-12 px-6 pb-8 landscape:pb-2 select-none touch-none overscroll-none"
-      onPointerDown={handleJump}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className="text-center min-w-[150px]">
-        <p className={`text-sm font-black uppercase tracking-widest ${crashed ? "text-red-400" : "text-white/60"}`}>{crashed ? "Crashed!" : "Score"}</p>
-        <p className="text-5xl font-black tabular-nums">{status?.score ?? 0}</p>
-        <p className={`text-sm font-bold ${status?.newBest ? "text-amber-300" : "text-white/60"}`}>{status?.newBest ? "New best!" : `Best ${status?.best ?? 0}`}</p>
-      </div>
-      <div className={`w-56 h-56 landscape:w-44 landscape:h-44 rounded-full border-2 flex flex-col items-center justify-center gap-2 transition-all duration-75
-        ${flashing
-          ? "bg-red-500/40 border-red-400/80 scale-90 shadow-[0_0_60px_rgba(239,68,68,0.6)]"
-          : "bg-gradient-to-b from-red-600/60 to-red-800/60 border-red-500/30 shadow-[0_0_30px_rgba(239,68,68,0.25)]"
-        }`}
-      >
-        <span className="text-4xl font-black text-white drop-shadow-lg">{crashed ? "RETRY" : "TAP"}</span>
-        <span className="text-[11px] text-white/60 font-mono uppercase tracking-[0.2em]">{crashed ? "run again" : "to jump"}</span>
-      </div>
-    </div>
-  );
-}
-
-// ─── Paddle Controller (Pong) ───────────────────────────────────────────────
-function PaddleController({ roomCode, status }: { roomCode: string; status: PongStatus | null }) {
-  const [heldDir, setHeldDir] = useState<"up" | "down" | null>(null);
-
-  const emitMove = useCallback((direction: "up" | "down" | "stop") => {
-    getSocket().emit("pong_move", { roomCode, direction });
-  }, [roomCode]);
-
-  const handleUpStart = useCallback((e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    emitMove("up");
-    setHeldDir("up");
-  }, [emitMove]);
-
-  const handleDownStart = useCallback((e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    emitMove("down");
-    setHeldDir("down");
-  }, [emitMove]);
-
-  const handleStop = useCallback((e: React.PointerEvent) => {
-    try { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); } catch {}
-    emitMove("stop");
-    setHeldDir(null);
-  }, [emitMove]);
-
-  useEffect(() => {
-    const release = () => { emitMove("stop"); setHeldDir(null); };
-    window.addEventListener("blur", release);
-    return () => window.removeEventListener("blur", release);
-  }, [emitMove]);
-  const side = status?.side;
-  if (status && !side) return <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center px-6">
-    <h2 className="text-2xl font-black">{status.winner ? `${status.winner} wins!` : "Both paddles are taken"}</h2>
-    <p className="text-sm text-white/60">{status.playing}. You get a paddle when a spot opens.</p>
-  </div>;
-  if (status?.phase === "over") return <div className="w-full flex-1 flex flex-col items-center justify-center gap-5 text-center px-6">
-    <h2 className="text-4xl font-black" style={{ color: status.won ? "#ffd23f" : "#fff" }}>{status.won ? "You win! 🏆" : `${status.winner} wins`}</h2>
-    <p className="text-2xl font-bold text-white/70">{status.score} – {status.rivalScore}</p>
-    <button disabled={!status.canRematch} onClick={() => getSocket().emit("respawn_request", { roomCode })} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-violet-500 disabled:opacity-40">Rematch</button>
-  </div>;
-
-  return (
-    <div className="w-full flex-1 flex flex-col items-center justify-center gap-3 px-4 pb-8 landscape:pb-2 select-none touch-none">
-      <p className="text-center text-sm font-bold text-white/70">
-        {status ? <>You&apos;re on the <b className="text-white">{side}</b> · {status.score} – {status.rivalScore} vs {status.rival}</> : "Setting up the court…"}
-      </p>
-      <div className="flex items-center gap-5">
-        <button
-          onPointerDown={handleUpStart}
-          onPointerUp={handleStop}
-          onPointerLeave={handleStop}
-          onPointerCancel={handleStop}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`w-[40vw] max-w-[200px] h-[38vh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
-            ${heldDir === "up"
-              ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
-              : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
-            }`}
-        >
-          ▲
-        </button>
-        <button
-          onPointerDown={handleDownStart}
-          onPointerUp={handleStop}
-          onPointerLeave={handleStop}
-          onPointerCancel={handleStop}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`w-[40vw] max-w-[200px] h-[38vh] landscape:max-w-none landscape:w-[42vw] landscape:h-[52vh] shrink-0 rounded-3xl text-5xl font-black border-2 transition-all duration-75
-            ${heldDir === "down"
-              ? "bg-violet-400/60 border-violet-300/60 scale-95 shadow-[0_0_40px_rgba(139,92,246,0.7)]"
-              : "bg-gradient-to-b from-violet-600/50 to-violet-800/50 border-violet-500/20 text-white/80 shadow-[0_0_20px_rgba(139,92,246,0.2)]"
-            }`}
-        >
-          ▼
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ─── PolarBash Controller (Polar Push) ──────────────────────────────────────
 function PolarController({ player, roomCode, status }: { player: Player; roomCode: string; status: PolarStatus | null }) {
   const stickRef = useRef<HTMLDivElement>(null);
@@ -387,7 +272,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
   );
 
   if (!status) return shell(<>{header}<p className="text-sm text-white/60">Connecting to the ice…</p><div /></>);
-  if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-4xl mb-3">🐻‍❄️</p><h2 className="text-2xl font-black">All 4 bears are taken</h2><p className="text-sm text-white/60 mt-2">Watch the big screen — you&apos;ll get a bear when a spot opens.</p></div><div /></>);
+  if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-4xl mb-3">🐻‍❄️</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next match" : "in 2 matches"}</h2><p className="text-sm text-white/60 mt-2">All 4 bears are taken{status.phase === "lobby" ? "" : `, round ${status.round} is on`}. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line, and if someone leaves the first in line gets their bear at once.</p></div><div /></>);
 
   if (status.phase === "lobby") {
     const stageIdx = POLAR_STAGES.findIndex(st => st.name === status.stage);
@@ -516,7 +401,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
         </div>
       </div>
     );
-    if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">All 4 teams are full</h2><p className="text-sm text-white/60 mt-2">You&apos;re spectating this battle. Watch the big screen!</p></div><div /></>);
+    if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">All 4 teams are taken. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line.</p></div><div /></>);
     return shell(<>
       {header}
       <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
@@ -546,7 +431,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
     </>);
   }
 
-  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">Spectating</h2><p className="text-sm text-white/60 mt-2">{status.playing ? `${status.playing} are up.` : "Battle in progress."}</p></div>{teamBars}</>);
+  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. {status.playing ? `${status.playing} are up.` : "Battle in progress."}</p></div>{teamBars}</>);
 
   if (!status.myTurn) {
     const myTeamAlive = status.teams.find(t => t.name === status.teamName)?.alive ?? 0;
@@ -618,7 +503,6 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   </div>);
 }
 
-const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n] ?? "th"}`;
 
 // ─── Controller Router ──────────────────────────────────────────────────────
 function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
@@ -751,7 +635,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <PaddleController roomCode={roomCode} status={pongStatus} />
+        <PaddleController color={player.color} roomCode={roomCode} status={pongStatus} />
         <div />
       </div>
     );
@@ -762,7 +646,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     return (
       <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
         {header}
-        <DashController roomCode={roomCode} status={dashStatus} />
+        <DashController player={player} roomCode={roomCode} status={dashStatus} />
         <div />
       </div>
     );

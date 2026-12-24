@@ -18,10 +18,13 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C10 | Phones go to sleep during play. The browser's wake lock needs https, which a LAN address doesn't have. | open, see CONSOLE-PLAN | M |
 | C11 | Only WormBlitz has sound. | open, question 1 | M |
 | C12 | Anyone who can reach the server can create a room; codes have 4 digits and joining has no rate limit. Fine at home, not on the internet. | open | S |
-| C13 | Extra phones beyond a game's limit can only watch. | open, question 2 | M |
+| C13 | Extra phones beyond a game's limit can only watch. | done: everybody gets a turn. SlitherPlay and DashZone take all 8, PongArena has a queue, in PolarBash and WormBlitz the winner stays and up to three others make room | M |
 | C14 | Main remote can't be handed to someone else on purpose. | done: Pass remote in the menu; the TV names the holder, who also sets up PolarBash and WormBlitz | S |
 | C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
 | C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | open: only matters with shared stats | S |
+| C18 | Two of the eight player colours were teal, one emerald and one pale blue: hard to tell apart on a TV. | done: red, blue, yellow, green, violet, orange, white, pink | S |
+| C19 | A dropped phone held up READY for everybody in PolarBash and WormBlitz until its seat ran out (45 s). | done: nobody waits for it, and it is passed over in the queue | S |
+| C20 | Nobody knows how fast the games run on the owner's other computer. | ready to measure: `/host?fps=1`, steps in the README | S |
 | C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
 
 ## SlitherPlay
@@ -43,7 +46,8 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | P3 | Names 12 px, score nearly invisible, both paddles white. | done: large, in player colours | S |
 | P4 | The ball restarted at once after a point. | done: 0.75 s pause | S |
 | P5 | Phone showed no score or result; paddle buttons were small. | done | S |
-| P6 | Players 3–8 can't play. | open, question 2 | M |
+| P6 | Players 3–8 can't play. | done: two against one, two against two, and a queue from five on. The paddle sizes come from simulated games: check with people | M |
+| P8 | Winners can stay on court for as long as they win. | open: a limit (say three games) if it bothers people | S |
 | P7 | The computer paddle hardly ever misses. | open, question 3 | S |
 
 ## DashZone
@@ -54,7 +58,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | D2 | A tap on the moment of the crash restarted at once, so nobody saw the score. | done: 0.7 s pause | S |
 | D3 | Speed followed the refresh rate; cube and obstacles were tiny on a TV. | done | M |
 | D4 | Score nearly invisible, no best score, nothing on the phone after a crash. | done: score, best and vibration | S |
-| D5 | All phones move one cube. The cube's edge now takes the colour of whoever jumped. | open, question 4 | L |
+| D5 | All phones move one cube. | done: one cube each on a shared course, last one running wins, first to 3 | L |
 | D6 | The best score is forgotten when the page closes. | open, belongs to shared stats | S |
 
 ## PolarBash
@@ -79,7 +83,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 ## Questions for the owner
 
 1. Sound and music for the four silent games: made in code like WormBlitz, or recorded?
-2. More players than places: winner stays on, a queue, or teams (2 against 2 in Pong)?
+2. Answered: more than two can play almost everything. Still to confirm: in PolarBash and WormBlitz the winner stays and the others swap out, as in Pong.
 3. Computer paddle: easier, or a choice of three levels?
-4. DashZone: one cube per player, last one running wins? That is a rule change and makes it a real party game.
+4. Answered: one cube per player, last one running wins. Still to confirm: cubes that crash in the same frame for first place each get a point, if they outlasted somebody.
 5. PolarBash: let players who fell in throw snowballs or steer an ice floe?

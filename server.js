@@ -29,15 +29,16 @@ function getLanIp() {
 const rooms = new Map();
 
 // ─── Player colour palette ────────────────────────────────────────────────────
+// Far apart from each other, so eight players can find themselves from a sofa.
 const PLAYER_COLORS = [
-  "#FF6B6B", // coral red
-  "#4ECDC4", // teal
-  "#FFE66D", // yellow
-  "#A8DADC", // sky blue
-  "#C77DFF", // violet
-  "#FF9F1C", // orange
-  "#06D6A0", // emerald
-  "#F72585", // pink
+  "#FF5A5F", // red
+  "#3B9DFF", // blue
+  "#FFE14D", // yellow
+  "#2ED573", // green
+  "#B66DFF", // violet
+  "#FF9416", // orange
+  "#F1F5F9", // white
+  "#FF6FD0", // pink
 ];
 
 // ─── HTTP + Socket.io bootstrap ───────────────────────────────────────────────
@@ -269,7 +270,7 @@ io.on("connection", (socket) => {
   socket.on("gallery_navigate", ({ roomCode, direction }) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
-    if (!controls(room, socket) || room.currentGame) return;
+    if (!controls(room, socket) || room.currentGame || (direction !== "left" && direction !== "right")) return;
     io.to(room.hostSocketId).emit("gallery_navigate", {
       playerId: socket.data.playerId,
       direction,
@@ -357,7 +358,7 @@ io.on("connection", (socket) => {
 
   // ── CONTROLLER: Pong paddle movement ────────────────────────────────────
   socket.on("pong_move", ({ roomCode, direction }) => {
-    if (!roomCode) return;
+    if (!roomCode || !["up", "down", "stop"].includes(direction)) return;
     const room = rooms.get(roomCode);
     if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_pong_move", {

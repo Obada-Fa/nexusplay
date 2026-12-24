@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { SessionMenu } from "@/components/session-menu";
 import { GameIcon } from "@/components/game-icons";
+import { FpsReadout } from "@/components/fps-readout";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import QRCode from "qrcode";
 import { GAMES } from "@/lib/games";
@@ -31,8 +32,8 @@ import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
 // Home-screen extras: real gameplay captures live in public/games.
 const GAME_META: Record<string, { preview: string; tagline: string; players: string; tags: string[] }> = {
   snake: { preview: "/games/snake.webp", tagline: "Eat. Grow. Cut them off.", players: "1–8", tags: ["Arena", "Real-time"] },
-  dash: { preview: "/games/dash.webp", tagline: "One tap between you and the spikes.", players: "1+", tags: ["Rhythm", "One button"] },
-  pong: { preview: "/games/pong.webp", tagline: "The original duel, supercharged.", players: "2", tags: ["Versus", "Classic"] },
+  dash: { preview: "/games/dash.webp", tagline: "One course. Last cube running wins.", players: "1–8", tags: ["Race", "One button"] },
+  pong: { preview: "/games/pong.webp", tagline: "The original duel, now in teams.", players: "1–8", tags: ["Versus", "Teams"] },
   polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
   worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
 };
@@ -47,7 +48,7 @@ const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, windo
 type PolarHud = {
   phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
   bears: { slot: number; name: string; color: string; cls: string; wins: number; stamina: number; alive: boolean; cpu: boolean; ready: boolean; power: boolean; knocks: number }[];
-  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number;
+  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number; waiting: string[];
 };
 
 function polarSnapshot(g: PolarEngine): PolarHud {
@@ -55,7 +56,7 @@ function polarSnapshot(g: PolarEngine): PolarHud {
     phase: g.phase, stage: g.stage, round: g.round, clock: Math.ceil(g.clock), timer: Math.ceil(g.timer), suddenDeath: g.suddenDeath,
     bears: g.bears.map(b => ({ slot: b.slot, name: b.name, color: b.color, cls: b.cls, wins: b.wins, stamina: Math.round(b.stamina), alive: b.alive, cpu: !b.playerId, ready: b.ready, power: b.power > 0, knocks: b.knocks })),
     roundWinner: g.roundWinner, champion: g.champion, feed: g.feed.map(f => ({ text: f.text, color: f.color })),
-    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length,
+    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length, waiting: g.upNext.map(p => p.name),
   };
 }
 
@@ -63,6 +64,8 @@ function polarSnapshot(g: PolarEngine): PolarHud {
 export default function HostPage() {
   const router = useRouter();
   const [room, setRoom] = useState<HostRoom | null>(null);
+  // `/host?fps=1`: frame rate readout for checking another computer.
+  const [showFps, setShowFps] = useState(false);
   const roomCode = room?.roomCode ?? "";
   // "lost" while the server is unreachable, "moved" when another tab took the room over.
   const [link, setLink] = useState<"first" | "ok" | "lost" | "moved">("first");
@@ -73,7 +76,7 @@ export default function HostPage() {
       router.replace("/join");
       return;
     }
-    const frame = requestAnimationFrame(() => setRoom(hostRoom()));
+    const frame = requestAnimationFrame(() => { setRoom(hostRoom()); setShowFps(params.get("fps") === "1"); });
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
@@ -113,6 +116,7 @@ export default function HostPage() {
   const dashRef = useRef<DashEngine | null>(null);
   const dashBestRef = useRef(0);
   const [away, setAway] = useState<Player[]>([]);
+  const awayRef = useRef(new Set<string>());
   const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
@@ -187,23 +191,25 @@ export default function HostPage() {
     });
 
     socket.on("player_joined", ({ player }) => {
-      playersRef.current.set(player.id, player);
+      playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
       slitherRef.current?.spawn(newSnake);
       setPlayerCount(snakesRef.current.size);
 
       pongRef.current?.addPlayer(player);
+      dashRef.current?.addPlayer(player);
       polarRef.current?.addPlayer(player);
       wormsRef.current?.addPlayer(player);
     });
 
     socket.on("player_left", ({ playerId }) => {
-      playersRef.current.delete(playerId);
+      playersRef.current.delete(playerId); awayRef.current.delete(playerId);
       setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
       setPlayerCount(snakesRef.current.size);
       pongRef.current?.removePlayer(playerId);
+      dashRef.current?.removePlayer(playerId);
       polarRef.current?.removePlayer(playerId);
       const worms = wormsRef.current;
       if (worms?.teams[worms.current]?.playerId === playerId) { worms.charging = false; worms.power = 0; worms.jetOn = false; wormsAudioRef.current?.stopCharge(); }
@@ -216,11 +222,20 @@ export default function HostPage() {
       if (player) setAway(list => [...list.filter(p => p.id !== playerId), player]);
       const snake = snakesRef.current.get(playerId);
       if (snake) snake.isBoosting = false;
-      pongRef.current?.move(playerId, "stop");
-      polarRef.current?.steer(playerId, null);
+      awayRef.current.add(playerId);
+      pongRef.current?.setAway(playerId, true);
+      dashRef.current?.setAway(playerId, true);
+      polarRef.current?.setAway(playerId, true);
+      wormsRef.current?.setAway(playerId, true);
       for (const key of ["left", "right", "up", "down", "fire", "jump", "backflip"] as WormsKey[]) wormsRef.current?.pressPlayer(playerId, key, false);
     });
-    socket.on("player_back", ({ playerId }) => setAway(list => list.filter(p => p.id !== playerId)));
+    socket.on("player_back", ({ playerId }) => {
+      setAway(list => list.filter(p => p.id !== playerId)); awayRef.current.delete(playerId);
+      pongRef.current?.setAway(playerId, false);
+      dashRef.current?.setAway(playerId, false);
+      polarRef.current?.setAway(playerId, false);
+      wormsRef.current?.setAway(playerId, false);
+    });
 
     // ── Gallery navigation ────────────────────────────────────────────────
     socket.on("gallery_navigate", ({ direction }) => {
@@ -286,7 +301,7 @@ export default function HostPage() {
     });
 
     socket.on("player_respawn_request", ({ playerId }) => {
-      if (activeGameRef.current === "dash") dashRef.current?.tap(playersRef.current.get(playerId)?.color);
+      if (activeGameRef.current === "dash") dashRef.current?.rematch();
       else if (activeGameRef.current === "pong") pongRef.current?.rematch(playerId);
       else if (slitherRef.current?.phase === "finished") slitherAgain();
       else slitherRef.current?.respawn(playerId);
@@ -318,14 +333,14 @@ export default function HostPage() {
       pongRef.current?.move(playerId, direction);
     });
 
-    socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playersRef.current.get(playerId)?.color));
+    socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playerId));
 
     socket.on("disconnect", () => {
       // The input of every phone is cut off, so the match can't go on; the server keeps the room and the seats.
       interrupted = GAMES.find(g => g.id === activeGameRef.current)?.name ?? interrupted;
       setLink(now => now === "moved" ? now : "lost");
       setStatus("connecting"); setActiveGame(null);
-      snakesRef.current.clear(); playersRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
+      snakesRef.current.clear(); playersRef.current.clear(); awayRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
     });
 
     // This room can't be ours any more (someone else has the code, or nobody held it): open a fresh one.
@@ -409,7 +424,9 @@ export default function HostPage() {
   useEffect(() => {
     if (activeGame !== "pong" && activeGame !== "dash") return;
     const pong = activeGame === "pong" ? new PongEngine() : null, dash = activeGame === "dash" ? new DashEngine() : null;
-    for (const player of playersRef.current.values()) pong?.addPlayer(player);
+    for (const player of playersRef.current.values()) { pong?.addPlayer(player); dash?.addPlayer(player); }
+    for (const id of awayRef.current) { pong?.setAway(id, true); dash?.setAway(id, true); }
+    pong?.start();
     if (dash) dash.best = dashBestRef.current;
     pongRef.current = pong; dashRef.current = dash;
     let last = 0, acc = 0, sentAt = 0;
@@ -438,7 +455,8 @@ export default function HostPage() {
     animFrameRef.current = requestAnimationFrame(frame);
     const onKey = (e: KeyboardEvent) => {
       if (pausedRef.current || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
-      pong?.rematch(); dash?.tap();
+      pong?.rematch();
+      if (dash?.phase === "solo") dash.tap(); else dash?.rematch();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -698,6 +716,7 @@ export default function HostPage() {
           <button autoFocus onClick={() => { setLink("lost"); getSocket().connect(); }}>Use this screen instead</button>
         </div>
       </div>}
+      {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
         {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
         {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
@@ -779,15 +798,6 @@ export default function HostPage() {
             </div>
           </div>
 
-          {/* How to play tooltip (bottom) */}
-          <div className={`${activeGame === "dash" ? "" : "hidden"} absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
-            <div className="bg-black/60 backdrop-blur-md rounded-full border border-white/10 px-5 py-2.5">
-              <p className="text-[13px] text-white/70 font-medium">
-                Phone: tap to jump · Dodge obstacles
-              </p>
-            </div>
-          </div>
-
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];
             const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
@@ -823,7 +833,7 @@ export default function HostPage() {
                     <div className="polar-stages">
                       {STAGES.map((st, i) => <button key={st.id} className={i === h.stage ? "on" : ""} onClick={() => polarRef.current?.setStage(i)}><b>{st.name}</b><span>{st.blurb}</span></button>)}
                     </div>
-                    <p>{h.humans ? `Pick your bear on your phone, then press READY. ${4 - Math.min(4, h.humans)} CPU bear${4 - h.humans === 1 ? "" : "s"} fill the rest.` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.</p>
+                    <p>{h.humans ? `Pick your bear on your phone, then press READY.${h.humans < 4 ? ` ${4 - h.humans} CPU bear${h.humans === 3 ? " fills" : "s fill"} the rest.` : ""}` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.{h.waiting.length > 0 && ` Next match: ${h.waiting.join(", ")}.`}</p>
                     <button className="polar-go" onClick={() => polarRef.current?.startMatch()}>{h.humans && h.bears.filter(b => !b.cpu).every(b => b.ready) ? "Starting…" : "Start now ↵"}</button>
                   </div>
                 </div>}
@@ -838,6 +848,7 @@ export default function HostPage() {
                     <div className="polar-podium">
                       {[...h.bears].sort((a, b) => b.wins - a.wins || b.knocks - a.knocks).map(b => <div key={b.slot}><b style={{ color: b.color }}>{b.name}</b><span>{b.wins} 🏆 · {b.knocks} push{b.knocks === 1 ? "" : "es"}</span></div>)}
                     </div>
+                    {h.waiting.length > 0 && <p>The winner stays. Next in: {h.waiting.join(", ")}.</p>}
                     <button className="polar-go" disabled={!h.canRematch} onClick={() => polarRef.current?.toLobby()}>Rematch ↵</button>
                   </div>
                 </div>}
@@ -964,6 +975,7 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
             {h.keyboard && <div style={{ borderColor: "#ffffff55" }}><i style={{ background: "#fff" }} /><b>Keyboard</b><em className="ok">HOST</em></div>}
             {Array.from({ length: h.cpus }, (_, i) => <div key={i} style={{ borderColor: "#ffffff22" }}><i style={{ background: "#888" }} /><b>CPU {i + 1}</b><em>BOT</em></div>)}
           </div>
+          {h.next.length > 0 && <p>Next battle: {h.next.join(", ")}</p>}
           <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse · M mute</p>
           <button className="worms-go" disabled={h.teamCount < 2} onClick={() => g()?.startMatch()}>Deploy {h.teamCount} teams ↵</button>
         </div>
@@ -1010,6 +1022,7 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
           <div className="worms-podium">
             {[...h.teams].sort((a, b) => b.alive - a.alive || b.hp - a.hp || b.kills - a.kills).map(t => <div key={t.idx}><b style={{ color: t.color }}>{t.name}</b><span>{t.alive} alive · {t.kills} kill{t.kills === 1 ? "" : "s"} · {t.dealt} dmg</span></div>)}
           </div>
+          {h.next.length > 0 && <p>The winner stays. Next in: {h.next.join(", ")}.</p>}
           <button className="worms-go" disabled={!h.canRematch} onClick={() => g()?.toLobby()}>Back to the war room ↵</button>
         </div>
       </div>}

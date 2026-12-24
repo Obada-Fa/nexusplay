@@ -13,7 +13,7 @@ async function withServer(port, env, run) {
   const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, SOCKET_PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const clients = [];
   try {
-    await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('error', reject); });
+    await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('error', reject); server.once('exit', () => reject(new Error(`server.js stopped; is port ${port} in use?`))); });
     const connect = async () => {
       const s = io(`http://localhost:${port}`, { transports: ['websocket'], reconnection: false }); clients.push(s);
       s.log = []; s.onAny((...args) => s.log.push(args)); await once(s, 'connect'); return s;

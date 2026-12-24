@@ -414,3 +414,4 @@ body::after {
 @media (orientation:landscape) and (max-height:540px) { .polar-classes button { padding:6px 8px; } .polar-classes span { line-height:1.25; display:block; } }
 /* Very low screens (small phones, home indicator): the class names stay, READY stays whole. */
 @media (orientation:landscape) and (max-height:330px) { .polar-classes span { display:none; } }
+.fps-readout { position:fixed; left:50%; top:12px; transform:translateX(-50%); white-space:nowrap; z-index:70; padding:4px 10px; border-radius:6px; background:#000c; color:#7dffb0; font:12px monospace; font-variant-numeric:tabular-nums; pointer-events:none; }

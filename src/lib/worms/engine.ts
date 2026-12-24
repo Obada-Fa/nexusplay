@@ -120,11 +120,19 @@ export class WormsEngine {
     this.humans.push({ player: p, ready: false });
     this.fitCpus();
   }
+  /** Dropped phones: nobody waits for their READY, and they are passed over in the queue. */
+  private away = new Set<string>();
+  setAway(id: string, away: boolean) { if (away) this.away.add(id); else this.away.delete(id); }
   removePlayer(id: string) {
-    this.humans = this.humans.filter(h => h.player.id !== id);
+    this.humans = this.humans.filter(h => h.player.id !== id); this.away.delete(id);
     const t = this.teams.find(t => t.playerId === id);
     if (t) { t.playerId = null; t.kind = "cpu"; t.keys.clear(); this.log(`${t.name} is now CPU-controlled.`, t.color); }
     this.fitCpus();
+    if (this.phase === "lobby") this.maybeStart(); // Everybody else may have been ready already.
+  }
+  private maybeStart() {
+    const seated = this.seatedHumans();
+    if (seated.some(s => s.ready) && seated.every(s => s.ready || this.away.has(s.player.id))) this.startMatch();
   }
   seatedHumans() { return this.humans.slice(0, RULES.maxTeams - (this.keyboard ? 1 : 0)); }
   teamCount() { return this.seatedHumans().length + (this.keyboard ? 1 : 0) + this.cpus; }
@@ -143,11 +151,26 @@ export class WormsEngine {
     if (!h) return;
     if (this.phase === "lobby") {
       h.ready = !h.ready;
-      const seated = this.seatedHumans();
-      if (seated.length && seated.every(s => s.ready)) this.startMatch();
+      this.maybeStart();
     } else if (this.phase === "gameover" && this.phaseT <= 0) this.toLobby();
   }
+  /** Who gets a team after this battle: the winner keeps theirs. */
+  get upNext() {
+    const seated = this.phase === "lobby" ? this.seatedHumans() : this.humans.filter(h => this.teamOf(h.player.id));
+    return this.humans.filter(h => !seated.includes(h)).sort((a, b) => Number(this.away.has(a.player.id)) - Number(this.away.has(b.player.id)))
+      .slice(0, RULES.maxTeams - (this.keyboard ? 1 : 0) - Math.min(1, seated.length)).map(h => h.player);
+  }
+  /** The winner stays; the weakest teams make room, as many as there are people waiting. */
+  private rotate() {
+    const gone = (h: LobbyHuman) => Number(this.away.has(h.player.id)), won = (h: LobbyHuman) => this.winner === this.teamOf(h.player.id)!.idx;
+    const seated = this.humans.filter(h => this.teamOf(h.player.id)), waiting = this.humans.filter(h => !seated.includes(h)).sort((a, b) => gone(a) - gone(b));
+    const hp = (h: LobbyHuman) => this.teamOf(h.player.id)!.worms.reduce((sum, w) => sum + (w.state === "ok" ? Math.max(0, w.hp) : 0), 0);
+    const free = Math.max(0, RULES.maxTeams - (this.keyboard ? 1 : 0) - seated.length);
+    const out = seated.filter(h => !won(h)).sort((a, b) => gone(b) - gone(a) || hp(a) - hp(b) || this.teamOf(a.player.id)!.dealt - this.teamOf(b.player.id)!.dealt).slice(0, Math.max(0, waiting.length - free));
+    this.humans = [...seated.filter(h => !out.includes(h)), ...waiting, ...out];
+  }
   toLobby() {
+    if (this.phase === "gameover") this.rotate();
     this.phase = "lobby"; this.teams = []; this.worms = []; this.projs = []; this.mines = []; this.barrels = [];
     this.crates = []; this.graves = []; this.flames = []; this.winner = null; this.terrain = null;
     for (const h of this.humans) h.ready = false;
@@ -1102,7 +1125,7 @@ export class WormsEngine {
     return {
       phase: this.phase, theme: this.theme, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, keyboard: this.keyboard,
       humans: this.humans.map((h, i) => ({ id: h.player.id, name: h.player.name, color: h.player.color, ready: h.ready, seated: i < RULES.maxTeams - (this.keyboard ? 1 : 0) })),
-      teamCount: this.teamCount(),
+      next: this.upNext.map(p => p.name), teamCount: this.teamCount(),
       teams: this.teams.map(t => ({ idx: t.idx, name: t.name, color: t.color, kind: t.kind, hp: t.worms.reduce((s, w) => s + (w.state === "ok" ? Math.max(0, Math.ceil(w.shown)) : 0), 0), max: this.wormsPer * RULES.hp, alive: t.worms.filter(w => w.state === "ok").length, kills: t.kills, dealt: t.dealt })),
       current: this.current, wormName: w?.name ?? "", weapon: t?.weapon ?? "bazooka", fuse: t?.fuse ?? 3,
       ammo: t ? { ...t.ammo } : startingAmmo(), round: this.round,
@@ -1119,7 +1142,7 @@ export class WormsEngine {
     const team = this.teamOf(playerId);
     const mine = team && team.idx === this.current && ["turnstart", "turn", "retreat"].includes(this.phase);
     return {
-      playerId, phase: this.phase, seated: this.phase === "lobby" ? !!h?.seated : !!team, ready: !!h?.ready,
+      playerId, phase: this.phase, seated: this.phase === "lobby" ? !!h?.seated : !!team, queue: s.humans.filter(k => this.phase === "lobby" ? !k.seated : !this.teamOf(k.id)).findIndex(k => k.id === playerId) + 1, soon: this.upNext.some(p => p.id === playerId), ready: !!h?.ready,
       theme: THEMES[this.theme].name, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, isHost: this.humans[0]?.player.id === playerId,
       teamName: team?.name ?? h?.name ?? "", color: team?.color ?? h?.color ?? "#fff",
       myTurn: !!mine, playing: this.teams[this.current]?.name ?? "", playingColor: this.teams[this.current]?.color ?? "#fff",

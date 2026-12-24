@@ -35,6 +35,53 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## The other games and how many can play
+
+- **DashZone**, 1–8: alone it is a high-score run. With two or more everybody has a cube on the same
+  course; the last one running gets a point, first to 3 wins.
+- **PongArena**, 1–8: one plays the computer, two duel, three play two against one (someone else is
+  alone each game), four play two against two. From five on there is a queue: winners stay.
+- **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
+  winner stays after a match and the others make room for whoever is waiting.
+
+## Speed check on another computer
+
+The game runs in the browser of the computer that shows `/host`; phones only send button presses. So
+to know whether, say, an old iMac is quick enough for the TV, open the page there and read the frame rate.
+
+1. On the computer with this project, stop `npm run dev` if it runs (development mode is slower), then:
+
+   ```bash
+   npm run build
+   npm run dev:server     # terminal 1: game server, port 3001
+   npm run start          # terminal 2: the pages, port 3000
+   ```
+
+2. Find that computer's address: `hostname -I` on Linux (the first number, like `192.168.1.20`),
+   `ipconfig` on Windows. A firewall there must let ports 3000 and 3001 through.
+3. On the computer you want to test, on the same network, open `http://<address>:3000/host?fps=1`
+   in Chrome. Make the window full screen (F11, or Ctrl+Cmd+F on a Mac), close other programs, and
+   plug a laptop into power.
+4. Join with at least two phones through the QR code. The more phones, the better the test.
+5. Play each game for two minutes. The numbers stand at the top of the screen and start over with
+   every game. Read them **before** you go back to the lobby. Don't switch to another window or tab.
+6. Write down for every game:
+
+   | Game | Phones | now | avg | worst | longest frame | Felt smooth? |
+   |---|---|---|---|---|---|---|
+   | SlitherPlay | | | | | | |
+   | DashZone | | | | | | |
+   | PongArena | | | | | | |
+   | PolarBash | | | | | | |
+   | WormBlitz | | | | | | |
+
+   Also note the computer, the browser, the screen's resolution and its refresh rate (usually 60 Hz).
+
+**now** is the last second, **avg** the whole game, **worst** the slowest full second and **longest
+frame** the longest hitch. The first second and pauses don't count. On a 60 Hz screen an avg of 58 or more
+with a worst above 50 is fine; an avg under 50, or a worst under 30, is visible. A single long frame of
+100 ms or so is one hiccup. Without `?fps=1` nothing is measured or shown.
+
 ## SlitherPlay
 
 Run `npm install` and `npm run dev`. Open `/host` on the shared screen and have
