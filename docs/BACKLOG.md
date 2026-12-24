@@ -14,13 +14,15 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C6 | No way to leave a room, so the seat stayed taken until the tab closed. | done: Leave button in the lobby | S |
 | C7 | A dropped phone was noticed only after about 45 s. | done: about 10 s | S |
 | C8 | Players without a name were all called "Player". | done: "Player 1", "Player 2"; the phone remembers its name | S |
-| C9 | If the shared screen reloads or loses the server, the room and the running game are gone and everyone has to scan again. | open | M |
+| C9 | If the shared screen reloads or loses the server, the room and the running game are gone and everyone has to scan again. | done: the room is held 2 minutes for the same browser, phones wait and return by themselves, also after a server restart. The running match stops and both screens say so | M |
 | C10 | Phones go to sleep during play. The browser's wake lock needs https, which a LAN address doesn't have. | open, see CONSOLE-PLAN | M |
 | C11 | Only WormBlitz has sound. | open, question 1 | M |
 | C12 | Anyone who can reach the server can create a room; codes have 4 digits and joining has no rate limit. Fine at home, not on the internet. | open | S |
 | C13 | Extra phones beyond a game's limit can only watch. | open, question 2 | M |
-| C14 | Main remote can't be handed to someone else on purpose. | open | S |
+| C14 | Main remote can't be handed to someone else on purpose. | done: Pass remote in the menu; the TV names the holder, who also sets up PolarBash and WormBlitz | S |
 | C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
+| C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | open: only matters with shared stats | S |
+| C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
 
 ## SlitherPlay
 
@@ -29,8 +31,8 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | S1 | Two snakes started aimed at each other and crashed within 3 s if nobody steered. | done: they aim past the centre | S |
 | S2 | Rematch only by clicking on the TV. | done: PLAY AGAIN on every phone, ENTER on the TV | S |
 | S3 | Joystick was 140 px and stuck to the screen edge. | done: up to 210 px with margins | S |
-| S4 | A crash says "Game over / DEFEATED" although you respawn after a moment. | open: calmer wording | S |
-| S5 | Phone doesn't show your place in the ranking. | open | S |
+| S4 | A crash says "Game over / DEFEATED" although you respawn after a moment. | done: "You crashed!", points kept, and a countdown | S |
+| S5 | Phone doesn't show your place in the ranking. | done: during play, after a crash and at the end | S |
 
 ## PongArena
 
@@ -59,9 +61,9 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 
 | # | Item | Status | Size |
 |---|------|--------|------|
-| B1 | READY button was a sliver, and cut off in landscape. | done | S |
+| B1 | READY button was a sliver, and cut off in landscape. | done: whole at 844×340 and 740×320, also with a home indicator | S |
 | B2 | Every phone showed stage arrows, but only the first player's worked. | done: hidden for the others | S |
-| B3 | Player cards overlap the bottom edge of the ice a little. | open: reserve space in the renderer | S |
+| B3 | Player cards overlap the bottom edge of the ice a little. | done: the ice stays above the cards and below the clock | S |
 | B4 | After falling in you wait up to a minute with nothing to do. | open, question 5 | M |
 
 ## WormBlitz
@@ -71,7 +73,7 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | W1 | FIRE pressed in the first 1.5 s of a turn was ignored, even while held. | done: it counts when the turn starts, and the phone says GET READY | S |
 | W2 | In landscape the lobby's READY button was off the screen. | done | S |
 | W3 | Lobby arrows were 32 px. | done: 44 px | S |
-| W4 | The phone's CPU row doesn't show the number of CPU teams. | open | S |
+| W4 | The phone's CPU row doesn't show the number of CPU teams. | done, for every player | S |
 | W5 | Waiting phones can't look at their arsenal. | open | M |
 
 ## Questions for the owner

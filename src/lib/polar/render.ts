@@ -7,10 +7,12 @@ const DEPTH = 34;   // ice slab thickness in world units
 
 interface View { s: number; cx: number; cy: number }
 
-export function renderPolar(ctx: CanvasRenderingContext2D, g: PolarEngine, W: number, H: number, t: number) {
-  const s = Math.min(W / (HALF * 2 * 1.32), (H - 150) / (HALF * 2 * K + DEPTH + 110));
+export function renderPolar(ctx: CanvasRenderingContext2D, g: PolarEngine, W: number, H: number, t: number, hud = 1) {
+  // The HUD grows with the screen: keep the ice below the clock (85 px) and above the player cards (96 px).
+  const top = 85 * hud, cards = 96 * hud, slab = HALF * K + DEPTH + 14;
+  const s = Math.min(W / (HALF * 2 * 1.32), (H - 150) / (HALF * 2 * K + DEPTH + 110), (H - top - cards) / (HALF * K + slab + 26));
   const shake = g.shake * 9;
-  const v: View = { s, cx: W / 2 + (Math.random() - 0.5) * shake, cy: H / 2 + 20 + (Math.random() - 0.5) * shake };
+  const v: View = { s, cx: W / 2 + (Math.random() - 0.5) * shake, cy: Math.min(H / 2 + 20, H - cards - slab * s) + (Math.random() - 0.5) * shake };
   drawSea(ctx, W, H, t, v);
   const z = (x: number, y: number) => -(g.tiltX * x + g.tiltY * y) * 0.045;
   const P = (x: number, y: number, h = 0) => [v.cx + x * s, v.cy + y * s * K - (h + z(x, y)) * s] as const;

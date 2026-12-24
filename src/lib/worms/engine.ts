@@ -1120,7 +1120,7 @@ export class WormsEngine {
     const mine = team && team.idx === this.current && ["turnstart", "turn", "retreat"].includes(this.phase);
     return {
       playerId, phase: this.phase, seated: this.phase === "lobby" ? !!h?.seated : !!team, ready: !!h?.ready,
-      theme: THEMES[this.theme].name, wormsPer: this.wormsPer, turnTime: this.turnTime, isHost: this.humans[0]?.player.id === playerId,
+      theme: THEMES[this.theme].name, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, isHost: this.humans[0]?.player.id === playerId,
       teamName: team?.name ?? h?.name ?? "", color: team?.color ?? h?.color ?? "#fff",
       myTurn: !!mine, playing: this.teams[this.current]?.name ?? "", playingColor: this.teams[this.current]?.color ?? "#fff",
       wormName: mine ? s.wormName : "", weapon: team?.weapon ?? "bazooka", fuse: team?.fuse ?? 3,

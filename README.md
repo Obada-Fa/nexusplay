@@ -51,7 +51,9 @@ and press Enter (or START on a phone). Keep the host tab visible while playing.
   current length break ties. Start a rematch from any phone or with Enter on the host.
 - Desktop controllers also support WASD/arrow keys and Space/Shift to boost.
 - Returning to the gallery preserves the connected player roster. If a phone
-  disconnects, its seat is held for 45 seconds and it returns by itself. If the host disconnects, create a new room.
+  disconnects, its seat is held for 45 seconds and it returns by itself. If the host page
+  reloads, closes or loses the server, the room is held for 2 minutes: open `/host` in the same browser and everyone
+  is still seated, but a running match stops.
 
 The Slither simulation uses a fixed 60 Hz step, spatial collision buckets, capped
 body/particle/orb counts, a cached arena background, and 10 Hz phone HUD updates.

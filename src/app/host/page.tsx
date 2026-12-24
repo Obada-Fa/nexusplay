@@ -10,6 +10,7 @@ import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import QRCode from "qrcode";
 import { GAMES } from "@/lib/games";
 import { getSocket, destroySocket } from "@/lib/socket";
+import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
 import type { SnakeState } from "@/types/socket";
 
 import { createSnake, SlitherEngine } from "@/lib/slither/engine";
@@ -41,6 +42,8 @@ const WORMS_KEYMAP: Record<string, WormsKey> = {
   ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "fire", Enter: "jump", Backspace: "backflip",
 };
 
+const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
+
 type PolarHud = {
   phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
   bears: { slot: number; name: string; color: string; cls: string; wins: number; stamina: number; alive: boolean; cpu: boolean; ready: boolean; power: boolean; knocks: number }[];
@@ -56,14 +59,13 @@ function polarSnapshot(g: PolarEngine): PolarHud {
   };
 }
 
-function generateRoomCode(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
-}
-
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function HostPage() {
   const router = useRouter();
-  const [roomCode, setRoomCode] = useState("");
+  const [room, setRoom] = useState<HostRoom | null>(null);
+  const roomCode = room?.roomCode ?? "";
+  // "lost" while the server is unreachable, "moved" when another tab took the room over.
+  const [link, setLink] = useState<"first" | "ok" | "lost" | "moved">("first");
   useEffect(() => {
     // iPads slip past the proxy with a Mac user agent; bounce them before a room is created.
     const params = new URLSearchParams(window.location.search);
@@ -71,7 +73,7 @@ export default function HostPage() {
       router.replace("/join");
       return;
     }
-    const frame = requestAnimationFrame(() => setRoomCode(generateRoomCode()));
+    const frame = requestAnimationFrame(() => setRoom(hostRoom()));
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
@@ -92,6 +94,9 @@ export default function HostPage() {
   const executeRef = useRef<(action: "restart" | "lobby") => void>(() => {});
   const command = (action: RemoteCommand) => getSocket().emit("remote_command", { roomCode, action });
   const activeGameRef = useRef<string | null>(null);
+  // Whoever has the main remote also sets up the game; if they have no place in it, its first player does.
+  const controllerRef = useRef<string | null>(null);
+  const isLead = useCallback((id: string, seated: (string | null | undefined)[]) => id === (seated.includes(controllerRef.current) ? controllerRef.current : seated[0]), []);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);
@@ -127,6 +132,7 @@ export default function HostPage() {
   // ─── QR Code generation ──────────────────────────────────────────────────
   useEffect(() => {
     if (!roomCode) return;
+    let stale = false;
     async function buildJoinUrl() {
       let host = window.location.hostname;
       // Only swap in the LAN IP when the host page was opened on this machine;
@@ -140,6 +146,7 @@ export default function HostPage() {
           // Fallback
         }
       }
+      if (stale) return;
       const target = new URL("/join", window.location.origin);
       target.hostname = host;
       target.searchParams.set("code", roomCode);
@@ -149,25 +156,31 @@ export default function HostPage() {
         width: 200,
         margin: 2,
         color: { dark: "#ffffff", light: "#1a1a2e" },
-      }).then(setQrDataUrl);
+      }).then(image => { if (!stale) setQrDataUrl(image); });
     }
     buildJoinUrl();
+    return () => { stale = true; };
   }, [roomCode]);
 
   // ─── Socket setup ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!roomCode) return;
+    if (!room) return;
     const socket = getSocket();
+    let { reclaim } = room, interrupted = "";
 
     socket.connect();
 
     socket.on("connect", () => {
-      socket.emit("host_create_room", { roomCode });
+      socket.emit("host_create_room", { roomCode: room.roomCode, hostKey: room.hostKey, reclaim, interrupted });
     });
 
-    socket.on("room_created", () => {
-      setStatus("ready");
+    socket.on("room_created", ({ galleryIndex: index }) => {
+      reclaim = false; interrupted = "";
+      saveHostRoom(room);
+      setGalleryIndex(index);
+      setStatus("ready"); setLink("ok");
     });
+    socket.on("host_moved", () => setLink("moved"));
 
     socket.on("connect_error", () => {
       setStatus("error");
@@ -228,7 +241,7 @@ export default function HostPage() {
     });
 
     socket.on("session_state", (state) => {
-      pausedRef.current = state.paused;
+      pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
         pongRef.current?.release();
         for (const snake of snakesRef.current.values()) snake.isBoosting = false;
@@ -284,13 +297,13 @@ export default function HostPage() {
       if (!game) return;
       if (action.kind === "ready") game.toggleReady(playerId);
       else if (action.kind === "class") game.setClass(playerId, action.value);
-      else if (game.humans()[0]?.playerId === playerId) game.setStage(game.stage + action.dir);
+      else if (isLead(playerId, game.humans().map(b => b.playerId))) game.setStage(game.stage + action.dir);
     });
 
     socket.on("player_worms_input", ({ playerId, action }) => {
       const g = wormsRef.current;
       if (!g) return;
-      const lead = g.humans[0]?.player.id === playerId;
+      const lead = isLead(playerId, g.seatedHumans().map(h => h.player.id));
       if (action.kind === "key") g.pressPlayer(playerId, action.key, action.down);
       else if (action.kind === "weapon") g.selectWeapon(playerId, action.id);
       else if (action.kind === "fuse") g.setFuse(playerId, action.value);
@@ -308,13 +321,15 @@ export default function HostPage() {
     socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playersRef.current.get(playerId)?.color));
 
     socket.on("disconnect", () => {
+      // The input of every phone is cut off, so the match can't go on; the server keeps the room and the seats.
+      interrupted = GAMES.find(g => g.id === activeGameRef.current)?.name ?? interrupted;
+      setLink(now => now === "moved" ? now : "lost");
       setStatus("connecting"); setActiveGame(null);
       snakesRef.current.clear(); playersRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
     });
 
-    socket.on("room_closed", () => {
-      setStatus("error");
-    });
+    // This room can't be ours any more (someone else has the code, or nobody held it): open a fresh one.
+    socket.on("room_closed", ({ inUse }) => setRoom(newHostRoom(!(reclaim && inUse))));
 
     return () => {
       socket.off("connect");
@@ -338,9 +353,10 @@ export default function HostPage() {
       socket.off("player_worms_input");
       socket.off("player_dash_jump");
       socket.off("room_closed");
+      socket.off("host_moved");
       destroySocket();
     };
-  }, [roomCode, slitherAgain]);
+  }, [room, slitherAgain, isLead]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -362,12 +378,14 @@ export default function HostPage() {
     if (timestamp - hudTimeRef.current > 100) {
       hudTimeRef.current = timestamp;
       setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), feed: game.feed.map(f => f.text) });
-      setLeaderboard(game.rankings().map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
-      for (const s of game.snakes.values()) getSocket().emit("slither_status", {
+      const ranking = game.rankings();
+      setLeaderboard(ranking.map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
+      ranking.forEach((s, i) => getSocket().emit("slither_status", {
         playerId: s.player.id, phase: game.phase, remaining: Math.ceil(game.remaining), score: s.bank,
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
         boost: Math.max(0, Math.min(100, (s.targetLength - 26) / 60 * 100)),
-      });
+        place: i + 1, players: ranking.length,
+      }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));
   }, []);
@@ -449,12 +467,12 @@ export default function HostPage() {
         while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000);
+        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000, hudScale());
         if (ts - hudAt > 100) {
           hudAt = ts;
           setPolarHud(polarSnapshot(game));
           const sock = getSocket();
-          for (const p of snakesRef.current.values()) sock.emit("polar_status", game.status(p.player.id));
+          for (const p of snakesRef.current.values()) sock.emit("polar_status", { ...game.status(p.player.id), lead: isLead(p.player.id, game.humans().map(b => b.playerId)) });
         }
       }
       animFrameRef.current = requestAnimationFrame(frame);
@@ -468,7 +486,7 @@ export default function HostPage() {
       if (polarRef.current === game) polarRef.current = null;
       setPolarHud(null);
     };
-  }, [activeGame, gameEpoch]);
+  }, [activeGame, gameEpoch, isLead]);
 
   useEffect(() => {
     if (activeGame !== "polarbash") return;
@@ -516,7 +534,7 @@ export default function HostPage() {
           hudAt = ts;
           setWormsHud(game.snapshot());
           const sock = getSocket();
-          for (const h of game.humans) sock.emit("worms_status", game.status(h.player.id));
+          for (const h of game.humans) sock.emit("worms_status", { ...game.status(h.player.id), isHost: isLead(h.player.id, game.seatedHumans().map(s => s.player.id)) });
         }
       }
       raf = requestAnimationFrame(frame);
@@ -573,7 +591,7 @@ export default function HostPage() {
       wormsAudioRef.current = null;
       setWormsHud(null);
     };
-  }, [activeGame, gameEpoch]);
+  }, [activeGame, gameEpoch, isLead]);
 
   // ─── Canvas resize ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -592,7 +610,7 @@ export default function HostPage() {
 
   // HUDs are laid out for a laptop window; grow them with the screen so a TV across the room stays readable.
   useEffect(() => {
-    const fit = () => setHudZoom(Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240)));
+    const fit = () => setHudZoom(hudScale());
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
@@ -607,6 +625,7 @@ export default function HostPage() {
   }, [activeGame, slitherAgain]);
 
   const launchGame = (idx: number) => {
+    if (!getSocket().connected) return; // Phones can't play along, and the server wouldn't know.
     setActiveGame(GAMES[idx].id);
     getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
   };
@@ -672,9 +691,18 @@ export default function HostPage() {
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
       {session && <SessionMenu state={session} enabled command={command} zoom={hudZoom} />}
-      {away.length > 0 && <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
-        {away.map(p => <div key={p.id}><i style={{ background: p.color }} /><b>{p.name}</b> lost connection. Seat held…</div>)}
+      {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
+        <div className="session-panel" style={{ zoom: hudZoom }}>
+          <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
+          <p>Only one screen can show the room. The players stay seated.</p>
+          <button autoFocus onClick={() => { setLink("lost"); getSocket().connect(); }}>Use this screen instead</button>
+        </div>
       </div>}
+      <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
+        {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
+        {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
+        {away.map(p => <div key={p.id}><i style={{ background: p.color }} /><b>{p.name}</b> lost connection. Seat held…</div>)}
+      </div>
       {/* ── Console status bar ─────────────────────────────────────────── */}
       <header style={{ zoom: hudZoom }} className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
         <div className="flex items-center gap-4">
@@ -890,7 +918,7 @@ export default function HostPage() {
           </div>
 
           <footer className="nx-dock">
-            <div className="nx-hint">← → browse · ENTER play · or use your phone as the remote</div>
+            <div className="nx-hint">← → browse · ENTER play · {session?.controllerName ? <>main remote: <b>{session.controllerName}</b></> : "or use your phone as the remote"}</div>
             <div className="nx-room">
               <div>
                 <span>ROOM</span>

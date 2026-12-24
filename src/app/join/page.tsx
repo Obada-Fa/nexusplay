@@ -14,7 +14,7 @@ import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Remote Control (Gallery browsing) ───────────────────────────────────────
-function RemoteControl({ player, roomCode, galleryIndex, lead }: { player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
+function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
   const [flashDir, setFlashDir] = useState<string | null>(null);
 
   const handleLeft = useCallback(() => {
@@ -50,6 +50,7 @@ function RemoteControl({ player, roomCode, galleryIndex, lead }: { player: Playe
 
       {/* Main D-Pad */}
       <div className="flex-1 flex flex-col items-center justify-center gap-6">
+        {interrupted && <p className="max-w-[340px] text-center text-xs text-amber-200/90">The TV is back, but {interrupted} was stopped. Everyone kept their seat.</p>}
         <div className="text-center" aria-live="polite">
           <p className="text-white/60 text-xs font-bold uppercase tracking-widest">{lead ? `${lead} is choosing` : "Choose a game"}</p>
           <p className="text-3xl font-black mt-1" style={{ color: game.color }}>{game.name}</p>
@@ -398,7 +399,7 @@ function PolarController({ player, roomCode, status }: { player: Player; roomCod
           <div className="text-center min-w-[150px]"><p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
           <button aria-label="Next stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
         </div>
-        {!status.lead && <p className="text-xs text-white/60 -mt-2 landscape:hidden">The first player picks the stage</p>}
+        {!status.lead && <p className="text-xs text-white/60 -mt-2 landscape:hidden">The main remote picks the stage</p>}
         <div className="polar-classes" style={{ ["--pc" as string]: color }}>
           {POLAR_CLASSES.map(c => (
             <button key={c.id} className={status.cls === c.id ? "on" : ""} disabled={status.ready} onClick={() => act({ kind: "class", value: c.id })}>
@@ -521,11 +522,11 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
       <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
         <p className="text-5xl worms-mascot">🪱</p>
         <h1 className="text-3xl font-black" style={{ color: "#ffc4d8" }}>Worm<span style={{ color: "#ffd23f" }}>Blitz</span></h1>
-        <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The first player sets up the battle."}</p>
+        <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The main remote sets up the battle."}</p>
         {row("MAP", status.theme, "theme")}
         {row("WORMS", `${status.wormsPer} per team`, "worms")}
         {row("TURN", `${status.turnTime} seconds`, "time")}
-        {status.isHost && row("CPU", "add / remove bots", "cpus")}
+        {row("CPU TEAMS", status.cpus ? String(status.cpus) : "none", "cpus")}
       </div>
       <button onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase tracking-wider" style={status.ready ? { background: "#7dffb0", color: "#062a16" } : { background: color, color: "#140a10" }}>
         {status.ready ? "Ready ✓ (tap to cancel)" : "Ready for war"}
@@ -617,8 +618,10 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
   </div>);
 }
 
+const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n] ?? "th"}`;
+
 // ─── Controller Router ──────────────────────────────────────────────────────
-function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
+function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [gameActive, setGameActive] = useState(Boolean(initialGame));
@@ -687,32 +690,33 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { pla
     getSocket().emit("gallery_back", { roomCode });
   };
 
-  // ── Game over screen (snake only) ──────────────────────────────────────
+  const place = snakeStatus && snakeStatus.players > 1 ? `${ordinal(snakeStatus.place)} of ${snakeStatus.players}` : "";
+  // ── Round over and crash screens (snake only) ──────────────────────────
   if (gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
     return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 text-center px-6">
-      <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">Nice run, {player.name}.</h1>
+      <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">{snakeStatus.place === 1 && place ? `You win, ${player.name}!` : `Nice run, ${player.name}.`}</h1>
       <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus.score}</strong></div><div><span>ELIMINATIONS</span><strong>{snakeStatus.kills}</strong></div></div>
-      <p className="text-sm text-white/60">Check the big screen for the winner.</p>
+      <p className="text-sm text-white/60">{place ? `You finished ${place}.` : "Check the big screen for the results."}</p>
       <button onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-emerald-300 text-[#09221b]">Play again</button>
     </div>;
   }
   if (dead) {
     return (
-      <div className="h-[100dvh] flex flex-col items-center justify-center py-10 px-6 bg-[#06060e] text-white gap-8">
+      <div className="snake-phone h-[100dvh] flex flex-col items-center justify-center py-10 landscape:py-3 px-6 text-white gap-8 landscape:gap-5">
         <div className="text-center">
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-red-400/60 mb-4">Game Over</p>
-          <h1 className="text-5xl font-black text-red-400 mb-2">DEFEATED</h1>
-          <p className="text-2xl text-white/60">
-            Score <span className="font-bold text-white">{finalScore}</span>
+          <h1 className="text-4xl font-black text-amber-200 mb-3">You crashed!</h1>
+          <p className="text-lg text-white/80">
+            You keep your <b className="text-white">{finalScore}</b> points{place && <> and you&apos;re <b className="text-white">{place}</b></>}.
           </p>
+          <p className="text-sm text-white/60 mt-1">Your snake starts short again. The round goes on.</p>
         </div>
         <div className="flex flex-col gap-3 w-full max-w-[240px]">
           <button
             disabled={gameName === "SlitherPlay" && (!snakeStatus || snakeStatus.cooldown > 0)}
             onClick={handleRespawn}
-            className="py-4 rounded-2xl font-bold text-sm uppercase tracking-wider bg-gradient-to-r from-violet-600 to-cyan-600 text-white shadow-[0_0_30px_rgba(139,92,246,0.3)] console-btn-press disabled:opacity-40"
+            className="py-4 rounded-2xl font-bold text-sm uppercase tracking-wider bg-emerald-300 text-[#09221b] console-btn-press disabled:opacity-40"
           >
-            {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Respawn in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
+            {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Back in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
           </button>
           {!lead && <button
             onClick={handleBackToGallery}
@@ -727,7 +731,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { pla
 
   // ── Gallery remote ────────────────────────────────────────────────────
   if (!gameActive) {
-    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} />;
+    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} interrupted={interrupted} />;
   }
 
   // ── Shared header for all game controllers ────────────────────────────
@@ -778,7 +782,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { pla
     <div className="snake-phone relative h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 landscape:py-3 landscape:justify-start landscape:gap-2 select-none touch-none overscroll-none">
       {header}
       <div className="text-center mt-6 landscape:mt-0">
-        <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div><div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
+        <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div>{place && <div><span>PLACE</span><strong>{snakeStatus!.place}<small>/{snakeStatus!.players}</small></strong></div>}<div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
         <div className="snake-phone-meter"><i style={{ width: `${snakeStatus?.boost ?? 0}%` }} /></div>
         <p className="text-[11px] text-emerald-100/80">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
       </div>
@@ -788,8 +792,20 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead }: { pla
   );
 }
 
+// The shared screen dropped. The server holds the room, so there is nothing to do but wait (or leave).
+function TvAway({ player, interrupted }: { player: Player; interrupted: string }) {
+  return <div className="flex flex-col items-center justify-center gap-4 px-6 text-center" role="status">
+    <span className="w-10 h-10 border-4 border-violet-500/20 border-t-violet-400 rounded-full animate-spin" />
+    <h1 className="text-3xl font-black">Waiting for the TV…</h1>
+    <p className="max-w-[340px] text-sm text-white/70">The big screen lost its connection. Your seat is kept, {player.name}. Keep this page open, no need to scan again.</p>
+    {interrupted && <p className="max-w-[340px] text-sm text-white/60">{interrupted} can&apos;t continue. You&apos;ll be back in the menu together.</p>}
+  </div>;
+}
+
 // ─── Join Form ──────────────────────────────────────────────────────────────
 type ConnStatus = "connecting" | "connected" | "error";
+
+const ROOM_RETRY_MS = 60000;
 
 function JoinForm() {
   const searchParams = useSearchParams();
@@ -809,7 +825,10 @@ function JoinForm() {
   const [joinedRoom, setJoinedRoom] = useState<string>("");
   const [initialGame, setInitialGame] = useState("");
   const [session, setSession] = useState<SessionState | null>(null);
+  const [passing, setPassing] = useState(false);
   const reconnectRef = useRef<JoinRequest | null>(null);
+  // The server restarted and the TV hasn't opened the room again yet.
+  const [roomGone, setRoomGone] = useState(false);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = [...code.split("").slice(0, 4)];
@@ -823,6 +842,8 @@ function JoinForm() {
     if (back && (!linked || linked === back)) reconnectRef.current = { roomCode: back, playerName: known, ...seatKeys(), resume: true };
     const frame = requestAnimationFrame(() => { setName(current => current || known); setResuming(Boolean(reconnectRef.current)); });
     socket.connect();
+    let retry: ReturnType<typeof setTimeout> | undefined, goneSince = 0;
+    const found = () => { clearTimeout(retry); goneSince = 0; setRoomGone(false); };
 
     socket.on("session_state", state => {
       setSession(state);
@@ -833,7 +854,7 @@ function JoinForm() {
     });
     socket.on("connect_error", () => setConnStatus("error"));
     socket.on("disconnect", () => {
-      socket.sendBuffer = [];
+      socket.sendBuffer = []; clearTimeout(retry);
       setConnStatus("connecting"); setJoining(false);
       setError("Connection lost. Reconnecting…");
     });
@@ -841,28 +862,37 @@ function JoinForm() {
     socket.on("join_success", ({ player, roomCode: rc, gameName }) => {
       setInitialGame(gameName ?? "");
       reconnectRef.current = { roomCode: rc, playerName: player.name, ...seatKeys() };
-      saveRoom(rc); setResuming(false);
+      saveRoom(rc); setResuming(false); found();
       setError("");
       setJoining(false);
       setJoinedPlayer(player);
       setJoinedRoom(rc);
     });
 
-    socket.on("join_error", ({ message, resume }) => {
+    socket.on("join_error", ({ message, resume, gone }) => {
+      const seat = reconnectRef.current;
+      if (gone && seat && !resume && Date.now() - (goneSince ||= Date.now()) < ROOM_RETRY_MS) {
+        setRoomGone(true);
+        retry = setTimeout(() => { if (reconnectRef.current) socket.emit("player_join", reconnectRef.current); }, 1500);
+        return;
+      }
+      found();
+      if (gone && seat && !resume) { message = "The TV didn't come back, so the room was closed."; setSession(null); }
       setJoinedPlayer(null); reconnectRef.current = null; saveRoom(null); setResuming(false);
       if (resume) return; // The old room is gone: just show the join form.
       setJoining(false);
       setError(message);
     });
 
-    socket.on("room_closed", () => {
+    socket.on("room_closed", ({ message }) => {
+      found();
       reconnectRef.current = null; saveRoom(null); setSession(null);
       setJoinedPlayer(null);
-      setError("The host closed the room.");
+      setError(message);
     });
 
     return () => {
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame); clearTimeout(retry);
       socket.off("connect");
       socket.off("connect_error");
       socket.off("disconnect");
@@ -905,22 +935,34 @@ function JoinForm() {
 
   const leave = () => {
     getSocket().emit("player_leave", {});
+    setError(""); setRoomGone(false);
     reconnectRef.current = null; saveRoom(null); setSession(null); setJoinedPlayer(null);
   };
 
   if (joinedPlayer) {
-    const main = session?.controllerId === joinedPlayer.id;
+    const tvAway = roomGone || Boolean(session?.hostAway);
+    const main = !tvAway && session?.controllerId === joinedPlayer.id;
     const connected = connStatus === "connected";
+    const others = session?.players.filter(p => p.id !== joinedPlayer.id && p.here) ?? [];
     const command = (action: RemoteCommand) => { if (connected && main) getSocket().emit("remote_command", { roomCode: joinedRoom, action }); };
     return <div className="remote-shell">
-      <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span>Room {joinedRoom}</span>
-        {session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
-        {!session?.gameName && <button onClick={leave}>Leave</button>}
+      <div className="remote-toolbar"><span>{!connected ? "Reconnecting…" : tvAway ? "Waiting for the TV" : main ? "Main remote" : `${session?.controllerName || "First player"} controls the screen`}</span><span>Room {joinedRoom}</span>
+        {!tvAway && session?.gameName && <button disabled={!main || !connected} onClick={() => command("menu")}>☰ Menu</button>}
+        {main && !session?.gameName && others.length > 0 && <button disabled={!connected} onClick={() => setPassing(true)}>Pass remote</button>}
+        {(tvAway || !session?.gameName) && <button onClick={leave}>Leave</button>}
       </div>
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
-        <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} />
+        {tvAway ? <TvAway player={joinedPlayer} interrupted={session?.interrupted ?? ""} /> : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} />}
       </div>
-      {session && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} />}
+      {passing && main && connected && !session?.gameName && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Pass the main remote">
+        <div className="session-panel">
+          <h2 className="text-2xl font-bold">Who gets the main remote?</h2>
+          <p>They choose the games and open the menu. You keep your seat and score.</p>
+          {others.map(p => <button key={p.id} className="flex items-center gap-3" onClick={() => { getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: p.id }); setPassing(false); }}><i className="w-3 h-3 rounded-full" style={{ background: p.color }} />{p.name}</button>)}
+          <button autoFocus onClick={() => setPassing(false)}>Keep it</button>
+        </div>
+      </div>}
+      {session && !tvAway && <SessionMenu state={session} enabled={Boolean(main && connected)} command={command} />}
     </div>;
   }
 

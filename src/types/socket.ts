@@ -20,15 +20,22 @@ export interface SessionState {
   menuIndex: number;
   confirm: "restart" | "lobby" | null;
   revision: number;
+  /** The shared screen is gone for a moment; the room and seats are held. */
+  hostAway: boolean;
+  /** Name of the game that stopped because the shared screen dropped, until the next game starts. */
+  interrupted: string;
+  players: { id: string; name: string; color: string; here: boolean }[];
 }
 
 // ─── Client → Server events ───────────────────────────────────────────────────
 export interface SlitherStatus {
   playerId: string; phase: string; remaining: number; score: number; length: number; kills: number; dead: boolean; cooldown: number; boost: number;
+  place: number; players: number;
 }
 
 export interface ClientToServerEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
+  remote_give: (payload: { roomCode: string; playerId: string }) => void;
   host_gallery: (payload: { galleryIndex: number }) => void;
   worms_status: (payload: WormsStatus) => void;
   worms_input: (payload: { roomCode: string; action: WormsAction }) => void;
@@ -37,7 +44,7 @@ export interface ClientToServerEvents {
   pong_status: (payload: PongStatus) => void;
   dash_status: (payload: DashStatus) => void;
   polar_action: (payload: { roomCode: string; action: PolarAction }) => void;
-  host_create_room: (payload: { roomCode: string }) => void;
+  host_create_room: (payload: { roomCode: string; hostKey?: string; reclaim?: boolean; interrupted?: string }) => void;
   player_join: (payload: JoinRequest) => void;
   player_leave: (payload: Record<string, never>) => void;
   
@@ -83,15 +90,17 @@ export interface ServerToClientEvents {
   pong_status: (payload: PongStatus) => void;
   dash_status: (payload: DashStatus) => void;
   player_polar_action: (payload: { playerId: string; action: PolarAction }) => void;
-  room_created: (payload: { roomCode: string }) => void;
+  room_created: (payload: { roomCode: string; galleryIndex: number }) => void;
+  // Another tab of the same screen took this room over.
+  host_moved: (payload: Record<string, never>) => void;
   join_success: (payload: { player: Player; roomCode: string; gameName?: string }) => void;
-  join_error: (payload: { message: string; resume?: boolean }) => void;
+  join_error: (payload: { message: string; resume?: boolean; gone?: boolean }) => void;
   player_joined: (payload: { player: Player; totalPlayers: number }) => void;
   player_left: (payload: { playerId: string; totalPlayers: number }) => void;
   // A phone dropped but its seat is held, then it came back.
   player_away: (payload: { playerId: string }) => void;
   player_back: (payload: { playerId: string }) => void;
-  room_closed: (payload: { message: string }) => void;
+  room_closed: (payload: { message: string; inUse?: boolean }) => void;
 
   // Gallery events (server → host)
   gallery_navigate: (payload: { playerId: string; direction: "left" | "right" }) => void;

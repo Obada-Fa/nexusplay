@@ -20,7 +20,9 @@ function getLanIp() {
 
 // ─── In-memory room registry ─────────────────────────────────────────────────
 // rooms[roomCode] = {
-//   hostSocketId: string,
+//   hostSocketId: string | null,   // null while the shared screen is away
+//   hostKey: string | null,        // secret of that screen; never sent to anyone
+//   hostTimer, leadId,             // room deadline while it is away; player who was given the main remote
 //   players: Map<socketId, { id, color, name }>,
 //   currentGame: { gameIndex: number; gameName: string } | null,
 // }
@@ -64,24 +66,76 @@ const io = new Server(httpServer, {
 
 function session(room) {
   const controller = mainRemote(room);
-  return { ...room.session, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
+  const players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: Boolean(room.seats.get(id).socketId) }));
+  return { ...room.session, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
 function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); }
-function controls(room, socket) { return room && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
-// The first player whose phone is connected; a held seat takes the remote back when its phone returns.
-function mainRemote(room) { for (const p of room.players.values()) if (room.seats.get(p.id).socketId) return p; }
+function controls(room, socket) { return room?.hostSocketId && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
+// Whoever was given the remote, else the first player, as long as the phone is connected; a held seat takes it back when its phone returns.
+function mainRemote(room) { if (room.seats.get(room.leadId)?.socketId) return room.players.get(room.leadId); for (const p of room.players.values()) if (room.seats.get(p.id).socketId) return p; }
 
 // ─── Seats ───────────────────────────────────────────────────────────────────
 // A phone that locks, reloads or loses Wi-Fi keeps its player for SEAT_HOLD_MS.
 // player.id is the first socket's id and never changes; later sockets join the
 // Socket.io room of that name, so io.to(player.id) always reaches the phone.
 const SEAT_HOLD_MS = Number(process.env.SEAT_HOLD_MS || 45000);
+// The shared screen gets longer: a TV that reboots or a browser that is opened again needs a minute or so.
+const HOST_HOLD_MS = Number(process.env.HOST_HOLD_MS || 120000);
 const isKey = k => typeof k === "string" && k.length >= 16 && k.length <= 64;
+// Empty seats don't run out while the shared screen is away: there is nothing to come back to yet.
+function holdSeat(roomCode, room, playerId) {
+  const seat = room.seats.get(playerId);
+  clearTimeout(seat.timer);
+  seat.timer = room.hostSocketId ? setTimeout(() => removePlayer(roomCode, room, playerId), SEAT_HOLD_MS) : null;
+}
+function closeRoom(roomCode, room, message) {
+  clearTimeout(room.hostTimer);
+  io.to(roomCode).emit("room_closed", { message });
+  for (const [id, seat] of room.seats) {
+    clearTimeout(seat.timer);
+    const playerSocket = io.sockets.sockets.get(seat.socketId);
+    if (playerSocket) { playerSocket.leave(roomCode); if (id !== playerSocket.id) playerSocket.leave(id); playerSocket.data = {}; }
+  }
+  rooms.delete(roomCode);
+}
+// The game itself ran in the shared screen's page, so it is over; the room and the seats are not.
+function hostGone(roomCode, room) {
+  room.hostSocketId = null;
+  if (room.currentGame) {
+    room.session.interrupted = room.currentGame.gameName;
+    room.currentGame = null; room.session.revision++;
+  }
+  room.session.paused = false; room.session.confirm = null;
+  for (const seat of room.seats.values()) { clearTimeout(seat.timer); seat.timer = null; }
+  room.hostTimer = setTimeout(() => {
+    console.log(`[R] Host of room ${roomCode} did not return.`);
+    closeRoom(roomCode, room, "The TV didn't come back, so the room was closed.");
+  }, HOST_HOLD_MS);
+  broadcast(room);
+}
+function hostBack(socket, roomCode, room) {
+  if (room.hostSocketId) { // Same screen, second tab, or a connection that hasn't timed out yet: the newest one wins.
+    const old = io.sockets.sockets.get(room.hostSocketId);
+    hostGone(roomCode, room);
+    if (old) { old.emit("host_moved", {}); old.data = {}; old.disconnect(true); }
+  }
+  clearTimeout(room.hostTimer); room.hostTimer = null;
+  room.hostSocketId = socket.id;
+  socket.join(roomCode); socket.data.isHost = true; socket.data.roomCode = roomCode;
+  console.log(`[R] Host is back in room ${roomCode}`);
+  socket.emit("room_created", { roomCode, galleryIndex: room.session.galleryIndex });
+  for (const player of room.players.values()) {
+    socket.emit("player_joined", { player, totalPlayers: room.players.size });
+    if (!room.seats.get(player.id).socketId) { socket.emit("player_away", { playerId: player.id }); holdSeat(roomCode, room, player.id); }
+  }
+  broadcast(room);
+}
 function removePlayer(roomCode, room, playerId) {
   const player = room.players.get(playerId);
   if (!player) return;
   clearTimeout(room.seats.get(playerId).timer);
   room.players.delete(playerId); room.seats.delete(playerId);
+  if (room.leadId === playerId) room.leadId = null;
   broadcast(room);
   console.log(`[P] ${player.name} left room ${roomCode}`);
   io.to(room.hostSocketId).emit("player_left", { playerId, totalPlayers: room.players.size });
@@ -104,20 +158,28 @@ io.on("connection", (socket) => {
   });
 
   // ── HOST: Creates a room ──────────────────────────────────────────────────
-  socket.on("host_create_room", ({ roomCode }) => {
-    if (typeof roomCode !== "string" || !/^\d{4}$/.test(roomCode)) return;
-    if (rooms.has(roomCode)) {
-      if (rooms.get(roomCode).hostSocketId === socket.id) return;
-      socket.emit("room_closed", { message: "Room code already in use. Reload to create a new room." });
+  // The same screen gets its room back with `hostKey`. `reclaim` means a new tab that only wants
+  // a room nobody is showing: it never takes one from an open tab and never creates one.
+  socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
+    if (typeof roomCode !== "string" || !/^\d{4}$/.test(roomCode) || socket.data.roomCode) return;
+    const held = rooms.get(roomCode);
+    if (held && isKey(hostKey) && held.hostKey === hostKey && !(reclaim && held.hostSocketId)) { hostBack(socket, roomCode, held); return; }
+    if (held || reclaim) {
+      socket.emit("room_closed", { message: "Room code already in use.", inUse: Boolean(held) });
       return;
     }
 
     rooms.set(roomCode, {
       hostSocketId: socket.id,
+      hostKey: isKey(hostKey) ? hostKey : null,
+      hostTimer: null,
+      leadId: null,
       players: new Map(),
       seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
       currentGame: null,
-      session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0 },
+      session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
+        // The server restarted under a running game: the screen tells which one was lost.
+        interrupted: typeof interrupted === "string" ? interrupted.slice(0, 20) : "" },
     });
 
     socket.join(roomCode);
@@ -125,7 +187,7 @@ io.on("connection", (socket) => {
     socket.data.roomCode = roomCode;
     console.log(`[R] Room created: ${roomCode} by host ${socket.id}`);
 
-    socket.emit("room_created", { roomCode });
+    socket.emit("room_created", { roomCode, galleryIndex: 0 });
     broadcast(rooms.get(roomCode));
   });
 
@@ -134,7 +196,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
 
     if (!room) {
-      socket.emit("join_error", { resume: Boolean(resume), message: `Room "${roomCode}" not found. Check the code and try again.` });
+      socket.emit("join_error", { resume: Boolean(resume), gone: true, message: `Room "${roomCode}" not found. Check the code and try again.` });
       return;
     }
 
@@ -254,6 +316,14 @@ io.on("connection", (socket) => {
     broadcast(room);
   });
 
+  // ── MAIN REMOTE: hands the remote to another player ──────────────────────
+  socket.on("remote_give", ({ roomCode, playerId }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || typeof playerId !== "string" || !room.seats.get(playerId)?.socketId) return;
+    room.leadId = playerId;
+    broadcast(room);
+  });
+
   // ── CONTROLLER: Sends movement angle ──────────────────────────────────────
   socket.on("steer", ({ roomCode, angle }) => {
     if (angle !== null && (typeof angle !== "number" || !Number.isFinite(angle))) return;
@@ -330,6 +400,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = { gameIndex, gameName };
+    room.session.interrupted = "";
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
     broadcast(room);
     io.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName });
@@ -415,15 +486,15 @@ io.on("connection", (socket) => {
     if (!room) return;
 
     if (socket.data.isHost || room.hostSocketId === socket.id) {
-      // Host left — tear down the room and notify all players
-      console.log(`[R] Host left room ${roomCode} — dissolving room.`);
-      io.to(roomCode).emit("room_closed", { message: "The host disconnected. Room closed." });
-      for (const [id, seat] of room.seats) {
-        clearTimeout(seat.timer);
-        const playerSocket = io.sockets.sockets.get(seat.socketId);
-        if (playerSocket) { playerSocket.leave(roomCode); if (id !== playerSocket.id) playerSocket.leave(id); playerSocket.data = {}; }
+      // Only the page itself disconnects as a client (it left for another page). A reload, a closed
+      // tab, a crash or lost Wi-Fi all look the same, so those hold the room.
+      if (!room.hostKey || reason === "client namespace disconnect") {
+        console.log(`[R] Host left room ${roomCode} — dissolving room.`);
+        closeRoom(roomCode, room, "The host closed the room.");
+      } else {
+        console.log(`[R] Host of room ${roomCode} dropped; room held.`);
+        hostGone(roomCode, room);
       }
-      rooms.delete(roomCode);
       return;
     }
 
@@ -432,7 +503,7 @@ io.on("connection", (socket) => {
     if (!seat.playerKey) { removePlayer(roomCode, room, socket.data.playerId); return; }
     const { playerId } = socket.data;
     seat.socketId = null;
-    seat.timer = setTimeout(() => removePlayer(roomCode, room, playerId), SEAT_HOLD_MS);
+    holdSeat(roomCode, room, playerId);
     console.log(`[P] ${room.players.get(playerId).name} dropped; seat held in room ${roomCode}`);
     broadcast(room);
     io.to(room.hostSocketId).emit("player_away", { playerId });
