@@ -25,7 +25,10 @@ function reason(room) {
 /** A new game at this table. Nothing is sent before `syncRoulette`. @param {any} room */
 export function startRoulette(room) {
   stopRoulette(room);
-  room.roulette = { game: new Roulette({ id: randomUUID(), players: people(room), now: now(), random: n => randomInt(n), times }), timer: null };
+  const at = now(), game = new Roulette({ id: randomUUID(), players: people(room), now: at, random: n => randomInt(n), times });
+  // With a rules card the clock stands from the start: not a moment of the betting is used up.
+  game.setPaused(reason(room), at);
+  room.roulette = { game, timer: null };
 }
 /** The game is over or given up: no more timers. @param {any} room */
 export function stopRoulette(room) {

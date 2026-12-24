@@ -109,8 +109,7 @@ function Standing({ state, me }: { state: PhoneState; me: PhonePlayer }) {
 function Finished({ state, me, main }: { state: PhoneState; me: PhonePlayer | null; main: boolean }) {
   const next = main ? "Another game? Open the menu at the top." : "Look at the TV for what comes next.";
   if (!me || me.place === null) return <Plain title="That was the last spin" text={`You're in from the next game. ${next}`} />;
-  // Everything has been paid out by now, so nothing lies on the table any more.
-  const first = me.place === 1, total = me.chips - me.loan;
+  const first = me.place === 1, { total } = me;
   return <div className={styles.plain} data-won={first}>
     <div className={styles.head}>
       <p className={styles.place} data-first={first}>{state.of > 1 ? <>{ordinal(me.place)}<small> of {state.of}</small></> : total}</p>

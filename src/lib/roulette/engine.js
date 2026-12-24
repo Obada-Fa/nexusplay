@@ -38,8 +38,6 @@ export function payout({ bet, amount }, number, gold, rules = RULES_OF_PLAY) {
 }
 
 const staked = (/** @type {Seat} */ s) => s.bets.reduce((sum, b) => sum + b.amount, 0);
-/** What counts at the end: chips in hand and on the table, less what the house lent. */
-const total = (/** @type {Seat} */ s) => s.chips + staked(s) - s.loan;
 /** One line per bet, however many taps it took. @param {Bet[]} bets @returns {Bet[]} */
 function summed(bets) {
   const out = new Map();
@@ -68,6 +66,12 @@ export class Roulette {
     this.setPlayers(players, now);
     this.startRound(now);
   }
+
+  // ─── Money ─────────────────────────────────────────────────────────────────
+  /** What of the bets still counts: once paid they only show what the round was. @param {Seat} s */
+  onTable(s) { return this.phase === "result" || this.phase === "finished" ? 0 : staked(s); }
+  /** What a player really has: chips in hand and unpaid on the table, less what the house lent. @param {Seat} s */
+  total(s) { return s.chips + this.onTable(s) - s.loan; }
 
   // ─── Time ──────────────────────────────────────────────────────────────────
   get deadline() { return this.doneEnd === null ? this.end : Math.min(this.end, this.doneEnd); }
@@ -117,16 +121,16 @@ export class Roulette {
   /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
   seat(seat) {
     const others = [...this.seats.values()].filter(s => s !== seat && s.playing && !s.gone);
-    const last = others.sort((a, b) => total(a) - total(b))[0];
-    seat.chips = last ? last.chips + staked(last) : this.rules.startChips;
+    const last = others.sort((a, b) => this.total(a) - this.total(b))[0];
+    seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips;
     seat.loan = last ? last.loan : 0;
     seat.playing = true;
   }
   /** The loan and the least to bet, as a player enters a betting phase. @param {Seat} s */
   ready(s) {
     if (s.gone) return;
-    if (s.chips + staked(s) === 0) { s.chips += this.rules.loan; s.loan += this.rules.loan; }
-    s.mustStake = this.chaos() === "lastspin" ? Math.ceil((s.chips + staked(s)) * this.rules.lastSpin.share) : 0;
+    if (s.chips + this.onTable(s) === 0) { s.chips += this.rules.loan; s.loan += this.rules.loan; }
+    s.mustStake = this.chaos() === "lastspin" ? Math.ceil((s.chips + this.onTable(s)) * this.rules.lastSpin.share) : 0;
   }
   /** No more bets. Only now is the number drawn. @param {number} now */
   close(now) {
@@ -250,9 +254,9 @@ export class Roulette {
   // ─── Places and what each screen sees ──────────────────────────────────────
   /** Best first; equal totals share a place. @param {Seat[]} seats */
   ranked(seats) {
-    const sorted = [...seats].sort((a, b) => total(b) - total(a));
+    const sorted = [...seats].sort((a, b) => this.total(b) - this.total(a));
     let place = 1;
-    return sorted.map((seat, i) => { if (i && total(seat) !== total(sorted[i - 1])) place = i + 1; return { seat, place }; });
+    return sorted.map((seat, i) => { if (i && this.total(seat) !== this.total(sorted[i - 1])) place = i + 1; return { seat, place }; });
   }
   /** Those whose places count: at the end, whoever had chips on the table at least once. */
   standings() {
@@ -276,7 +280,7 @@ export class Roulette {
       ...this.common(now), role: "tv", number: this.number,
       players: [...this.seats.values()].map(s => ({
         id: s.id, name: s.name, color: s.color, here: s.here, gone: s.gone, playing: s.playing,
-        chips: s.chips, loan: s.loan, total: total(s), place: places.get(s.id) ?? null,
+        chips: s.chips, loan: s.loan, total: this.total(s), place: places.get(s.id) ?? null,
         bets: summed(s.bets), staked: staked(s), done: s.done, auto: s.auto, won: s.won,
       })),
       final: this.phase !== "finished" ? null : {
@@ -291,7 +295,7 @@ export class Roulette {
     return {
       ...this.common(now), role: "phone", number: shown ? this.number : null, of: list.length,
       me: !s ? null : {
-        id: s.id, playing: s.playing, chips: s.chips, loan: s.loan, total: total(s),
+        id: s.id, playing: s.playing, chips: s.chips, loan: s.loan, total: this.total(s),
         place: list.find(r => r.seat === s)?.place ?? null,
         bets: summed(s.bets), staked: staked(s), done: s.done, auto: s.auto, won: s.won, mustStake: s.mustStake,
         canUndo: s.bets.length > 0, canAgain: !s.bets.length && s.last.length > 0 && s.last.reduce((n, b) => n + b.amount, 0) <= s.chips,

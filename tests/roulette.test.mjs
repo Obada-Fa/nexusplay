@@ -264,7 +264,7 @@ test('one player alone is never reported; eight play a whole game without a nega
   }
   const { final, players } = t.g.tvState(t.now);
   assert.equal(final.report, true); assert.equal(final.places.length, 8);
-  assert.ok(players.every(p => p.chips >= 0 && p.total === p.chips + p.staked - p.loan));
+  assert.ok(players.every(p => p.chips >= 0 && p.total === p.chips - p.loan)); // Everything is paid: nothing is on the table.
 });
 
 test('the wheel: all 37 numbers come up, about equally often', () => {
@@ -274,4 +274,119 @@ test('the wheel: all 37 numbers come up, about equally often', () => {
   const mean = draws / 37, chi = count.reduce((sum, c) => sum + (c - mean) ** 2 / mean, 0);
   // 36 degrees of freedom: above 100 would happen less than once in ten million runs of a fair wheel.
   assert.ok(count.every(c => c > 0) && chi < 100, `chi² ${chi.toFixed(1)}`);
+});
+
+// ─── Totals: money on the table counts only until it is paid ─────────────────
+/** What both screens say of one player: they must agree. */
+function shown(t, id) {
+  const tv = t.g.tvState(t.now).players.find(p => p.id === id), { me } = t.g.phoneState(id, t.now);
+  assert.deepEqual([me.total, me.place], [tv.total, tv.place], `TV and phone differ for ${id}`);
+  return me;
+}
+
+test('a paid bet is not counted again', () => {
+  const t = table(['a', 'b'], { numbers: [1] });
+  t.bet('a', 'black', 100); t.bet('b', 'red', 10);
+  t.until('spin');
+  assert.deepEqual([shown(t, 'a').total, shown(t, 'b').total], [100, 100]);
+  t.until('result');
+  assert.deepEqual([shown(t, 'a').total, shown(t, 'b').total], [0, 110]);
+  // The screens still get what was on the table.
+  assert.deepEqual([shown(t, 'a').staked, shown(t, 'a').bets], [100, [{ bet: 'black', amount: 100 }]]);
+});
+
+test('a whole game: the last places go by what each really has', () => {
+  const t = table(['a', 'b'], { numbers: Array(8).fill(1) });
+  // b loses 90 at once; after that 5 go on Red for whoever bets nothing, and 1 wins every time.
+  t.bet('b', 'black', 90);
+  while (t.g.round < 8) t.nextRound();
+  assert.deepEqual([t.chips('a'), t.chips('b')], [135, 40]);
+  t.bet('a', 'black', 135); t.bet('b', 'red', 20);
+  t.until('result');
+  assert.deepEqual([shown(t, 'a').place, shown(t, 'b').place], [2, 1]);
+  t.until('finished');
+  assert.deepEqual([shown(t, 'a').total, shown(t, 'b').total], [0, 60]);
+  assert.deepEqual(t.g.tvState(t.now).final.places, [{ ids: ['b'], place: 1 }, { ids: ['a'], place: 2 }]);
+});
+
+test('equal totals share a place, however much each had on the table', () => {
+  const t = table(['a', 'b'], { numbers: Array(8).fill(1) });
+  t.set(p => { p[1].here = false; }); // No bet is made for b.
+  while (t.g.round < 8) t.nextRound();
+  t.seat('b').chips = t.chips('a');
+  t.bet('a', 'red', 50); t.bet('a', 'black', 50);
+  for (const phase of ['result', 'finished']) {
+    t.until(phase);
+    assert.equal(shown(t, 'a').total, shown(t, 'b').total, phase);
+    assert.deepEqual([shown(t, 'a').place, shown(t, 'b').place], phase === 'result' ? [1, 1] : [1, null]);
+  }
+});
+
+test('a loan is taken off a total that no longer holds the paid bets', () => {
+  const t = table(['a', 'b'], { numbers: [1, 1] });
+  t.bet('a', 'black', 100); t.until('result');
+  assert.equal(shown(t, 'a').total, 0);
+  t.nextRound(); assert.deepEqual([t.chips('a'), t.seat('a').loan, shown(t, 'a').total], [50, 50, 0]);
+  t.bet('a', 'black', 50); t.until('result');
+  assert.deepEqual([shown(t, 'a').total, shown(t, 'a').place], [-50, 2]);
+});
+
+test('many random games: the total is chips, plus unpaid bets, minus the loan, and chips only move by bets, pay and loans', () => {
+  const all = [...BETS], sum = bets => bets.reduce((n, b) => n + b.amount, 0);
+  for (let seed = 1; seed <= 400; seed++) {
+    let state = seed;
+    const roll = n => { state = (state * 48271) % 2147483647; return Math.floor(state / 2147483647 * n); };
+    let at = 1000, tap = 0, next = 3;
+    const people = [who('p0'), who('p1'), who('p2')], away = [];
+    const g = new Roulette({ id: 'r', players: people, now: at, random: roll });
+    const paid = () => g.phase === 'result' || g.phase === 'finished';
+    const unpaid = s => paid() ? 0 : sum(s.bets);
+    const copy = () => new Map([...g.seats.values()].map(s => [s.id, { chips: s.chips, loan: s.loan, playing: s.playing, bets: s.bets.map(b => ({ ...b })) }]));
+    const step = (what, act) => {
+      const before = copy(), phase = g.phase, round = g.round;
+      act();
+      const where = `seed ${seed}, round ${g.round}, ${g.phase}, after ${what}`;
+      const settled = phase === 'spin' && g.phase === 'result', fresh = g.round !== round;
+      const tv = g.tvState(at);
+      for (const s of g.seats.values()) {
+        const was = before.get(s.id);
+        assert.ok(Number.isInteger(s.chips) && s.chips >= 0, `${where}: ${s.id} has ${s.chips}`);
+        if (!was?.playing) {
+          // Newly seated: level with the last of the others in the room (a loan changes no total).
+          const others = [...g.seats.values()].filter(o => o !== s && o.playing && !o.gone && before.get(o.id)?.playing);
+          if (s.playing && others.length) assert.equal(s.chips + unpaid(s) - s.loan, Math.min(...others.map(o => o.chips + unpaid(o) - o.loan)), `${where}: ${s.id} seated`);
+        } else {
+          const lent = s.loan - was.loan;
+          assert.ok(lent === 0 || lent === RULES_OF_PLAY.loan, `${where}: ${s.id} lent ${lent}`);
+          const moved = settled ? was.bets.reduce((n, b) => n + payout(b, g.number, g.gold), 0)
+            : lent - (sum(s.bets) - (fresh ? 0 : sum(was.bets)));
+          assert.equal(s.chips - was.chips, moved, `${where}: ${s.id} chips`);
+        }
+        const total = s.chips + unpaid(s) - s.loan, row = tv.players.find(p => p.id === s.id), phone = g.phoneState(s.id, at).me;
+        assert.deepEqual([row.total, phone.total], [total, total], `${where}: ${s.id} total`);
+        if (g.phase === 'bets' && s.mustStake) assert.equal(s.mustStake, Math.ceil((s.chips + sum(s.bets)) / 2), `${where}: ${s.id} least bet`);
+      }
+      const ranked = tv.players.filter(p => p.place !== null);
+      for (const p of ranked) assert.equal(p.place, 1 + ranked.filter(o => o.total > p.total).length, `${where}: place of ${p.id}`);
+    };
+    const change = () => {
+      const kind = roll(4), i = roll(people.length || 1);
+      if (kind === 0 && next < 8) people.push(who(`p${next++}`));
+      else if (kind === 1 && people.length) away.push(...people.splice(i, 1));
+      else if (kind === 2 && away.length) people.push(...away.splice(roll(away.length), 1));
+      else if (people.length) people[i] = { ...people[i], here: !people[i].here };
+      step('a change of players', () => g.setPlayers(people, at));
+    };
+    for (let i = 0; g.phase !== 'finished'; i++) {
+      assert.ok(i < 5000, `seed ${seed} stuck`);
+      const pick = roll(20), id = `p${roll(next)}`, ask = { round: g.round, tap: ++tap }, chips = g.seats.get(id)?.chips ?? 0;
+      if (pick < 7) step('a bet', () => g.bet(id, { ...ask, bet: all[roll(all.length)], amount: roll(3) ? 1 + roll(chips + 1) : chips }, at));
+      else if (pick < 8) step('undo', () => g.undo(id, ask, at));
+      else if (pick < 10) step('same again', () => g.again(id, ask, at));
+      else if (pick < 12) step('done', () => g.done(id, ask, at));
+      else if (pick < 15) change();
+      else step('time', () => { at = g.nextAt(); g.tick(at); });
+    }
+    for (let i = 0; i < 6; i++) change();
+  }
 });

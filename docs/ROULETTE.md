@@ -110,7 +110,8 @@ number: number | null   // the winning number, from "closed" on; null in "bets"
 players: [{ id, name, color, here, gone, playing,
             chips,      // in hand, not on the table
             loan,       // lent by the house: show as "IOU"
-            total,      // chips + staked - loan: the order of players
+            total,      // chips + unpaid bets - loan: the order of players. Bets are paid when "result" begins:
+                  // from then on it is chips - loan, though bets and staked still show the round
             place,      // among those playing; null if not playing (in "finished": null if they never had a bet)
             bets: [{ bet, amount }],   // one line per bet, amounts added
             staked, done, auto,        // auto: how much of staked the house put on Red
@@ -199,7 +200,7 @@ number, 3× on the other winning bets, 4× on a winning dozen. Take the numbers 
 - **Loan:** whoever has 0 chips when betting begins gets 50.
 - **Latecomer:** gets the chips and debt of the last player. At once while betting is open, else next round.
 - **Lost or departed phone:** bets stay and pay. The same phone coming back has its chips again.
-- **Places:** by `total`, equal totals share a place. At the end only those who had a bet at least once.
+- **Places:** by `total` (chips in hand, plus bets not yet paid, minus the loan), equal totals share a place. At the end only those who had a bet at least once.
 
 ## Left for the tile step (roulette is not in the menu yet)
 

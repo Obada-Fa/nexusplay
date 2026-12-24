@@ -32,7 +32,7 @@ export interface TvPlayer {
   gone: boolean;
   /** False: came in after the table closed, and plays from the next round. */
   playing: boolean;
-  /** Chips in hand (not on the table), what the house lent, and chips + staked - loan. */
+  /** Chips in hand (not on the table), what the house lent, and what the player really has: chips + unpaid bets - loan. */
   chips: number; loan: number; total: number;
   place: number | null;
   bets: Bet[]; staked: number; done: boolean;
