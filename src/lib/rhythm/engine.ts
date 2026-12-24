@@ -103,6 +103,8 @@ export class RhythmEngine {
     rows.sort(order).forEach((r, i) => { r.place = i && order(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1; });
     return rows;
   }
+  /** For the score of the evening. */
+  places() { return this.ranking().map(r => ({ ids: [r.id], place: r.place })); }
   /** What a phone shows. It never gets the arrows themselves: they are on the TV, and a changed page could play them. */
   status(id: string) {
     const t = this.tracks.get(id), p = this.players.get(id);

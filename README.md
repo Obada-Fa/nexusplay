@@ -22,6 +22,10 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
   still the same player with the same name, but the score of that match is gone.
+- Score of the evening: every finished game with at least two people gives points, shown in the menu and next to the
+  results. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
+  with last place. **Score** on the main remote (in the menu) hides it or starts a new evening. The TV's browser remembers it, and
+  12 hours after the last game a new evening starts by itself.
 - Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.
   One volume counts for all games: **M**, **+** and **−** on the TV, or the speaker button on the main remote. The TV remembers it.
 - Before a game the TV shows its rules and every phone its controls, for 12 seconds. The main remote or ENTER starts sooner.
@@ -112,6 +116,10 @@ node --test tests/slither*.mjs
 3. The TV makes the arrows itself, in a few seconds per song. Pick the song with the main remote.
 4. Arrows too fast, too slow or beside the beat? Choose **Fix the arrows**: half or double speed, tap along, earlier or later. This TV remembers it for that song.
 
-The files stay in the browser: nothing is uploaded, copied or stored. After the page is reloaded, choose them again.
+The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart; nothing is uploaded or sent anywhere. Things to know:
+- Always open the TV page in the same browser at the same address: `http://localhost:3000` and `http://192.168.…:3000` each have their own songs. A private window forgets them.
+- At most 100 songs and 2 GB together. The list shows how much space they take and says so when something can't be kept.
+- **Remove songs** (press → on one of your songs) removes that song or all of them, after asking. Your own files are never touched.
+- Keep your own copies: a browser may clear what it stored when the disk is nearly full.
 
 The first song starts with **Set up this TV**: a beat plays and everybody swipes up along with it, so the game knows how late the TV's sound is. Do it again after changing the TV, soundbar or picture mode. If the TV says that sound is off, press any key on it once.

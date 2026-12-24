@@ -16,12 +16,13 @@ import Link from "next/link";
 import { SessionMenu } from "@/components/session-menu";
 import { RulesPhone } from "@/components/rules-card";
 import { PhoneVolume } from "@/components/volume";
+import { EveningButton } from "@/components/evening-board";
 import type { VolumeAction } from "@/lib/sound/level";
 import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Remote Control (Gallery browsing) ───────────────────────────────────────
-function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
+function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted, evening }: { evening: SessionState["evening"]; interrupted: string; player: Player; roomCode: string; galleryIndex: number; lead: string | null }) {
   const [flashDir, setFlashDir] = useState<string | null>(null);
 
   const handleLeft = useCallback(() => {
@@ -46,14 +47,14 @@ function RemoteControl({ player, roomCode, galleryIndex, lead, interrupted }: { 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-8 landscape:py-2 px-4 select-none touch-none overscroll-none bg-[#06060e]">
       {/* Player badge */}
-      <div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
+      <div className="flex items-center gap-2"><div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
         <span
           className="w-3 h-3 rounded-full flex-shrink-0"
           style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
         />
         <span className="text-white/80 font-bold text-sm">{player.name}</span>
         <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
-      </div>
+      </div>{!lead && <EveningButton roomCode={roomCode} evening={evening} />}</div>
 
       {/* Main D-Pad */}
       <div className="flex-1 flex flex-col items-center justify-center gap-6">
@@ -509,7 +510,7 @@ function WormsController({ player, roomCode, status }: { player: Player; roomCod
 
 
 // ─── Controller Router ──────────────────────────────────────────────────────
-function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
+function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted, evening }: { evening: SessionState["evening"]; interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [gameActive, setGameActive] = useState(Boolean(initialGame));
@@ -622,7 +623,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   // ── Gallery remote ────────────────────────────────────────────────────
   if (!gameActive) {
-    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} interrupted={interrupted} />;
+    return <RemoteControl player={player} roomCode={roomCode} galleryIndex={galleryIndex} lead={lead} interrupted={interrupted} evening={evening} />;
   }
 
   // ── Shared header for all game controllers ────────────────────────────
@@ -850,7 +851,7 @@ function JoinForm() {
       </div>
       <div className="remote-content" inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
         {tvAway ? <TvAway player={joinedPlayer} interrupted={session?.interrupted ?? ""} /> : card ? <RulesPhone key={card.id} game={card} lead={main ? null : session?.controllerName || "The first player"} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
-          : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} />}
+          : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={main ? null : session?.controllerName || "The first player"} interrupted={session?.interrupted ?? ""} evening={session?.evening ?? { games: 0, hidden: false }} />}
       </div>
       {passing && main && connected && !session?.gameName && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Pass the main remote">
         <div className="session-panel">

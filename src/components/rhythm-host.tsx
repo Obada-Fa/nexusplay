@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
+import type { Board, Side } from "@/lib/evening";
+import { EveningBoard } from "@/components/evening-board";
 import { SETUP, Show, type Item, type Snapshot } from "@/lib/rhythm/show";
 import { LEVELS } from "@/lib/rhythm/types";
 import { sound } from "@/lib/sound/console";
@@ -13,7 +15,7 @@ import styles from "./rhythm-host.module.css";
 const KEYS: Record<string, RhythmKey> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
 
 /** ArrowJam on the shared screen. Runs from choosing the game until the menu; `epoch` counts restarts, which lead back to the song list. */
-export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRest }: { onRest: (resting: boolean) => void; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
+export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRest, onFinish, score }: { score: Board; onFinish: (places: Side[]) => void; onRest: (resting: boolean) => void; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null), showRef = useRef<Show | null>(null), pickRef = useRef<HTMLInputElement>(null), leadRef = useRef<string | null>(null), sessionPaused = useRef(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -25,6 +27,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
     let dirty = true, raf = 0, sentAt = 0, pinged = 0;
     show.onChange = () => { dirty = true; };
     show.onPick = () => pickRef.current?.click();
+    show.onFinish = onFinish;
     for (const p of players.current.values()) show.addPlayer(p);
     for (const id of away.current) show.setAway(id, true);
     show.setPaused(sessionPaused.current);
@@ -66,7 +69,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
       socket.off("player_rhythm_swipe", swipe); socket.off("player_rhythm_action", action);
       window.removeEventListener("keydown", onKey); window.removeEventListener("keydown", wake); window.removeEventListener("pointerdown", wake); window.removeEventListener("resize", resize); document.removeEventListener("visibilitychange", visible);
     };
-  }, [players, away]);
+  }, [players, away, onFinish]);
   useEffect(() => { leadRef.current = lead; }, [lead]);
   useEffect(() => { sessionPaused.current = paused; showRef.current?.setPaused(paused); }, [paused]);
   const firstEpoch = useRef(epoch);
@@ -95,8 +98,10 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
       {s.screen === "songs" && <div className={styles.page}>
         <header><h1>Arrow<span>Jam</span></h1><p>Swipe the arrows on your phone, in time with the music.</p><div className={styles.room}>Join <strong>{roomCode}</strong></div></header>
         <div className={styles.columns}>
-          <section><h2>Songs</h2>{list(s.items, 0)}</section>
-          <aside>{list(s.side, 1)}
+          <section><h2>Songs</h2>
+            {s.mine.count > 0 && <p className={styles.mine}><b>Your music: {s.mine.count} {s.mine.count > 1 ? "songs" : "song"}, {s.mine.space} in this browser</b>{s.mine.loose > 0 ? <em>{s.mine.loose === s.mine.count ? "Gone" : `${s.mine.loose} of them will be gone`} when this page closes. {s.mine.why}</em> : !s.mine.promised && <span>Keep your own copies: a private window or a full disk can clear these</span>}</p>}
+            {list(s.items, 0)}</section>
+          <aside>{list(s.side, 1, styles.tight)}
             <h2>{s.people ? "Playing next" : "Nobody here yet"}</h2>
             {s.people ? <p className={styles.names}>{s.seats.map(p => <span key={p.id}><i style={{ background: p.color }} />{p.name}</span>)}</p> : <p>Scan the code in the menu, or go to this address with room {roomCode}.</p>}
             {s.line.length > 0 && <><h2>In line</h2><p className={styles.names}>{s.line.map(p => <span key={p.id}><i style={{ background: p.color }} />{p.name}</span>)}</p></>}
@@ -104,6 +109,9 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
         </div>
         <footer>Main remote or ↑ ↓ choose · ← → more · OK plays. Everybody picks a level on their own phone.</footer>
       </div>}
+
+      {s.screen === "remove" && s.removing && <div className={styles.center} role="alertdialog" aria-label="Remove songs"><h2>{s.removing.count > 1 ? `Remove all ${s.removing.count} of your songs?` : `Remove “${s.removing.title}”?`}</h2>
+        <p>{s.removing.count > 1 ? "They are" : "It is"} deleted from this TV&apos;s browser. To play {s.removing.count > 1 ? "them" : "it"} again, add the {s.removing.count > 1 ? "files" : "file"} again.</p>{list(s.items, 0, styles.row)}</div>}
 
       {s.screen === "loading" && <div className={styles.center}><h2>{s.song}</h2><p>{s.part < 1 ? `Making the arrows… ${Math.round(s.part * 100)}%` : "Getting ready…"}</p><div className={styles.bar}><i style={{ width: `${Math.max(4, s.part * 100)}%` }} /></div></div>}
 
@@ -125,7 +133,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
             {s.line.length > 0 && <small>{r.next === "line" ? "Next: waits" : r.next === "gone" ? "Left" : "Next: stays"}</small>}</li>)}</ol>
             {s.line.length > 0 && <p className={styles.swap}>Next song: <b>{s.seats.map(p => p.name).join(", ")}</b></p>}</section>
           <aside>{list(s.items, 0)}</aside>
-        </div></div>}
+        </div>{score.last === "ArrowJam" && <EveningBoard board={score} look="wide" />}</div>}
 
       {s.needSound && <div className={styles.sound} role="alert"><b>Sound is off</b><span>Press OK on the TV&apos;s own remote, or click here once.</span></div>}
       {s.note && <div className={styles.note} role="status">{s.note}</div>}

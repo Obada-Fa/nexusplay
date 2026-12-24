@@ -28,6 +28,8 @@ export interface SessionState {
   rules: boolean;
   /** Volume of the shared screen. `blocked`: its browser waits for a first key or click there. */
   sound: { volume: number; muted: boolean; blocked: boolean };
+  /** Score of the evening on the shared screen: games that gave points, and whether it is shown. */
+  evening: { games: number; hidden: boolean };
   players: { id: string; name: string; color: string; here: boolean }[];
 }
 
@@ -43,6 +45,8 @@ export interface ClientToServerEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
+  evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" }) => void;
+  host_evening: (payload: { games: number; hidden: boolean }) => void;
   /** Main remote: start now. `rules_done`: the shared screen took the card away. */
   rules_skip: (payload: { roomCode: string }) => void;
   rules_done: (payload: Record<string, never>) => void;
@@ -101,6 +105,7 @@ export interface ServerToClientEvents {
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;
+  evening_turn: (payload: { action: "new" | "hide" | "show" }) => void;
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
   worms_status: (payload: WormsStatus) => void;
   player_worms_input: (payload: { playerId: string; action: WormsAction }) => void;
@@ -118,7 +123,8 @@ export interface ServerToClientEvents {
   host_moved: (payload: Record<string, never>) => void;
   join_success: (payload: { player: Player; roomCode: string; gameName?: string }) => void;
   join_error: (payload: { message: string; resume?: boolean; gone?: boolean }) => void;
-  player_joined: (payload: { player: Player; totalPlayers: number }) => void;
+  /** tag: the same for the same phone, also after a server restart. */
+  player_joined: (payload: { player: Player & { tag?: string }; totalPlayers: number }) => void;
   player_left: (payload: { playerId: string; totalPlayers: number }) => void;
   // A phone dropped but its seat is held, then it came back.
   player_away: (payload: { playerId: string }) => void;
@@ -248,7 +254,7 @@ export type PolarAction = { kind: "ready" } | { kind: "class"; value: string } |
 
 export type Dir = "left" | "down" | "up" | "right";
 export type RhythmLevel = 0 | 1 | 2;
-export type RhythmScreen = "songs" | "setup" | "loading" | "play" | "results" | "fix";
+export type RhythmScreen = "songs" | "setup" | "loading" | "play" | "results" | "fix" | "remove";
 export type RhythmKey = "up" | "down" | "left" | "right" | "ok";
 /** "key" is the main remote; everybody sets their own level. "hello" brings back what this phone remembers. */
 export type RhythmAction = { kind: "hello"; level: RhythmLevel; shift: number } | { kind: "level"; value: RhythmLevel } | { kind: "key"; key: RhythmKey };

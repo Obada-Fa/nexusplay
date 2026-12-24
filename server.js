@@ -4,6 +4,7 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { networkInterfaces } from "os";
+import { createHash } from "crypto";
 import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 
@@ -74,6 +75,9 @@ function mainRemote(room) { if (room.seats.get(room.leadId)?.socketId) return ro
 const SEAT_HOLD_MS = Number(process.env.SEAT_HOLD_MS || 45000);
 // The shared screen gets longer: a TV that reboots or a browser that is opened again needs a minute or so.
 const HOST_HOLD_MS = Number(process.env.HOST_HOLD_MS || 120000);
+// Tells the shared screen that a phone is the one it knew, also after a restart here. Only that screen gets it, and it doesn't give the key away.
+const tagOf = seat => seat?.playerKey ? createHash("sha256").update(`evening:${seat.playerKey}`).digest("hex").slice(0, 32) : "";
+const forHost = (room, player) => ({ player: { ...player, tag: tagOf(room.seats.get(player.id)) }, totalPlayers: room.players.size });
 const isKey = k => typeof k === "string" && k.length >= 16 && k.length <= 64;
 // Empty seats don't run out while the shared screen is away: there is nothing to come back to yet.
 function holdSeat(roomCode, room, playerId) {
@@ -118,7 +122,7 @@ function hostBack(socket, roomCode, room) {
   console.log(`[R] Host is back in room ${roomCode}`);
   socket.emit("room_created", { roomCode, galleryIndex: room.session.galleryIndex });
   for (const player of room.players.values()) {
-    socket.emit("player_joined", { player, totalPlayers: room.players.size });
+    socket.emit("player_joined", forHost(room, player));
     if (!room.seats.get(player.id).socketId) { socket.emit("player_away", { playerId: player.id }); holdSeat(roomCode, room, player.id); }
   }
   broadcast(room);
@@ -185,6 +189,8 @@ io.on("connection", (socket) => {
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
         // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
         rules: false, sound: { volume: 8, muted: false, blocked: false },
+        // The score of the evening lives on the shared screen; the main remote only needs to know this much.
+        evening: { games: 0, hidden: false },
         // The server restarted under a running game: the screen tells which one was lost.
         interrupted: typeof interrupted === "string" ? interrupted.slice(0, 20) : "" },
     });
@@ -271,10 +277,7 @@ io.on("connection", (socket) => {
     }
 
     // Notify the host
-    io.to(room.hostSocketId).emit("player_joined", {
-      player,
-      totalPlayers: room.players.size,
-    });
+    io.to(room.hostSocketId).emit("player_joined", forHost(room, player));
   });
 
   // ── CONTROLLER: Gallery navigation ───────────────────────────────────────
@@ -338,6 +341,17 @@ io.on("connection", (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !Number.isInteger(volume) || volume < 0 || volume > 10) return;
     room.session.sound = { volume, muted: Boolean(muted), blocked: Boolean(blocked) }; broadcast(room);
+  });
+  // ── MAIN REMOTE: the score of the evening; the shared screen keeps it ──
+  socket.on("evening_turn", ({ roomCode, action }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || !["new", "hide", "show"].includes(action)) return;
+    io.to(room.hostSocketId).emit("evening_turn", { action });
+  });
+  socket.on("host_evening", ({ games, hidden }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(games) || games < 0 || games > 9999) return;
+    room.session.evening = { games, hidden: Boolean(hidden) }; broadcast(room);
   });
   socket.on("rules_skip", ({ roomCode }) => {
     const room = rooms.get(roomCode);

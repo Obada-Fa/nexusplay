@@ -42,7 +42,7 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
   return <div className={styles.menu}>
     <div className={styles.top}>
       {s.screen === "results" && s.place > 0 ? <div className={styles.result}><strong>{s.players > 1 ? ordinal(s.place) : s.score.toLocaleString("en-US")}</strong><span>{s.players > 1 ? `${s.score.toLocaleString("en-US")} points · ` : ""}{Math.round(s.accuracy * 100)}% · {s.best} in a row</span></div>
-        : <h2>{s.screen === "play" ? s.song : s.screen === "loading" ? "Get ready…" : s.lead ? "Choose a song" : `${lead ?? "The main remote"} picks the song`}</h2>}
+        : <h2>{s.screen === "play" ? s.song : s.screen === "loading" ? "Get ready…" : s.lead && s.screen === "remove" ? "Remove from the TV?" : s.lead ? "Choose a song" : `${lead ?? "The main remote"} picks the song`}</h2>}
       {place}
       <fieldset className={styles.levels}><legend>Your level</legend>{LEVELS.map((name, i) => <button key={name} aria-pressed={s.level === i} onClick={() => act({ kind: "level", value: i as RhythmLevel })}>{name}</button>)}</fieldset>
       <p className={styles.about}>{ABOUT[s.level]}. Every level can reach 100,000.</p>

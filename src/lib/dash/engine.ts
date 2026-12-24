@@ -36,6 +36,8 @@ export type DashCube = {
   y: number; vy: number; grounded: boolean; running: boolean; buffer: number;
   /** Takes part in the current round. */
   entered: boolean;
+  /** Took part in this match at all. */
+  raced: boolean;
   /** 1 is best, 0 while still running. Cubes that crash in the same frame share a place. */
   place: number;
   /** Players who are out hop on the bench; it changes nothing in the race. */
@@ -43,7 +45,7 @@ export type DashCube = {
 };
 const newCube = (p: Player | null): DashCube => ({
   id: p?.id ?? null, name: p?.name ?? "", color: p?.color ?? "#ef4444", away: false, wins: 0,
-  y: 0, vy: 0, grounded: true, running: false, buffer: 0, entered: false, place: 0, bench: 0, benchV: 0,
+  y: 0, vy: 0, grounded: true, running: false, buffer: 0, entered: false, raced: false, place: 0, bench: 0, benchV: 0,
 });
 
 /** One player (or only the keyboard) runs for a high score; two or more race on one course, last one running wins. */
@@ -105,7 +107,7 @@ export class DashEngine {
   private place(c: DashCube, entered: boolean) { Object.assign(c, { y: 0, vy: 0, grounded: true, running: entered, entered, place: 0, buffer: 0, bench: 0, benchV: 0 }); }
   private startMatch() {
     this.round = 0; this.matchWon = []; this.hue = 0;
-    for (const c of this.cubes) c.wins = 0;
+    for (const c of this.cubes) { c.wins = 0; c.raced = false; }
     this.startRound();
   }
   /** Players level at the winning score: the next round is theirs alone. */
@@ -119,6 +121,7 @@ export class DashEngine {
     this.round++; this.phase = "countdown"; this.timer = this.round === 1 ? RACE.firstCountdown : RACE.countdown; this.elapsed = 0; this.running = true;
     this.roundWon = []; this.obstacles = [];
     for (const c of this.cubes) this.place(c, !c.away && (!this.tiebreak || level.includes(c)));
+    for (const c of this.cubes) c.raced ||= c.entered;
   }
   private endRound(winners: DashCube[]) {
     for (const c of winners) c.place = 1;

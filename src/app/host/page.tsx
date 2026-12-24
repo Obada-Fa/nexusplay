@@ -14,6 +14,9 @@ import { Speaker, TvVolume, VolumeBars } from "@/components/volume";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
+import { EveningBoard } from "@/components/evening-board";
+import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
+import { Evening, Finish, type Board, type Side } from "@/lib/evening";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { joinLink, type JoinLink } from "@/lib/join-link";
 import { copyText } from "@/lib/copy";
@@ -54,6 +57,9 @@ const WORMS_KEYMAP: Record<string, WormsKey> = {
 
 const SILENT: SoundState = { ...START_LEVEL, blocked: false };
 const noSound = () => SILENT;
+
+const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING = "nexus:evening";
+const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
 
@@ -149,6 +155,17 @@ export default function HostPage() {
   // Sync ref with state
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
+  // The score of the evening: kept in this browser, so it is still there after a reload.
+  const eveningRef = useRef(new Evening()), finishRef = useRef(new Finish());
+  const [score, setScore] = useState<Board>(NO_SCORE);
+  const showScore = useCallback(() => {
+    try { localStorage.setItem(EVENING, eveningRef.current.toString()); } catch { /* private window: until the page closes */ }
+    setScore(eveningRef.current.board());
+  }, []);
+  const settle = useCallback((places: Side[] | null) => {
+    if (!places) return;
+    eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
+  }, [showScore]);
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
   const launchGame = useCallback((idx: number) => {
@@ -191,6 +208,8 @@ export default function HostPage() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [turnSound]);
+  const { games, hidden } = score;
+  useEffect(() => { if (status === "ready") getSocket().emit("host_evening", { games, hidden }); }, [games, hidden, status]);
   // Quiet clicks for the menus, whoever moves through them.
   const paused = Boolean(session?.paused), menuAt = `${session?.menuIndex}${session?.confirm}`;
   const heard = useRef({ galleryIndex: 0, paused: false, menuAt });
@@ -224,6 +243,7 @@ export default function HostPage() {
     socket.on("room_created", ({ galleryIndex: index }) => {
       reclaim = false; interrupted = "";
       saveHostRoom(room);
+      eveningRef.current.load(eveningText()); setScore(eveningRef.current.board()); // Another tab may have gone on with it.
       setGalleryIndex(index);
       setStatus("ready"); setLink("ok");
     });
@@ -235,6 +255,7 @@ export default function HostPage() {
 
     socket.on("player_joined", ({ player }) => {
       if (!playersRef.current.has(player.id)) sound.play("join");
+      eveningRef.current.arrive(player); showScore();
       playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
@@ -249,6 +270,7 @@ export default function HostPage() {
 
     socket.on("player_left", ({ playerId }) => {
       if (playersRef.current.delete(playerId)) sound.play("leave");
+      eveningRef.current.leave(playerId); showScore();
       awayRef.current.delete(playerId);
       setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
@@ -298,6 +320,10 @@ export default function HostPage() {
     });
     socket.on("rules_skip", () => endCard(true));
     socket.on("sound_turn", ({ action }) => turnSound(action));
+    socket.on("evening_turn", ({ action }) => {
+      if (action === "new") eveningRef.current.reset(); else eveningRef.current.hidden = action === "hide";
+      showScore();
+    });
 
     socket.on("session_state", (state) => {
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
@@ -403,6 +429,7 @@ export default function HostPage() {
       socket.off("gallery_select");
       socket.off("rules_skip");
       socket.off("sound_turn");
+      socket.off("evening_turn");
       socket.off("session_state");
       socket.off("remote_execute");
       socket.off("player_steer");
@@ -417,7 +444,7 @@ export default function HostPage() {
       socket.off("host_moved");
       destroySocket();
     };
-  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -433,6 +460,7 @@ export default function HostPage() {
       game.step(1 / 60);
       accumulatorRef.current -= 1 / 60;
     }
+    settle(finishRef.current.once(SLITHER, game));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     renderSlither(ctx, game, canvas.width / dpr, canvas.height / dpr, timestamp / 1000);
@@ -449,7 +477,7 @@ export default function HostPage() {
       }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));
-  }, []);
+  }, [settle]);
 
   useEffect(() => {
     if (activeGame !== "snake") return;
@@ -489,6 +517,7 @@ export default function HostPage() {
       acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
       last = ts;
       while (acc >= 1 / 60) { pong?.step(); dash?.step(); acc -= 1 / 60; }
+      settle(pong ? finishRef.current.once(PONG_ARENA, pong) : finishRef.current.once(DASH_ZONE, dash!));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (pong) renderPong(ctx, pong, canvas.width, canvas.height);
       if (dash) { renderDash(ctx, dash, canvas.width, canvas.height); dashBestRef.current = dash.best; }
@@ -514,7 +543,7 @@ export default function HostPage() {
       window.removeEventListener("keydown", onKey);
       pongRef.current = null; dashRef.current = null;
     };
-  }, [activeGame, gameEpoch]);
+  }, [activeGame, gameEpoch, settle]);
 
   useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
 
@@ -534,6 +563,7 @@ export default function HostPage() {
         acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
         last = ts;
         while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
+        settle(finishRef.current.once(POLAR_BASH, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000, hudScale());
@@ -555,7 +585,7 @@ export default function HostPage() {
       if (polarRef.current === game) polarRef.current = null;
       setPolarHud(null);
     };
-  }, [activeGame, gameEpoch, isLead]);
+  }, [activeGame, gameEpoch, isLead, settle]);
 
   useEffect(() => {
     if (activeGame !== "polarbash") return;
@@ -590,6 +620,7 @@ export default function HostPage() {
         acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
         last = ts;
         while (acc >= 1 / 60) { game.step(1 / 60); acc -= 1 / 60; }
+        settle(finishRef.current.once(WORM_BLITZ, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2), vw = canvas.width / dpr, vh = canvas.height / dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         view.render(ctx, game, vw, vh, ts / 1000);
@@ -655,7 +686,7 @@ export default function HostPage() {
       wormsAudioRef.current = null;
       setWormsHud(null);
     };
-  }, [activeGame, gameEpoch, isLead]);
+  }, [activeGame, gameEpoch, isLead, settle]);
 
   // ─── Canvas resize ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -751,6 +782,8 @@ export default function HostPage() {
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
     : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
     : resting;
+  // The score stands next to results only, not in a lobby or a pause.
+  const ended = activeGame === "snake" ? snakeHud.phase === "finished" : activeGame === "polarbash" ? polarHud?.phase === "matchover" : activeGame === "worms" ? wormsHud?.phase === "gameover" : resting;
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
@@ -820,7 +853,7 @@ export default function HostPage() {
           {/* CRT frame */}
           <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -848,6 +881,7 @@ export default function HostPage() {
             </div>
           </div>
 
+          {ended && activeGame !== "rhythm" && score.last === GAMES.find(g => g.id === activeGame)?.name && <EveningBoard board={score} look="game" />}
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];
             const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
@@ -915,7 +949,7 @@ export default function HostPage() {
                 <div className="slither-clock"><span>{snakeHud.phase === "finished" ? "ROUND COMPLETE" : "MOST POINTS WINS"}</span><strong>{Math.floor(snakeHud.remaining / 60)}:{String(snakeHud.remaining % 60).padStart(2, "0")}</strong></div>
                 <div className="slither-room"><span>JOIN THE ARENA</span><strong>{roomCode}</strong></div>
               </div>
-              <div className="slither-scores">
+              <div className={`slither-scores ${ended ? "ended" : ""}`}>
                 {leaderboard.map((entry, i) => <div key={entry.id} className="slither-score"><b style={{ color: entry.color }}>{String(i + 1).padStart(2, "0")}</b><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.score}</strong></div>)}
               </div>
               <div className="slither-feed">{snakeHud.feed.map((text, i) => <div key={`${text}-${i}`}>{text}</div>)}</div>
@@ -942,7 +976,7 @@ export default function HostPage() {
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt="" className={idx === galleryIndex ? "on" : ""} />)}
           </div>
 
-          <div className="nx-stage">
+          <div className={`nx-stage ${score.rows.length && !score.hidden ? "scored" : ""}`}>
           <section className="nx-hero" key={GAMES[galleryIndex].id}>
             <span className="nx-eyebrow">NEXUS ORIGINAL · {String(galleryIndex + 1).padStart(2, "0")} / {String(GAMES.length).padStart(2, "0")}</span>
             <h2>{GAMES[galleryIndex].name}</h2>
@@ -958,6 +992,7 @@ export default function HostPage() {
             {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt={idx === galleryIndex ? `${game.name} gameplay` : ""} className={idx === galleryIndex ? "on" : ""} />)}
             <figcaption><i />GAMEPLAY</figcaption>
           </figure>
+          <EveningBoard board={score} look="menu" />
           </div>
 
           {/* Game shelf: hover or remote selection expands a card into a live screenshot */}

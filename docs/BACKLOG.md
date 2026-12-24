@@ -22,7 +22,8 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C14 | Main remote can't be handed to someone else on purpose. | done: Pass remote in the menu; the TV names the holder, who also sets up PolarBash and WormBlitz | S |
 | C15 | `npm run dev`, `build` and `lint` failed on Linux: the shared drive has no execute permission. | done: the scripts call `node …` directly, as Tower Tumble does; `npm test` added | S |
 | C17 | New guests didn't know the rules or the controls. | done: a card before the game for whoever hasn't seen it, main remote skips it | M |
-| C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | open: only matters with shared stats | S |
+| C16 | After a server restart (not a TV reload) players return as new ones: colours and the main remote follow who reconnects first, scores are gone. | partly: the score of the evening finds them again; colours and the main remote don't | S |
+| C26 | No score for the whole evening. | done: points for places over all six games (`src/lib/evening.ts`), on the menu and next to results; survives a reload, a server restart and guests who come and go | M |
 | C18 | Two of the eight player colours were teal, one emerald and one pale blue: hard to tell apart on a TV. | done: red, blue, yellow, green, violet, orange, white, pink | S |
 | C19 | A dropped phone held up READY for everybody in PolarBash and WormBlitz until its seat ran out (45 s). | done: nobody waits for it, and it is passed over in the queue | S |
 | C20 | Nobody knows how fast the games run on the owner's other computer. | ready to measure: `/host?fps=1`, steps in the README | S |
@@ -98,8 +99,8 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 | A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
 | A8 | In "Set up this TV", the remote's right arrow didn't reach Skip. | done | S |
 | A9 | With eight phones one person swaps per song, so the last in line waits four songs. | open, question 6 | S |
-| A3 | Own files must be chosen again after the TV page reloads. The browser can remember them on localhost after one click. | open | S |
-| A4 | Songs can't be removed from or sorted in the list. | open | S |
+| A3 | Own files had to be chosen again after the TV page reloads. | done: kept in the TV's browser (`src/lib/rhythm/vault.ts`), with their arrows and corrections; nothing is decoded before a song is played | M |
+| A4 | Songs can't be removed from or sorted in the list. | done: remove one or all, after asking. Sorting: open | S |
 | A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
 | A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
 | A7 | StepMania and osu! arrow files. | not planned, see the design | L |
@@ -112,3 +113,4 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 4. Answered: one cube per player, last one running wins. Still to confirm: cubes that crash in the same frame for first place each get a point, if they outlasted somebody.
 5. PolarBash: let players who fell in throw snowballs or steer an ice floe?
 6. ArrowJam: name, the same 100,000 points on every level, 90 seconds of an own song by default, and one player swapping out per song: keep these?
+7. Score of the evening: every finished game counts the same, so five short PongArena games give as much as five long WormBlitz battles. Should long games count double?

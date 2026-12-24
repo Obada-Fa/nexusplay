@@ -2,7 +2,7 @@ import type { RhythmAction, RhythmKey, RhythmScreen, RhythmStatus } from "@/type
 import { ClockSync, calibrate } from "./clock.ts";
 import { Deck, RATE } from "./deck.ts";
 import { RhythmEngine, RULES, Track, type RhythmPlayer } from "./engine.ts";
-import { Library, type Song } from "./library.ts";
+import { Library, type Mine, type Song } from "./library.ts";
 import { Lineup, PLACES } from "./lineup.ts";
 import { median, type Chart, type Dir, type Level } from "./types.ts";
 
@@ -14,10 +14,10 @@ export interface Column { id: string; name: string; color: string; level: Level;
 export interface Snapshot {
   screen: RhythmScreen; items: Item[]; side: Item[]; col: number; row: number; song: string; songNote: string; part: number; note: string; needSound: boolean; held: boolean;
   setup: { stage: "intro" | "run" | "done"; ok: boolean; tv: number; beat: number; swiped: { name: string; color: string; count: number }[]; picture: number };
-  fix: { bpm: number; shift: number; taps: number }; rows: Row[]; seats: RhythmPlayer[]; line: RhythmPlayer[]; people: number; songs: number;
+  fix: { bpm: number; shift: number; taps: number }; rows: Row[]; seats: RhythmPlayer[]; line: RhythmPlayer[]; people: number; songs: number; mine: Mine; removing: { title: string; count: number; space: string } | null;
 }
 
-let library: Library | null = null; // Outlives one visit to the game: chosen files stay until the page closes.
+let library: Library | null = null; // Outlives one visit to the game.
 /** Everything the shared screen does in this game, without React: songs, set-up, sound, judging and results. */
 export class Show {
   screen: RhythmScreen = "songs";
@@ -29,6 +29,8 @@ export class Show {
   onChange = () => {};
   /** The game asks for the file window; only a real key or click on this screen may open it. */
   onPick = () => {};
+  /** A song was played to its end. */
+  onFinish = (places: { ids: string[]; place: number }[]) => { void places; };
   col = 0; row = 0; note = ""; needSound = false; held = false; paused = false; hidden = false;
   beats: number[] = [];
   columns: Column[] = [];
@@ -46,11 +48,19 @@ export class Show {
   private taps: number[] = [];
   private suggest = 0;
   private busy = 0; // a newer request makes older ones stop
+  private removing: Song[] = [];
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.library = library ??= new Library(); this.library.onChange = () => this.changed(); this.library.allowed = true;
+    this.library.onSay = text => this.say(text); this.library.onGone = i => this.gone(i);
     this.song = this.library.songs[0]; void this.library.work();
+  }
+  /** Song number `i` left the list: stay on the same song, or on the one that took its place. */
+  private gone(i: number) {
+    const last = this.library.songs.length - 1, up = (row: number) => Math.min(row > i ? row - 1 : row, last);
+    this.last = up(this.last); if (this.screen === "songs" && !this.col) this.row = up(this.row);
+    if (!this.library.songs.includes(this.song)) this.song = this.library.songs[Math.min(i, last)];
   }
   private changed() { this.onChange(); }
   say(text: string) { this.note = text; clearTimeout(this.noteTimer); this.noteTimer = setTimeout(() => { this.note = ""; this.changed(); }, 7000); this.changed(); }
@@ -84,8 +94,8 @@ export class Show {
     if (this.paused) return;
     if (here) void this.wake();
     if (this.screen === "fix" && key === "ok" && this.current()?.id === "tap") { this.tap(); return; }
-    // Start and Skip stand side by side.
-    if (this.screen === "setup" && this.stage === "intro") key = key === "left" ? "up" : key === "right" ? "down" : key;
+    // Start and Skip stand side by side, and so do Cancel and Remove.
+    if ((this.screen === "setup" && this.stage === "intro") || this.screen === "remove") key = key === "left" ? "up" : key === "right" ? "down" : key;
     const lists = [this.items(), this.side()], list = lists[this.col];
     if (key === "left" || key === "right") { const c = key === "left" ? 0 : 1; if (lists[c].length && c !== this.col) { if (this.col === 0) this.last = this.row; this.col = c; this.row = c ? 0 : this.last; } }
     else if (key === "ok") { const item = this.current(); if (item && !item.off) this.press(item.id, here); return; }
@@ -109,6 +119,10 @@ export class Show {
       : [{ id: "done", label: this.after ? "Play" : "Done", hint: this.after?.title ?? "Back to the songs" }, { id: "go", label: "Try again", hint: "" }, { id: "earlier", label: "Arrows earlier", hint: "Only if they come late on screen" }, { id: "later", label: "Arrows later", hint: "Only if they come early on screen" }];
     if (this.screen === "fix") return [{ id: "half", label: "Half speed", hint: "Arrows come too fast" }, { id: "double", label: "Double speed", hint: "Arrows come too slowly" }, { id: "tap", label: "Tap along", hint: "Press OK on every beat, eight times or more" },
       { id: "earlier", label: "Arrows earlier", hint: "10 ms at a time" }, { id: "later", label: "Arrows later", hint: "10 ms at a time" }, { id: "reset", label: "Undo all", hint: "As the TV first heard it" }, { id: "fixplay", label: "Play this song", hint: "Your corrections are kept" }, { id: "songs", label: "All songs", hint: "Your corrections are kept" }];
+    if (this.screen === "remove") {
+      const n = this.removing.length, own = this.library.own.length, cancel = { id: "keepit", label: "Cancel", hint: "Nothing is removed" };
+      return n > 1 ? [cancel, { id: "removeit", label: `Remove all ${n}`, hint: "Your own files stay" }] : [cancel, { id: "removeit", label: "Remove", hint: "Only this song" }, ...(own > 1 ? [{ id: "removeall", label: "All my songs…", hint: `${own} songs, ${this.library.mine.space}` }] : [])];
+    }
     if (this.screen === "loading") return [{ id: "songs", label: "Back", hint: "Choose another song" }];
     return [];
   }
@@ -116,7 +130,7 @@ export class Show {
     if (this.screen !== "songs") return [];
     const s = this.chosen;
     return [{ id: "pick", label: "Add my music", hint: "With this computer's mouse or keyboard" }, { id: "whole", label: this.library.saved.whole ? "My songs: whole song" : "My songs: best 90 seconds", hint: "Press to change" },
-      ...(s.tune || s.state !== "ready" ? [] : [{ id: "fix", label: "Fix the arrows", hint: s.title }]), { id: "setup", label: "Set up this TV", hint: this.library.saved.ready ? `Done: ${this.library.saved.tv} ms delay` : "Not done yet" }];
+      ...(s.tune || s.state !== "ready" ? [] : [{ id: "fix", label: "Fix the arrows", hint: s.title }]), ...(s.tune || s.state === "busy" ? [] : [{ id: "remove", label: "Remove songs", hint: "This one, or all of them" }]), { id: "setup", label: "Set up this TV", hint: this.library.saved.ready ? `Done: ${this.library.saved.tv} ms delay` : "Not done yet" }];
   }
   press(id: string, here: boolean) {
     const song = this.library.songs.find(s => s.id === id), saved = this.library.saved;
@@ -125,6 +139,9 @@ export class Show {
     else if (id === "whole") { saved.whole = !saved.whole; this.library.save(); this.changed(); }
     else if (id === "setup") { this.after = null; this.openSetup(); }
     else if (id === "songs") this.toSongs();
+    else if (id === "remove" || id === "removeall") { const at = this.last; this.removing = id === "remove" ? [this.chosen] : [...this.library.own]; this.go("remove"); this.last = at; }
+    else if (id === "keepit") this.toSongs(this.last);
+    else if (id === "removeit") { const gone = this.removing, title = gone[0].title; this.toSongs(this.last); void this.library.remove(gone); this.say(gone.length > 1 ? "All your songs are removed" : `“${title}” is removed`); }
     else if (id === "again" || id === "fixplay") void this.play(this.song);
     else if (id === "next") void this.play(this.nextSong());
     else if (id === "fix") void this.openFix(this.screen === "songs" ? this.chosen : this.song);
@@ -148,10 +165,10 @@ export class Show {
   }
 
   // ── Screens ──
-  private go(screen: RhythmScreen) { this.busy++; this.screen = screen; this.col = 0; this.row = 0; this.held = false; this.library.allowed = screen !== "play" && screen !== "setup"; if (this.library.allowed) void this.library.work(); this.changed(); }
-  toSongs() {
+  private go(screen: RhythmScreen) { this.busy++; this.screen = screen; this.col = 0; this.row = 0; this.held = false; this.library.allowed = screen === "fix" ? "copy" : screen !== "play" && screen !== "setup"; if (this.library.allowed) void this.library.work(); this.changed(); }
+  toSongs(row?: number) {
     this.deck.stop(); this.engine.phase = "waiting"; this.columns = []; this.go("songs"); this.after = null;
-    this.row = this.last = Math.max(0, this.library.songs.indexOf(this.song)); this.seat();
+    this.row = this.last = Math.max(0, row ?? this.library.songs.indexOf(this.song)); this.seat();
   }
   addFiles(files: File[]) {
     const first = this.library.add(files), i = this.library.songs.findIndex(s => s.id === first);
@@ -173,8 +190,9 @@ export class Show {
     this.deck.stop(); this.go("loading");
     const turn = this.busy;
     try {
-      const { buffer, from, length, charts, beats } = await this.library.ready(song);
+      const { song: found, buffer, from, length, charts, beats } = await this.library.ready(song);
       if (turn !== this.busy || !(await this.sound(turn))) return;
+      this.song = found;
       if (!charts[0].notes.length) throw new Error("no arrows");
       this.start(buffer, from, length, charts, beats);
     } catch (e) { if (turn === this.busy) { this.toSongs(); this.say(`${song.title}: ${this.library.why(e)}`); } }
@@ -203,7 +221,7 @@ export class Show {
     // Everybody steadily off by the same amount: that's the TV, not the people.
     const off = Object.values(this.errors).filter(e => e.length >= 20).map(median), mid = Math.round(median(off));
     this.suggest = off.length && Math.abs(mid) >= 25 && off.every(x => Math.sign(x) === Math.sign(mid) && Math.abs(x) >= 15) ? mid : 0;
-    this.go("results");
+    this.go("results"); this.onFinish(this.engine.places());
   }
 
   // ── Set-up of this TV ──
@@ -232,7 +250,7 @@ export class Show {
   private async openFix(song: Song) {
     if (song.tune) return;
     this.song = song; this.deck.stop(); this.go("loading"); const turn = this.busy;
-    try { await this.library.ready(song); if (turn === this.busy && await this.sound(turn)) { this.go("fix"); this.taps = []; await this.demo(0); } }
+    try { this.song = (await this.library.ready(song)).song; if (turn === this.busy && await this.sound(turn)) { this.go("fix"); this.taps = []; await this.demo(0); } }
     catch (e) { if (turn === this.busy) { this.toSongs(); this.say(this.library.why(e)); } }
   }
   private async demo(at: number) {
@@ -313,8 +331,9 @@ export class Show {
       setup: { stage: this.stage, ok: this.setupOk, tv: s.tv, picture: s.picture, beat: this.stage === "run" && this.deck.playing ? Math.floor(this.deck.at(performance.now()) / SETUP.period) : -1, swiped: list([...this.lineup.seats, ...this.lineup.line]).map(p => ({ name: p.name, color: p.color, count: this.errors[p.id]?.length ?? 0 })) },
       fix: { bpm: this.screen === "fix" ? Math.round(this.library.fixed(this.song).grid.bpm) : 0, shift: this.song.fix.shift, taps: this.taps.length },
       rows: this.rows, seats: list(this.lineup.seats), line: list(this.lineup.line), people: this.people.size, songs: this.library.songs.length,
+      mine: this.library.mine, removing: this.screen === "remove" ? { title: this.removing[0].title, count: this.removing.length, space: this.library.mine.space } : null,
     };
   }
-  close() { this.busy++; clearTimeout(this.noteTimer); this.deck.close(); this.library.allowed = true; this.library.onChange = () => {}; }
+  close() { this.busy++; clearTimeout(this.noteTimer); this.deck.close(); this.library.onChange = this.library.onSay = this.library.onGone = () => {}; this.library.rest(); }
 }
 export const MAX_AT_ONCE = PLACES;
