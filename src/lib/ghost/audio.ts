@@ -1,24 +1,19 @@
+import type { sound as Console } from "@/lib/sound/console";
 import type { Sfx } from "./engine";
 
-/** Where the sounds go: the console's own sound, which has the volume, mute and limiter. Null while nothing can be heard. */
-export interface GhostOut { way: { ctx: AudioContext; out: AudioNode } | null }
-
-/** Every sound is made here, so there is nothing to download. */
+/** Every sound is made here, so there is nothing to download. It plays through the console's own volume. */
 export class GhostAudio {
   private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private hum: { stop(): void } | null = null; private quiet = false;
-  constructor(private console: GhostOut) {}
-  /** Makes its nodes, and starts the wind, as soon as the console can be heard. */
-  open() {
-    const way = this.console.way; if (!way) return;
-    if (this.ctx !== way.ctx) {
-      const c = this.ctx = way.ctx; this.out = c.createGain(); this.out.gain.value = this.quiet ? 0 : 0.7;
-      const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(way.out);
-      this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.wind();
-    }
+  private console: typeof Console;
+  constructor(console: typeof Console) { this.console = console; }
+  /** Every frame: starts as soon as the TV may make sound, silently if that happens during a pause. */
+  wake() {
+    const way = this.ctx ? null : this.console.way; if (!way) return;
+    const c = this.ctx = way.ctx; this.out = c.createGain(); this.out.gain.value = this.quiet ? 0 : 0.7; this.out.connect(way.out);
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.wind();
   }
-  /** Silent while the game is paused. */
-  hush(on: boolean) { if (this.quiet === on) return; this.quiet = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : 0.7, this.ctx.currentTime, 0.03); }
+  hush(on: boolean) { this.quiet = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : 0.7, this.ctx.currentTime, 0.05); }
   close() { this.hum?.stop(); this.hum = null; if (this.ctx) this.out.disconnect(); this.ctx = null; }
   private to(pan: number) { const p = this.ctx!.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); p.connect(this.out); return p; }
   private env(t: number, peak: number, a: number, len: number, dest: AudioNode) { const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + len); g.connect(dest); return g; }
@@ -29,7 +24,7 @@ export class GhostAudio {
     l.connect(lg).connect(f.frequency); s.connect(f).connect(g).connect(this.out); s.start(); l.start(); this.hum = { stop: () => { s.stop(); l.stop(); } };
   }
   play({ n, x }: Sfx, width: number) {
-    this.open(); if (!this.ctx || !this.console.way) return; const p = x === undefined ? 0 : (x / width - 0.5) * 1.6;
+    if (!this.ctx || !this.console.way) return; const p = x === undefined ? 0 : (x / width - 0.5) * 1.6;
     switch (n) {
       case "intro": [220, 261.6, 311.1, 440].forEach((f, i) => this.tone("triangle", f, f * 0.99, 1.6, 0.13, (i - 1.5) * 0.3, i * 0.28)); this.tone("sine", 70, 40, 2.4, 0.35); break;
       case "start": this.tone("sine", 130, 65, 2.2, 0.5); this.tone("sine", 196, 98, 2.2, 0.25); break;

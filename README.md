@@ -27,8 +27,8 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
 - A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
 - The main remote's menus are swiped, on almost the whole screen: **swipe** to move one step (keep the finger down to go
   on), **tap** for OK. In the game menu left and right choose and a tap starts. In the pause menu up and down choose and
-  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In PolarBash's
-  and WormBlitz's set-up up and down pick the setting and left and right change it. Arrow keys and Enter work too.
+  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In the set-up
+  of PolarBash, WormBlitz and Ghost House up and down pick the setting and left and right change it. Arrow keys and Enter work too.
 - Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
@@ -64,6 +64,9 @@ Nexus TV has its own tile for it.
   alone each game), four play two against two. From five on there is a queue: winners stay.
 - **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
   winner stays after a match and the others make room for whoever is waiting.
+- **Ghost House** by Shero, 1–8 at once: one is a ghost only its own phone shows, the others hunt it with flashlights;
+  the computer fills up to three. Everyone is the ghost once, or choose the short game (3 rounds at most). It needs
+  WebGL 2 on the TV. Rules and code: [docs/ghost-house.md](docs/ghost-house.md).
 
 ## Speed check on another computer
 
@@ -93,6 +96,7 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
    | PongArena | | | | | | |
    | PolarBash | | | | | | |
    | WormBlitz | | | | | | |
+   | Ghost House | | | | | | |
 
    Also note the computer, the browser, the screen's resolution and its refresh rate (usually 60 Hz).
 

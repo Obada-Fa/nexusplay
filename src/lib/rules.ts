@@ -35,8 +35,8 @@ export const RULES: Record<string, Rules> = {
     middle: "Pull back, let go to fire",
   },
   ghost: {
-    lines: () => ["One of you is a ghost nobody can see.", "Hunters burn it with their flashlights.", "The ghost grabs them from behind."],
-    left: "Drag to walk", right: "Hold to shine",
+    lines: () => ["One of you is a ghost, unseen on the TV.", "Light burns it. Batteries run out fast.", "The ghost wins by grabbing everyone."],
+    left: "Drag to walk", right: "Drag to shine",
   },
 };
 

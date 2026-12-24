@@ -81,6 +81,26 @@ test('someone who left mid-round and comes back plays on, and gets a turn as the
   assert.ok(turn); assert.equal(g.rounds, rounds); assert.equal(g.order.filter(id => id === p.id).length, 1);
   g.clock = 0; run(g, RULES.replayTime + 1); assert.ok(g.find(p.id), 'still there in the next round');
 });
+test('a phone that is away lets go of everything, holds nobody up in the lobby, and is itself again when it is back', () => {
+  const g = match(3, 13); run(g, RULES.introTime + 1); const p = g.hunters[0];
+  g.input(p.id, { kind: 'move', a: 0, m: 1 }); g.input(p.id, { kind: 'aim', on: true, a: 0 }); g.setAway(p.id, true);
+  assert.deepEqual([p.move, p.aim, p.cpu, g.humans.length], [{ a: null, m: 0 }, { on: false, a: null }, false, 3]); g.setAway(p.id, false); assert.equal(p.gone, false);
+  // The TV lost its connection: it hears every name again, but no player_back. Or the seat ran out before the phone came back.
+  g.setAway(p.id, true); g.addPlayer({ id: p.id, name: 'P', color: '#fff', joinedAt: 0 }); assert.equal(p.gone, false);
+  g.setAway(p.id, true); g.removePlayer(p.id); assert.ok(p.cpu); g.addPlayer({ id: p.id, name: 'P', color: '#fff', joinedAt: 0 }); assert.deepEqual([p.gone, p.cpu], [false, false]);
+  const l = new GhostEngine(house, rng(1)); for (const id of ['a', 'b', 'c']) l.addPlayer({ id, name: id, color: '#fff', joinedAt: 0 });
+  l.input('a', { kind: 'ready' }); l.input('b', { kind: 'ready' }); assert.equal(l.phase, 'lobby'); l.setAway('c', true); assert.equal(l.phase, 'intro');
+});
+test('level at the top: both win, on the TV and on their phones', () => {
+  const g = match(3, 14); for (const [id, score] of [['p0', 5], ['p1', 7], ['p2', 7]]) g.find(id).score = score; g.phase = 'matchover';
+  assert.equal(g.snapshot().winner, 'P1 and P2 win'); assert.deepEqual(g.snapshot().ranking.map(r => r.place), [1, 1, 3]); assert.deepEqual(['p0', 'p1', 'p2'].map(id => g.status(id).isWinner), [false, true, true]);
+  g.find('p2').catches = 1; assert.equal(g.status('p0').winner, 'P2 wins'); assert.equal(g.status('p1').isWinner, false);
+});
+test('only the phone that leads changes the set-up', () => {
+  const g = new GhostEngine(house, rng(1)); for (const id of ['a', 'b']) g.addPlayer({ id, name: id, color: '#fff', joinedAt: 0 });
+  const more = { kind: 'lobby', what: 'cpus', dir: 1 }; g.input('b', more); assert.equal(g.cpus, 1); g.input('a', more); assert.equal(g.cpus, 2);
+  g.input('a', more, false); assert.equal(g.cpus, 2); g.input('b', { ...more, what: 'length' }, true); assert.equal(g.short, true); assert.deepEqual([g.status('a', false).lead, g.status('b', true).lead], [false, true]);
+});
 test('for every phone in every phase: only the ghost gets its own place, nobody else does', () => {
   const g = match(4, 21), seen = new Set();
   for (let i = 0; i < 60 * 330; i++) {

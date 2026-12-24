@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { getSocket } from "@/lib/socket";
 import type { GhostAction, GhostStatus, Player } from "@/types/socket";
 import { GhostIcon } from "@/components/game-icons";
+import { SwipeSetup } from "@/components/swipe-setup";
+import swipeStyles from "@/components/swipe-area.module.css";
 import houseData from "@/lib/ghost/house.json";
 import s from "./ghost.module.css";
 
@@ -75,7 +77,8 @@ function useHeartbeat(near: number) {
 const KEYS: Record<string, [number, number]> = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0] };
 const AIM: Record<string, [number, number]> = { arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
 
-export function GhostPhone({ player, roomCode }: { player: Player; roomCode: string }) {
+/** `main`: this phone is the main remote, which sets the game up by swiping. */
+export function GhostPhone({ player, roomCode, main }: { player: Player; roomCode: string; main: boolean }) {
   const [st, setSt] = useState<GhostStatus | null>(null);
   const act = useCallback<Act>(action => { getSocket().emit("ghost_input", { roomCode, action }); }, [roomCode]);
   const move = useCallback((a: number | null, m: number) => act({ kind: "move", a, m: Math.max(0, m) }), [act]);
@@ -105,13 +108,19 @@ export function GhostPhone({ player, roomCode }: { player: Player; roomCode: str
   if (!st) return page("Ghost House", "Opening the front door…");
   if (!st.seated) return page("The house is full", "Eight people are playing already. You can join when somebody leaves.");
 
+  if (st.phase === "lobby" && main && st.lead) return <SwipeSetup name="Ghost House" head={<><i style={{ background: st.color }} />{player.name}</>} rows={[
+    { id: "cpus", label: "Computer players", value: st.cpus ? String(st.cpus) : "none", note: st.players + st.cpus < 3 ? "More are added, so there are 3 in the house" : "They fill up the house", change: dir => act({ kind: "lobby", what: "cpus", dir }) },
+    { id: "length", label: "Length", value: st.short ? "Short" : "Full", note: st.short ? "3 rounds at most" : "Everyone is the ghost once", change: dir => act({ kind: "lobby", what: "length", dir }) },
+  ]}>
+    <button className={swipeStyles.ready} aria-pressed={st.ready} onClick={() => act({ kind: "ready" })}>{st.ready ? "Ready (tap to cancel)" : "I'm ready"}</button>
+  </SwipeSetup>;
   if (st.phase === "lobby") return page("Ghost House", st.ready ? "Waiting for the others to be ready." : "Tap Ready when you want to start.",
     st.lead && <>
       <div className={s.row}>Computer players<span><button aria-label="Fewer" onClick={() => act({ kind: "lobby", what: "cpus", dir: -1 })}>−</button>{st.cpus}<button aria-label="More" onClick={() => act({ kind: "lobby", what: "cpus", dir: 1 })}>+</button></span></div>
       <div className={s.row}>{st.short ? "Short game" : "Everyone is the ghost once"}<span><button aria-label="Change length" onClick={() => act({ kind: "lobby", what: "length", dir: 1 })}>⇄</button></span></div>
     </>,
     <button className={`${s.cta} ${st.ready ? s.on : ""}`} onClick={() => act({ kind: "ready" })}>{st.ready ? "Ready! Tap to undo" : "Ready"}</button>);
-  if (st.phase === "matchover") return page(st.isWinner ? "You win!" : `${st.winner} wins`, `You scored ${st.score} ${st.score === 1 ? "point" : "points"}.`, null, <button className={s.cta} onClick={() => act({ kind: "ready" })}>Play again</button>);
+  if (st.phase === "matchover") return page(st.isWinner ? "You win!" : st.winner, `You scored ${st.score} ${st.score === 1 ? "point" : "points"}.`, null, <button className={s.cta} onClick={() => act({ kind: "ready" })}>Play again</button>);
   if (st.phase === "roundover") return page(st.ending === "banished" ? "The ghost is gone!" : st.ending === "caught" ? "The ghost got everyone" : "Sunrise!", `You got ${st.gained} ${st.gained === 1 ? "point" : "points"} this round. Watch the TV to see where the ghost really was.`);
   if (st.phase === "intro") return st.role === "ghost"
     ? page("You are the ghost", "Keep your phone to yourself! Nobody can see you on the TV. Sneak up behind people and tap Grab. Light burns you, and Slip takes you through a wall.")

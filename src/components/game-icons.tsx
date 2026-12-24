@@ -196,6 +196,26 @@ export function WormsIcon(p: IconProps) {
   );
 }
 
+export function GhostIcon(p: IconProps) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <Frame id={id} from="#2b3f7a" to="#070816" {...p}>
+      <defs>
+        <linearGradient id={`${id}beam`} x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#fff3c4" stopOpacity=".95" /><stop offset="1" stopColor="#ffd97a" stopOpacity=".12" /></linearGradient>
+        <linearGradient id={`${id}sheet`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#9fc4ee" /></linearGradient>
+      </defs>
+      {/* flashlight beam */}
+      <path d="M22 104 L58 0 H120 V70 Z" fill={`url(#${id}beam)`} />
+      {/* ghost */}
+      <path d="M44 88 V50 a25 27 0 0 1 50 0 V88 q-6 -9 -12.5 0 q-6.5 9 -12.5 0 q-6.5 -9 -12.5 0 q-6 8 -12.5 0z" fill={`url(#${id}sheet)`} stroke="#0b1026" strokeWidth="2.5" strokeLinejoin="round" />
+      <ellipse cx="61" cy="49" rx="4.8" ry="7" fill="#0b1026" /><ellipse cx="78" cy="49" rx="4.8" ry="7" fill="#0b1026" />
+      <ellipse cx="69.5" cy="66" rx="5" ry="7" fill="#0b1026" />
+      {/* flashlight */}
+      <g transform="translate(20 104) rotate(-52)"><rect x="-22" y="-7" width="26" height="14" rx="3" fill="#ff6b6b" stroke="#0b1026" strokeWidth="2" /><path d="M4 -7 l9 -5 v24 l-9 -5z" fill="#ffd23f" stroke="#0b1026" strokeWidth="2" strokeLinejoin="round" /></g>
+    </Frame>
+  );
+}
+
 function RhythmIcon(p: IconProps) {
   const id = useId().replace(/:/g, "");
   const arrow = "M0 -15 L14 0 H6 V14 H-6 V0 H-14z";
@@ -220,26 +240,6 @@ function TowerIcon(p: IconProps) {
       <path d="M47 25 V37 M47 29 l12 -4" stroke="#24263a" strokeWidth="3.5" strokeLinecap="round" />
       <path d="M62 22 Q88 18 95 56" fill="none" stroke="#24263a" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" />
       <path d="M95 60 l4 9 10 -3 -6 8 7 6 -10 0 -3 9 -5 -8 -9 3 5 -8 -7 -6 9 -1z" fill="#ff7a3d" stroke="#24263a" strokeWidth="2.5" strokeLinejoin="round" />
-    </Frame>
-  );
-}
-
-export function GhostIcon(p: IconProps) {
-  const id = useId().replace(/:/g, "");
-  return (
-    <Frame id={id} from="#2b3f7a" to="#070816" {...p}>
-      <defs>
-        <linearGradient id={`${id}beam`} x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#fff3c4" stopOpacity=".95" /><stop offset="1" stopColor="#ffd97a" stopOpacity=".12" /></linearGradient>
-        <linearGradient id={`${id}sheet`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#9fc4ee" /></linearGradient>
-      </defs>
-      {/* flashlight beam */}
-      <path d="M22 104 L58 0 H120 V70 Z" fill={`url(#${id}beam)`} />
-      {/* ghost */}
-      <path d="M44 88 V50 a25 27 0 0 1 50 0 V88 q-6 -9 -12.5 0 q-6.5 9 -12.5 0 q-6.5 -9 -12.5 0 q-6 8 -12.5 0z" fill={`url(#${id}sheet)`} stroke="#0b1026" strokeWidth="2.5" strokeLinejoin="round" />
-      <ellipse cx="61" cy="49" rx="4.8" ry="7" fill="#0b1026" /><ellipse cx="78" cy="49" rx="4.8" ry="7" fill="#0b1026" />
-      <ellipse cx="69.5" cy="66" rx="5" ry="7" fill="#0b1026" />
-      {/* flashlight */}
-      <g transform="translate(20 104) rotate(-52)"><rect x="-22" y="-7" width="26" height="14" rx="3" fill="#ff6b6b" stroke="#0b1026" strokeWidth="2" /><path d="M4 -7 l9 -5 v24 l-9 -5z" fill="#ffd23f" stroke="#0b1026" strokeWidth="2" strokeLinejoin="round" /></g>
     </Frame>
   );
 }

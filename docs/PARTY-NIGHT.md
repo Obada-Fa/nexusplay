@@ -25,7 +25,7 @@
 
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join Game**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 
-**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself. Choosing a game, the **☰ Menu** and the set-up of PolarBash and WormBlitz are swiped: swipe to choose, tap for OK; in the ☰ Menu, left and right change the volume.
+**What the main remote can do:** choose and start a game, skip the rules (**Start now**), start Tower Tumble without whoever isn't ready (**Start now** again, also when you don't play), set up a game, open **☰ Menu** (resume, restart, return to lobby), change the TV's volume, show or reset the **Score**, and **Pass remote** to somebody else (in the menu). If that phone disappears, the next player gets the remote by itself. Choosing a game, the **☰ Menu** and the set-up of PolarBash, WormBlitz and Ghost House are swiped: swipe to choose, tap for OK; in the ☰ Menu, left and right change the volume.
 
 ## Another computer as the TV
 
@@ -40,7 +40,7 @@ The game keeps running on this computer. The other one (for example a friend's l
 
 What is different:
 
-- **Tower Tumble doesn't work** from another computer (its tile says why). The other six games do.
+- **Tower Tumble doesn't work** from another computer (its tile says why). The other seven games do.
 - **Your own songs** are added on the laptop, from the laptop's files, and stay in its browser. So do the set-up and the evening score. All of it is tied to the address: if this computer gets a new one, they are not there. Fix the address in your router, and keep copies of the songs.
 - The QR code shows this computer's address by itself.
 
@@ -55,10 +55,12 @@ What is different:
 | 5. PolarBash | 2–5 min | 5. PolarBash (4) | 2–5 min |
 | 6. WormBlitz | 3–10 min, 4 teams 7–20 min | 6. WormBlitz (4) | 7–20 min |
 | 7. Tower Tumble | 3–8 min | 7. Tower Tumble (4) | 3–8 min |
+| 8. Ghost House | 2–6 min | 8. Ghost House (all) | 5–15 min, short 3–6 min |
 
 - (all) = everybody at once; (4) = four play, the others take turns.
 - Times for SlitherPlay and ArrowJam are fixed; the others come from simulated players, so yours will differ.
 - Tower Tumble: hold the phone sideways. With three, two play against one, and somebody else plays alone each time. Matches against the computer give no points. With five or more, winners stay and whoever waits comes in next. Alone: tap READY, then choose the computer's level.
+- Ghost House: whoever is the ghost keeps their phone hidden, it shows where the ghost is. The others look at the TV. Dim the room if you can: the picture is dark. With many people choose **Short** in the set-up (3 rounds at most).
 - WormBlitz: choose **2 worms** and **30 s** a turn. With 4 worms it takes twice as long. Play it last.
 - Every finished game gives points, short or long. A game you stop gives none.
 

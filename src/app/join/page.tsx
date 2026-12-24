@@ -639,7 +639,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
   }
 
   if (gameName === "Ghost House") {
-    return <GhostPhone player={player} roomCode={roomCode} />;
+    return <GhostPhone player={player} roomCode={roomCode} main={!lead} />;
   }
 
   // Live telemetry is sent only to this player's phone.

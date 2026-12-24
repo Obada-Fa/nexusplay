@@ -56,7 +56,7 @@ const ALL: GameInfo[] = [
     id: "ghost",
     name: "Ghost House",
     icon: "",
-    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them.",
+    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them. Up to 8 players, the computer fills up.",
     color: "#8fd3ff",
   },
 ];

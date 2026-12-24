@@ -23,7 +23,6 @@ function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: strin
 const PADS: Record<string, () => React.ReactNode> = {
   snake: () => <><Stick /><Round label="⚡" size={34} /></>,
   polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
-  ghost: () => <><Stick /><Round label="LIGHT" size={19} fill="#d9a62e" /></>,
   worms: () => <>
     {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
     <Thumb x={148} y={112} from="left" className={styles.tap} /><Round label="FIRE" size={22} slow fill="#d9621a" /></>,
@@ -33,6 +32,8 @@ const PADS: Record<string, () => React.ReactNode> = {
   tower: () => <>
     <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
+  ghost: () => <><Stick /><path d="M296 104 L372 30 V112z" fill="#ffe9a8" opacity=".8" /><circle cx="296" cy="104" r="50" fill="#ffffff14" stroke="#ffe9a8" strokeWidth="3" />
+    <g className={styles.steer}><circle cx="296" cy="104" r="20" fill="#ffe9a8" stroke="#fff" strokeWidth="3" /><Thumb x={298} y={108} from="right" className="" /></g></>,
   rhythm: () => <>
     <g className={styles.up}><path d={ARROW} transform="translate(120 84) scale(1.25)" fill="#5fe07a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
     <g className={styles.right}><path d={ARROW} transform="translate(280 84) rotate(90) scale(1.25)" fill="#ffb02e" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
