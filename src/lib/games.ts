@@ -1,8 +1,7 @@
 import type { GameInfo } from "@/types/socket";
-import { KIT } from "./kit/flag.ts";
 
 // Shelf order; the phone remote shows the same names.
-const ALL: GameInfo[] = [
+export const GAMES: GameInfo[] = [
   {
     id: "snake",
     name: "SlitherPlay",
@@ -67,5 +66,3 @@ const ALL: GameInfo[] = [
     color: "#ffc933",
   },
 ];
-// Tower Tumble needs its own server next to this one, which Nexus TV doesn't start yet; there it has its own tile.
-export const GAMES = ALL.filter(game => !KIT || game.id !== "tower");

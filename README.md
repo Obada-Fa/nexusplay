@@ -49,8 +49,9 @@ While changing the code, use `npm run dev`; it starts both too, with slower page
 
 `npm run kit` builds `kit/nexus-play/`: the pages as plain files and one `server.js`, on one port (8091), with nothing to
 install. Copy that folder over `tvapp/games/nexus-play/` in Nexus TV. `node server.js` in the folder runs it anywhere with
-Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble isn't in the kit yet;
-Nexus TV has its own tile for it.
+Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble is on
+the menu there too, but not in this folder: Nexus TV starts its server next to this one, on port 8090 (`TOWER_PORT`). Without it
+its entry says why, and every other game works.
 
 - `src/lib/kit/site.js` does what Next.js does otherwise: files, phone redirect, headers and `/api`.
 - `GET /health` also says `playing`: a game or its rules card is on this computer's own screen. Nexus TV then gives Back to the

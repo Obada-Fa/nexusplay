@@ -23,7 +23,6 @@ import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { useJoinLink } from "@/lib/join-link";
 import { copyText } from "@/lib/copy";
 import { GAMES } from "@/lib/games";
-import { KIT } from "@/lib/kit/flag";
 import { keepAwake } from "@/lib/awake";
 import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
@@ -177,7 +176,7 @@ export default function HostPage() {
     if (!places) return;
     eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
   }, [showScore]);
-  const { tower, now: towerNow } = useTower(!KIT && activeGame === null && card === null);
+  const { tower, now: towerNow } = useTower(activeGame === null && card === null);
   const missing = (idx: number) => GAMES[idx].id === "tower" ? WHY[tower.state] : undefined;
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
