@@ -20,8 +20,8 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
 
 - `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
 - Phones must be on the same network, and the firewall must let ports 3000, 3001 and 8090 through.
-- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, click
-  **Phone can't connect?** under the code and try the next address; that browser remembers the choice while the address
+- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, press
+  **Phone can't connect?** on the TV and try the next address; that browser remembers the choice while the address
   exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
   `$env:LAN_IP="192.168.1.20"; npm run party`).
 - A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
@@ -33,8 +33,8 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
   still the same player with the same name, but the score of that match is gone.
-- Score of the evening: every finished game with at least two people gives points, shown in the menu and next to the
-  results. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
+- Score of the evening: every finished game with at least two people gives points. The TV shows them when you
+  come back from such a game, and under **Scores** in the menu. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
   with last place. **Score** on the main remote (in the menu) hides it or starts a new evening. The TV's browser remembers it, and
   12 hours after the last game a new evening starts by itself.
 - Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.

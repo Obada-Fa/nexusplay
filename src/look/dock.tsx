@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fitText, LINE } from "./fit";
+import { fitLines, fitText, LINE } from "./fit";
 import { useTextWidth } from "./use-text-width";
 import styles from "./dock.module.css";
 
@@ -26,15 +26,15 @@ function Shape({ d, x, y, r, tone, outline }: { d: string; x: number; y: number;
 }
 type Tone = "hot" | "off" | "paper";
 
-/** Sizes in TV units (look.css). `x`: middle of the disc from the left edge of the screen. `text`: largest letters on the tab. */
+/** Sizes in TV units (look.css). `x`: middle of the disc from the left edge of the screen. `text`: largest letters on the tab. `label`: one name, or one line for each. */
 export function Dock({ x, r, tab, gap = 22, label, text, tone = "hot", children }: {
-  x: number; r: number; tab: number; gap?: number; label: string; text: number; tone?: Tone; children: ReactNode;
+  x: number; r: number; tab: number; gap?: number; label: string | string[]; text: number; tone?: Tone; children?: ReactNode;
 }) {
   const width = useTextWidth(), box = r + OUTLINE, tall = 2 * box;
-  const fitted = fitText(label, x - r - gap - OUTLINE - EDGE - 16, tab - 40, text, width);
+  const room = x - r - gap - OUTLINE - EDGE - 16, fitted = typeof label === "string" ? fitText(label, room, tab - 40, text, width) : fitLines(label, room, tab - 40, text, width);
   return <div className={styles.dock} style={{ ["--w" as string]: x + box, ["--h" as string]: tall }}>
     <svg viewBox={`0 0 ${x + box} ${tall}`} aria-hidden><Shape d={tabPath(-40, x, box, r, tab, gap)} x={x} y={box} r={r} tone={tone} outline={OUTLINE} /></svg>
-    <p className={styles.label} aria-label={label} style={{ ["--size" as string]: fitted.size, lineHeight: LINE }}>{fitted.lines.map((line, i) => <span key={i}>{line}</span>)}</p>
+    <p className={styles.label} aria-label={typeof label === "string" ? label : label.join(", ")} style={{ ["--size" as string]: fitted.size, lineHeight: LINE }}>{fitted.lines.map((line, i) => <span key={i}>{line}</span>)}</p>
     <div className={styles.inside} style={{ ["--x" as string]: x - r, ["--d" as string]: 2 * r }}>{children}</div>
   </div>;
 }

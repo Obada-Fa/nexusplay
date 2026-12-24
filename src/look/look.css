@@ -19,13 +19,13 @@
 
   /* TV: one unit is one pixel of a 1920 x 1080 picture, so 720p, 1080p and 4K show the same picture. */
   --np-u: min(100vw / 1920, 100vh / 1080);
+  --np-move: 260ms cubic-bezier(.2, 0, 0, 1);
+}
+/* np-unit: for an element that sets its own --np-u, so that these follow it. */
+:root, .np-unit {
   --np-outline: calc(10 * var(--np-u));
   --np-edge: calc(90 * var(--np-u));  /* empty space along the sides */
-  --np-title: calc(160 * var(--np-u));
-  --np-number: calc(96 * var(--np-u));
   --np-text: calc(48 * var(--np-u));  /* the smallest text on a TV */
-
-  --np-move: 260ms cubic-bezier(.2, 0, 0, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

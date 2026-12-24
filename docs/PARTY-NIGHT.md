@@ -8,7 +8,7 @@
 2. Open **`http://localhost:3000`** in **Chrome** on the TV's computer. Use the same browser and the same address every time, and no private window: your songs, the TV set-up and the score are kept for that address only.
 3. Click once on the page, otherwise the browser keeps the sound off. Press **F11** for full screen **[you]**.
 4. **[you] Phones.** Try one real phone of each type (one iPhone, one Android), on the Wi-Fi your guests will use. Scan the code, join, play one round of DashZone, lock the phone for ten seconds and unlock it. It must return to its place.
-   - The page doesn't open? Click **Phone can't connect?** under the QR code, then **Try the next address**, and scan again. The browser remembers what you chose.
+   - The page doesn't open? Press **Phone can't connect?** on the TV, then **Try the next address**, and scan again. The browser remembers what you chose.
    - No address works? Let ports 3000, 3001 and 8090 through this computer's firewall, for your home network only (8090 is Tower Tumble). Test: `http://<address>:3001/health` on the phone must show `"status":"ok"`.
 5. **[you] Sound.** Set the TV's volume high, and use the game's own volume as the knob: **+**, **−** and **M** on the keyboard.
 6. **ArrowJam.** Choose it, click **Add my music** and pick your songs. Start one: **Set up this TV** plays a beat for 10 seconds, and everybody swipes up along with it. Do it on the party TV, with the soundbar on **[you]**.

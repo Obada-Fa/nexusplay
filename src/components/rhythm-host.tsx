@@ -5,7 +5,6 @@ import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
 import type { Board, Side } from "@/lib/evening";
-import { EveningBoard } from "@/components/evening-board";
 import { SETUP, Show, type Item, type Snapshot } from "@/lib/rhythm/show";
 import { LEVELS } from "@/lib/rhythm/types";
 import { sound } from "@/lib/sound/console";
@@ -15,7 +14,7 @@ import styles from "./rhythm-host.module.css";
 const KEYS: Record<string, RhythmKey> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
 
 /** ArrowJam on the shared screen. Runs from choosing the game until the menu; `epoch` counts restarts, which lead back to the song list. */
-export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRest, onFinish, score }: { score: Board; onFinish: (places: Side[]) => void; onRest: (resting: boolean) => void; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
+export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRest, onFinish }: { onFinish: (places: Side[]) => void; onRest: (resting: boolean) => void; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; session: SessionState | null; epoch: number; roomCode: string; zoom: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null), showRef = useRef<Show | null>(null), pickRef = useRef<HTMLInputElement>(null), leadRef = useRef<string | null>(null), sessionPaused = useRef(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -133,7 +132,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
             {s.line.length > 0 && <small>{r.next === "line" ? "Next: waits" : r.next === "gone" ? "Left" : "Next: stays"}</small>}</li>)}</ol>
             {s.line.length > 0 && <p className={styles.swap}>Next song: <b>{s.seats.map(p => p.name).join(", ")}</b></p>}</section>
           <aside>{list(s.items, 0)}</aside>
-        </div>{score.last === "ArrowJam" && <EveningBoard board={score} look="wide" />}</div>}
+        </div></div>}
 
       {s.needSound && <div className={styles.sound} role="alert"><b>Sound is off</b><span>Press OK on the TV&apos;s own remote, or click here once.</span></div>}
       {s.note && <div className={styles.note} role="status">{s.note}</div>}

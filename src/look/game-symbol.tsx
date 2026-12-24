@@ -24,6 +24,9 @@ const SYMBOLS: Record<string, ReactNode> = {
   blocks: <>{blocks([[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3]])}<circle cx="28" cy="172" r="20" /><rect x="111" y="159" width="15" height="15" fill={CUT} /></>,
 };
 
-export function GameSymbol({ id, className }: { id: string; className?: string }) {
-  return <svg viewBox="0 0 200 200" className={className} fill="currentColor" aria-hidden>{SYMBOLS[id]}</svg>;
+/** A game without a symbol of its own gets the first letter of its name. */
+export function GameSymbol({ id, name = id, className }: { id: string; name?: string; className?: string }) {
+  return <svg viewBox="0 0 200 200" className={className} fill="currentColor" aria-hidden>
+    {SYMBOLS[id] ?? <text x="100" y="168" textAnchor="middle" fontSize="195" fontFamily="var(--np-font)" fontWeight="800">{([...name][0] ?? "?").toUpperCase()}</text>}
+  </svg>;
 }

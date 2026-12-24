@@ -1,0 +1,70 @@
+/* The shared screen of the console: start, menu, scores and the bar above a game. Sizes in --np-u (look.css). */
+.home { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--np-ground); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1.15; }
+/* A picture of 1920 x 1080 units: the dock starts at the left edge of the screen, whatever its shape. */
+.view { position: absolute; left: 0; right: 0; top: 50%; height: calc(1080 * var(--np-u)); transform: translateY(-50%); }
+.home button, .home a { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
+
+/* The top 96 units belong to this line, on every view. */
+.status { position: absolute; left: var(--np-edge); right: var(--np-edge); top: calc(22 * var(--np-u)); height: calc(56 * var(--np-u)); display: flex; align-items: center; gap: calc(20 * var(--np-u)); white-space: nowrap; }
+.speaker { display: inline-flex; align-items: center; gap: calc(16 * var(--np-u)); }
+.speaker svg { width: calc(56 * var(--np-u)); height: calc(56 * var(--np-u)); }
+.bars { display: inline-flex; align-items: flex-end; gap: calc(6 * var(--np-u)); height: calc(44 * var(--np-u)); }
+.bars i { width: calc(9 * var(--np-u)); background: currentColor; opacity: .3; }
+.bars:not([data-muted="true"]) i[data-on="true"] { opacity: 1; }
+
+.title { position: absolute; left: var(--np-edge); top: calc(100 * var(--np-u)); height: calc(180 * var(--np-u)); display: flex; align-items: center; margin: 0; font-weight: 800; line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.dock { position: absolute; left: 0; }
+.qr { background: var(--np-paper); }
+
+/* Start */
+.code { position: absolute; margin: 0; text-align: center; white-space: nowrap; }
+.code b { display: block; font-size: calc(110 * var(--np-u)); line-height: 1; letter-spacing: .04em; }
+
+/* The row of games: the chosen one lies on the disc, the rest come in from the right. */
+.games { position: absolute; left: 0; right: 0; margin: 0; padding: 0; list-style: none; }
+.game { position: absolute; left: 0; top: 0; width: calc(230 * var(--np-u)); height: calc(230 * var(--np-u)); padding: 0; border: 0; background: none;
+  transform: translate(calc(var(--at) * var(--np-u) - 50%), -50%) scale(var(--scale)); transition: transform var(--np-move), opacity var(--np-move), color var(--np-move); }
+.game svg { display: block; width: 100%; height: 100%; }
+.game[data-hidden="true"] { opacity: 0; pointer-events: none; }
+.why { position: absolute; left: var(--np-edge); width: calc(1130 * var(--np-u)); margin: 0; text-wrap: balance; }
+
+/* Bottom: two buttons on the left, how to join on the right. */
+.foot { position: absolute; left: calc(var(--np-edge) - 24 * var(--np-u)); bottom: calc(62 * var(--np-u)); display: flex; gap: calc(24 * var(--np-u)); }
+.button { display: inline-flex; align-items: center; justify-content: center; height: calc(84 * var(--np-u)); padding: 0 calc(24 * var(--np-u)); border: calc(6 * var(--np-u)) solid transparent; background: none; white-space: nowrap; }
+.button:hover { border-color: var(--np-ink); }
+.button:focus-visible { outline: none; border-color: var(--np-ink); background: var(--np-tab); }
+.join { position: absolute; right: var(--np-edge); bottom: calc(62 * var(--np-u)); display: flex; align-items: flex-end; gap: calc(16 * var(--np-u)); }
+.join > div { display: grid; justify-items: end; }
+.join p { margin: 0 calc(30 * var(--np-u)) 0 0; }
+.join p b { font-size: calc(96 * var(--np-u)); line-height: 1; letter-spacing: .04em; margin-right: -.04em; }
+.join .qr { display: block; width: calc(270 * var(--np-u)); height: calc(270 * var(--np-u)); outline: calc(8 * var(--np-u)) solid var(--np-ink); outline-offset: calc(-1 * var(--np-u)); }
+
+/* Scores */
+.points { color: var(--np-paper); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.list { position: absolute; left: var(--np-edge); right: var(--np-edge); margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, calc(101 * var(--np-u))); grid-auto-flow: column; column-gap: calc(90 * var(--np-u)); }
+.list li { display: flex; align-items: center; gap: calc(20 * var(--np-u)); min-width: 0; font-size: calc(64 * var(--np-u)); font-variant-numeric: tabular-nums; }
+.list em { flex: none; width: calc(56 * var(--np-u)); font-style: normal; font-size: var(--np-text); }
+.list span { flex: 1; min-width: 0; white-space: pre; }
+.rule { position: absolute; left: var(--np-edge); width: calc(1500 * var(--np-u)); margin: 0; }
+
+/* Panels: on top of a view, with the view still around them. */
+.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: max-content; max-width: calc(1660 * var(--np-u)); padding: calc(60 * var(--np-u)); display: grid; gap: calc(36 * var(--np-u)); background: var(--np-paper); border: var(--np-outline) solid var(--np-ink); }
+.panel h2 { margin: 0; font-size: calc(80 * var(--np-u)); font-weight: 800; line-height: 1; }
+.panel p { margin: 0; }
+.panel .button { border-color: var(--np-ink); }
+.panel .button:focus-visible { background: var(--np-tab); }
+.row { display: flex; flex-wrap: wrap; gap: calc(20 * var(--np-u)); }
+.help { width: calc(1520 * var(--np-u)); display: grid; grid-template-columns: 1fr calc(420 * var(--np-u)); gap: calc(40 * var(--np-u)); align-items: center; }
+.help > div { display: grid; gap: calc(24 * var(--np-u)); }
+.help .qr { width: 100%; }
+.panel .speaker svg { width: calc(120 * var(--np-u)); height: calc(120 * var(--np-u)); }
+.panel .bars { height: calc(110 * var(--np-u)); gap: calc(14 * var(--np-u)); }
+.panel .bars i { width: calc(24 * var(--np-u)); }
+
+/* Above a game or its rules. 53 px, times the zoom: the games take what is left, so another height changes their shape. */
+.bar { --np-u: calc(53px / 76); flex: none; box-sizing: content-box; height: 52px; border-bottom: 1px solid var(--np-ink); padding: 0 calc(40 * var(--np-u)); display: flex; align-items: center; gap: calc(28 * var(--np-u)); background: var(--np-ink); color: var(--np-paper); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1; white-space: nowrap; }
+.mark { width: calc(84 * var(--np-u)); height: auto; }
+.bar [role="status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--np-tab); }
+.sound { display: flex; align-items: center; gap: calc(12 * var(--np-u)); transition: color var(--np-move); }
+.sound[data-turned="true"] { color: var(--np-tab); }
+.sound button { min-width: calc(44 * var(--np-u)); font: inherit; line-height: 1; color: inherit; cursor: pointer; }

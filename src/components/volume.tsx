@@ -11,18 +11,8 @@ export function Speaker({ off, size = 22 }: { off: boolean; size?: number }) {
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />{off ? <path d="M16 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
   </svg>;
 }
-export function VolumeBars({ volume, muted }: Pick<Sound, "volume" | "muted">) {
-  return <span className={styles.bars} data-muted={muted} role="img" aria-label={muted ? "Sound is muted" : `Volume ${volume} of ${LOUDEST}`}>{Array.from({ length: LOUDEST }, (_, i) => <i key={i} data-on={i < volume} style={{ height: `${35 + i * 7}%` }} />)}</span>;
-}
-/** In the top bar of the shared screen, in every game. Keys: M, + and -. */
-export function TvVolume({ sound, turn }: { sound: Sound; turn: (action: VolumeAction) => void }) {
-  // Without focus on the button, so ENTER keeps starting games.
-  const button = (action: VolumeAction, label: string, body: React.ReactNode) => <button aria-label={label} title={label} onClick={e => { e.currentTarget.blur(); turn(action); }}>{body}</button>;
-  return <div className={styles.tv} data-muted={sound.muted}>
-    {button("mute", sound.muted ? "Sound on (M)" : "Mute (M)", <Speaker off={sound.muted} size={18} />)}
-    {sound.muted && <b>MUTED</b>}
-    {button("down", "Quieter (-)", "−")}<VolumeBars {...sound} />{button("up", "Louder (+)", "+")}
-  </div>;
+export function VolumeBars({ volume, muted, className = styles.bars }: Pick<Sound, "volume" | "muted"> & { className?: string }) {
+  return <span className={className} data-muted={muted} role="img" aria-label={muted ? "Sound is muted" : `Volume ${volume} of ${LOUDEST}`}>{Array.from({ length: LOUDEST }, (_, i) => <i key={i} data-on={i < volume} style={{ height: `${35 + i * 7}%` }} />)}</span>;
 }
 /** On the main remote: a button in the top bar that opens a small panel. The game goes on meanwhile. */
 export function PhoneVolume({ sound, turn, disabled }: { sound: Sound; turn: (action: VolumeAction) => void; disabled: boolean }) {

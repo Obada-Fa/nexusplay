@@ -1,21 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { RULE, type Board } from "@/lib/evening";
+import { RULE } from "@/lib/evening";
 import { getSocket } from "@/lib/socket";
 import styles from "./evening-board.module.css";
-
-/** Ranking of the evening on the shared screen. "menu": beside the games, with the rule. "game": next to a result, with what it gave. "wide": the same in two columns. */
-export function EveningBoard({ board, look, zoom = 1 }: { board: Board; look: "menu" | "game" | "wide"; zoom?: number }) {
-  if (board.hidden || !board.rows.length) return null;
-  return <section className={`${styles.board} ${styles[look]}`} style={{ zoom }} aria-label="Score of the evening">
-    <h3>This evening <span>{board.games} {board.games === 1 ? "game" : "games"}</span></h3>
-    <ol>{board.rows.map(r => <li key={r.id} data-here={r.here} data-first={r.place === 1}>
-      <em>{r.place}</em><i style={{ background: r.color }} /><b>{r.name}</b>{look !== "menu" && r.gained > 0 && <small>+{r.gained}</small>}<strong>{r.points}</strong>
-    </li>)}</ol>
-    {look === "menu" && <p>{RULE}</p>}
-  </section>;
-}
 
 /** On the main remote, in the menu. */
 export function EveningButton({ roomCode, evening }: { roomCode: string; evening: { games: number; hidden: boolean } }) {
