@@ -4,12 +4,21 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 
 ## Owner feedback, 24 December 2026
 
-Playing the games comes first: no changes to DashZone or PongArena until the playtest numbers are in.
+**Playtest, 24 December 2026** (about 270,000 simulated games plus real ones in the browser). The numbers below use assumed
+players: "good" reacts in 0.2 s, a "party guest" in 0.3 s. "Checked" means confirmed again with a separate calculation or in
+the code. The other numbers come from the playtest only. No game has been changed yet; the suggestions are proposals.
 
 | # | Item | Status | Size |
 |---|------|--------|------|
-| D7 | DashZone often feels unfair: "the thing jumps and it lands on the spike right away". Known from the code: a group of obstacles may leave as little as 4 frames (0.07 s) to start the jump in solo and 7 (0.12 s) in a race, and nothing checks whole sequences of groups. | measuring first (playtest) | M |
-| P9 | PongArena is "boring" and "very slow". Known from the code: one against one, the ball needs about 4 s to cross a wide screen at the serve and 2 s at top speed. | measuring first (playtest) | M |
+| D7 | DashZone alone: "it jumps and lands on the spike right away" is right. Half of the obstacle groups are pairs, and **22% of all groups leave less than 0.1 s to start the jump** (18% looking at each group alone, checked). 13% of the gaps are shorter than a jump (checked). A good player survives 7 s on average, and about 65% of their crashes are not their fault. Proposal: at least 8 or 9 frames instead of 4, larger gaps, and check groups together with the next one. | proposed, do first | S |
+| D8 | DashZone: spikes are drawn as triangles but hit as rectangles (checked in the code), so 38 to 90% of the crashes on spikes don't touch what you see. Proposal: a hit area shaped like the spike. | proposed, do first | S |
+| P9 | PongArena one against one is far too slow: **the ball needs 4.0 s to cross at the serve and 2.0 s at top speed, reached after 15 hits** (checked). Players who follow the ball return 97 to 100%, so a match takes 9 minutes or never ends. Proposal: 2.5 times as fast one against one (1.6 s to cross), 1.5 times in teams; then party guests return about 80%. | proposed, do first | S |
+| P11 | PongArena: the computer misses only 1% of the balls, so people practically never win (P7). On an upright phone, ▲ and ▼ are next to each other instead of above each other. Proposal: a computer that returns about 80%, and buttons above each other. | proposed | S |
+| W20 | WormBlitz is too long for a party: 21 minutes with four players, 92 s between your turns, 88% waiting; with two people a computer team joins by itself. Proposal: a short party setting (2 worms, 25 s turns, earlier sudden death) and no computer team from two people on. | proposed, do first | M |
+| W21 | WormBlitz: the Homing Missile hurts its shooter twice as much as the enemy (10.9 against 5.5). | proposed | S |
+| B20 | PolarBash: the third player gets the Trickster by default and wins about 40% of the games with four players (25% would be fair); with two people the computer bears win 92%. Proposal: everybody starts as All-Rounder, and computer bears stop preferring people. | proposed, do first | S |
+| S20 | SlitherPlay is the fairest game, but 3 minutes drag with two or three players. Proposal: 1.5 to 2 minutes for small groups, and a warning before the shield ends. | proposed | S |
+| A20 | ArrowJam: Pixel Panic on Hard has 319 arrows less than 0.25 s apart, too fast to swipe; Easy can score more than Hard; skipping the timing set-up costs party guests 16 points of accuracy. | proposed | M |
 | P10 | Themes for PongArena, chosen inside the game. The owner likes the three simple looks for this (box, giant letters, pixel characters as paddles; pictures from 24 December). | idea, after the playtest numbers | M |
 | C33 | The look of the whole console is rejected: "very AI-ish, glowy, smooth, edgy", with emojis. New design for the console, all games and the phones; the functions stay. In the code now: about 105 glow, blur, shadow and gradient effects in 16 files, and 56 emojis. | direction chosen, see below; still pictures first | L |
 | C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | done: the game menu, the pause menu and the set-up of PolarBash and WormBlitz are one swipe area (swipe = one step, hold = repeat, tap = OK). READY, the top bar, Score, Pass remote and in-game controls stay buttons; Tower Tumble's lobby is that game's own page. Tried with emulated touch, not yet on real phones | M |
