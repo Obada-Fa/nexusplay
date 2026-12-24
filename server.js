@@ -8,6 +8,8 @@ import { createHash } from "crypto";
 import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
+import { ROULETTE_NAME } from "./src/lib/roulette/constants.js";
+import { startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -75,7 +77,7 @@ function session(room) {
   const players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: Boolean(room.seats.get(id).socketId) }));
   return { ...room.session, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
-function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); }
+function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); syncRoulette(io, room); }
 function controls(room, socket) { return room?.hostSocketId && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
 // Whoever was given the remote, else the first player, as long as the phone is connected; a held seat takes it back when its phone returns.
 function mainRemote(room) { if (room.seats.get(room.leadId)?.socketId) return room.players.get(room.leadId); for (const p of room.players.values()) if (room.seats.get(p.id).socketId) return p; }
@@ -99,6 +101,7 @@ function holdSeat(roomCode, room, playerId) {
 }
 function closeRoom(roomCode, room, message) {
   clearTimeout(room.hostTimer);
+  stopRoulette(room);
   io.to(roomCode).emit("room_closed", { message });
   for (const [id, seat] of room.seats) {
     clearTimeout(seat.timer);
@@ -108,13 +111,17 @@ function closeRoom(roomCode, room, message) {
   rooms.delete(roomCode);
 }
 // The game itself ran in the shared screen's page, so it is over; the room and the seats are not.
+// Roulette runs here instead: its clock stops until the screen is back.
 function hostGone(roomCode, room) {
   room.hostSocketId = null;
-  if (room.currentGame) {
-    room.session.interrupted = room.currentGame.gameName;
-    room.currentGame = null; room.session.revision++;
+  if (!room.roulette) {
+    if (room.currentGame) {
+      room.session.interrupted = room.currentGame.gameName;
+      room.currentGame = null; room.session.revision++;
+    }
+    room.session.paused = false; room.session.confirm = null;
   }
-  room.session.paused = false; room.session.confirm = null; room.session.rules = false;
+  room.session.rules = false;
   for (const seat of room.seats.values()) { clearTimeout(seat.timer); seat.timer = null; }
   room.hostTimer = setTimeout(() => {
     console.log(`[R] Host of room ${roomCode} did not return.`);
@@ -183,6 +190,8 @@ io.on("connection", (socket) => {
     if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event)) return;
     next();
   });
+
+  wireRoulette(io, socket, rooms);
 
   // ── HOST: Creates a room ──────────────────────────────────────────────────
   // The same screen gets its room back with `hostKey`. `reclaim` means a new tab that only wants
@@ -470,6 +479,7 @@ io.on("connection", (socket) => {
     room.session.interrupted = "";
     room.session.rules = rules === true;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
+    if (gameName === ROULETTE_NAME) startRoulette(room); else stopRoulette(room);
     broadcast(room);
     io.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName });
   });
@@ -481,6 +491,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = null;
+    stopRoulette(room);
     room.session.rules = false;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
     broadcast(room);

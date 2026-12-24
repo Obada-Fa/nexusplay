@@ -1,4 +1,5 @@
 // src/types/socket.ts — Shared event & data types for NexusPlay
+import type { RouletteClientEvents, RouletteServerEvents } from "../lib/roulette/types";
 
 export interface Player {
   id: string;
@@ -41,7 +42,7 @@ export interface SlitherStatus {
   again: number;
 }
 
-export interface ClientToServerEvents {
+export interface ClientToServerEvents extends RouletteClientEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
@@ -107,7 +108,7 @@ export interface ClientToServerEvents {
 }
 
 // ─── Server → Client events ───────────────────────────────────────────────────
-export interface ServerToClientEvents {
+export interface ServerToClientEvents extends RouletteServerEvents {
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;
