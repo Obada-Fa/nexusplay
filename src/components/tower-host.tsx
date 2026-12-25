@@ -15,7 +15,7 @@ const SLOW_MS = 12_000;
 /** Tower Tumble on the shared screen, in a frame. `epoch` counts restarts. The line-up is made here; the match is the game's own business. */
 export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, onRest, onFinish }: {
   port: number; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; paused: boolean; epoch: number; roomCode: string; zoom: number;
-  onRest: (resting: boolean, over: boolean) => void; onFinish: (places: Side[]) => void;
+  onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null), send = useRef<(type: string, data?: object) => void>(() => {});
   const pausedRef = useRef(paused), started = useRef(epoch);
@@ -51,7 +51,7 @@ export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, 
       } else if (msg.type === "state") {
         setTrouble(msg.online ? "" : "lost");
         if (!msg.over && table.phase !== (msg.resting ? "lobby" : "match")) { table.phase = msg.resting ? "lobby" : "match"; seen = ""; look(); }
-        onRest(msg.resting, msg.over);
+        onRest(msg.resting);
       } else if (msg.type === "result") {
         const places = results.take(msg, table.seats.map(s => s.id));
         if (!places) return;

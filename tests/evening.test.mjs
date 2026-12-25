@@ -10,8 +10,8 @@ registerHooks({
   load: (url, ctx, next) => !url.includes('/src/lib/') ? next(url, ctx) : { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText },
 });
 const { Evening, Finish, placesOf, points, RULE, POINTS } = await import('../src/lib/evening.ts');
-const { SLITHER, DASH_ZONE, PONG_ARENA, POLAR_BASH, WORM_BLITZ } = await import('../src/lib/places.ts');
-const [{ PongEngine }, { DashEngine }, { SlitherEngine, createSnake }, { PolarEngine }, { WormsEngine }, { RhythmEngine }] = await Promise.all(['pong', 'dash', 'slither', 'polar', 'worms', 'rhythm'].map(g => import(`../src/lib/${g}/engine.ts`)));
+const { SLITHER, DASH_ZONE, PONG_ARENA, POLAR_BASH, WORM_BLITZ, GHOST_HOUSE } = await import('../src/lib/places.ts');
+const [{ PongEngine }, { DashEngine }, { SlitherEngine, createSnake }, { PolarEngine }, { WormsEngine }, { RhythmEngine }, { GhostEngine }] = await Promise.all(['pong', 'dash', 'slither', 'polar', 'worms', 'rhythm', 'ghost'].map(g => import(`../src/lib/${g}/engine.ts`)));
 const solo = (...ids) => ids.map((id, i) => ({ ids: [id], place: i + 1 })), P = id => ({ id, name: `N${id}`, color: '#112233', joinedAt: 0, tag: `tag-${id}` });
 const evening = ids => { const e = new Evening(); for (const id of ids) e.arrive(P(id)); return e; }, total = e => Object.fromEntries(e.guests.map(g => [g.id, g.points]));
 
@@ -47,13 +47,14 @@ test('more than eight: whoever is here goes before whoever left, places stay tru
   const rows = e.board().rows; assert.equal(rows.length, 8); assert.ok(!rows.some(r => r.id === 'h' || r.id === 'a')); assert.equal(rows.find(r => r.id === 'g').place, 9);
   for (let i = 0; i < 60; i++) { e.arrive(P(`x${i}`)); e.leave(`x${i}`); } assert.ok(e.guests.length <= 40); assert.equal(total(e).b, 9);
 });
-test('the six games report who came where', () => {
+test('the games report who came where', () => {
   assert.deepEqual(placesOf([3, 1, 3, 2], (a, b) => b - a, x => [x === 1 ? null : `p${x}`]), [{ ids: ['p3'], place: 1 }, { ids: ['p3'], place: 1 }, { ids: ['p2'], place: 3 }, { ids: [], place: 4 }]);
   const pong = new PongEngine(() => .5); for (const id of 'abcd') pong.addPlayer(P(id)); pong.start(); assert.equal(PONG_ARENA.over(pong), false); const right = pong.right.paddles.map(p => p.id); for (let i = 0; i < pong.target; i++) pong.point('right'); assert.ok(PONG_ARENA.over(pong)); assert.deepEqual(PONG_ARENA.places(pong).find(s => s.place === 1).ids, right); assert.equal(PONG_ARENA.places(pong).flatMap(s => s.ids).length, 4);
   const dash = new DashEngine(); for (const id of 'abc') dash.addPlayer(P(id)); dash.startMatch(); dash.addPlayer(P('late')); dash.cubes[1].wins = 3; dash.cubes[2].wins = 1; assert.deepEqual(DASH_ZONE.places(dash), solo('b', 'c', 'a'));
   const snakes = new Map([...'abc'].map(id => [id, createSnake(P(id))])), slither = new SlitherEngine(snakes); snakes.get('c').bank = 9; snakes.get('a').bank = 5; assert.deepEqual(SLITHER.places(slither), solo('c', 'a', 'b'));
   const polar = new PolarEngine(); for (const id of 'ab') polar.addPlayer(P(id)); assert.equal(POLAR_BASH.over(polar), false); const slot = id => polar.bears.find(b => b.playerId === id); slot('b').wins = 3; polar.champion = slot('b').slot; slot('a').knocks = 2; const got = POLAR_BASH.places(polar); assert.deepEqual(got[0], { ids: ['b'], place: 1 }); assert.deepEqual([...points(got)], [['b', 10], ['a', 2]]);
   const worms = new WormsEngine(); for (const id of 'ab') worms.addPlayer(P(id)); worms.startMatch(); assert.equal(WORM_BLITZ.over(worms), false); const team = id => worms.teams.find(t => t.playerId === id); for (const t of worms.teams) if (t !== team('a')) for (const w of t.worms) { w.state = 'dead'; w.hp = 0; } worms.checkWin(); assert.deepEqual([...points(WORM_BLITZ.places(worms))].sort(), [['a', 10], ['b', 2]]); worms.winner = null; assert.deepEqual([...points(WORM_BLITZ.places(worms))].sort(), [['a', 6], ['b', 6]], 'a draw');
+  const ghost = new GhostEngine(JSON.parse(readFileSync(new URL('../src/lib/ghost/house.json', import.meta.url), 'utf8'))); for (const id of 'abc') ghost.addPlayer(P(id)); ghost.startMatch(); assert.equal(GHOST_HOUSE.over(ghost), false); const soul = id => ghost.find(id); soul('c').score = 9; soul('a').score = soul('b').score = 4; soul('b').catches = 1; ghost.phase = 'matchover'; assert.deepEqual([...points(GHOST_HOUSE.places(ghost))], [...points(solo('c', 'b', 'a'))]); soul('c').cpu = true; assert.deepEqual(GHOST_HOUSE.places(ghost)[0].ids, [], 'who left and was played on by the computer gets nothing');
   const beat = new RhythmEngine(); for (const id of 'ab') beat.addPlayer(P(id), 0, 0); const chart = { format: 1, level: 0, notes: [{ t: 1000, dir: 'up' }, { t: 2000, dir: 'up' }] }; beat.start({ 0: chart, 1: chart, 2: chart }, 3000); beat.swipe('b', 'up', 1000); assert.deepEqual(beat.places(), solo('b', 'a'));
 });
 

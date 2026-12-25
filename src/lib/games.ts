@@ -1,8 +1,7 @@
 import type { GameInfo } from "@/types/socket";
-import { KIT } from "./kit/flag.ts";
 
 // Shelf order; the phone remote shows the same names.
-const ALL: GameInfo[] = [
+export const GAMES: GameInfo[] = [
   {
     id: "snake",
     name: "SlitherPlay",
@@ -56,7 +55,7 @@ const ALL: GameInfo[] = [
     id: "ghost",
     name: "Ghost House",
     icon: "",
-    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them.",
+    description: "One of you is an invisible ghost. Everyone else hunts it with flashlights before it grabs them. Up to 8 players, the computer fills up.",
     color: "#8fd3ff",
   },
   {
@@ -66,6 +65,11 @@ const ALL: GameInfo[] = [
     description: "The whole Earth in dots. Choose your land, take its neighbours, build works, barracks and towers, and send your army until the world is yours.",
     color: "#ffc933",
   },
+  {
+    id: "blocks",
+    name: "Snake",
+    icon: "",
+    description: "The old one with square blocks, everyone on one board. Alone: beat your best.",
+    color: "#2ed573",
+  },
 ];
-// Tower Tumble needs its own server next to this one, which Nexus TV doesn't start yet; there it has its own tile.
-export const GAMES = ALL.filter(game => !KIT || game.id !== "tower");

@@ -129,13 +129,13 @@ export class Show {
   side(): Item[] {
     if (this.screen !== "songs") return [];
     const s = this.chosen;
-    return [{ id: "pick", label: "Add my music", hint: "With this computer's mouse or keyboard" }, { id: "whole", label: this.library.saved.whole ? "My songs: whole song" : "My songs: best 90 seconds", hint: "Press to change" },
+    return [{ id: "pick", label: "Add my music", hint: "Mouse or keyboard here, or any phone" }, { id: "whole", label: this.library.saved.whole ? "My songs: whole song" : "My songs: best 90 seconds", hint: "Press to change" },
       ...(s.tune || s.state !== "ready" ? [] : [{ id: "fix", label: "Fix the arrows", hint: s.title }]), ...(s.tune || s.state === "busy" ? [] : [{ id: "remove", label: "Remove songs", hint: "This one, or all of them" }]), { id: "setup", label: "Set up this TV", hint: this.library.saved.ready ? `Done: ${this.library.saved.tv} ms delay` : "Not done yet" }];
   }
   press(id: string, here: boolean) {
     const song = this.library.songs.find(s => s.id === id), saved = this.library.saved;
     if (song && this.screen === "songs") void this.play(song);
-    else if (id === "pick") { if (here) this.onPick(); else this.say("Choosing files needs this computer's mouse: click “Add my music”"); }
+    else if (id === "pick") { if (here) this.onPick(); else this.say("On your phone, press “Add music”. Or click “Add my music” here with the mouse"); }
     else if (id === "whole") { saved.whole = !saved.whole; this.library.save(); this.changed(); }
     else if (id === "setup") { this.after = null; this.openSetup(); }
     else if (id === "songs") this.toSongs();
@@ -173,6 +173,15 @@ export class Show {
   addFiles(files: File[]) {
     const first = this.library.add(files), i = this.library.songs.findIndex(s => s.id === first);
     if (this.screen === "songs" && i >= 0) this.point(0, i);
+  }
+  /** Songs from phones are taken only between songs. */
+  get taking() { return this.screen === "songs" || this.screen === "results" || this.screen === "remove"; }
+  /** From a phone: it joins the end of the list, and nobody's selection moves. */
+  async receive(file: File, from: string) {
+    const got = await this.library.receive(file);
+    if (!got.why) this.say(`${from} added “${got.title}”`);
+    else if (got.why === "no") this.say(`${from}: “${got.title}” can't be added. ${got.text}`);
+    return got;
   }
   private nextSong() { const ok = this.library.songs.filter(s => s.state !== "bad"); return ok[(ok.indexOf(this.song) + 1) % ok.length]; }
   /** Sound needs one key or click on this screen. */

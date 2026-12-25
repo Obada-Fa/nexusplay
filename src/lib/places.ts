@@ -1,5 +1,7 @@
 import { placesOf, type Side } from "./evening.ts";
+import type { BlocksEngine } from "@/lib/blocks/engine";
 import type { DashEngine } from "@/lib/dash/engine";
+import type { GhostEngine } from "@/lib/ghost/engine";
 import type { DotsEngine } from "@/lib/dots/engine";
 import type { PolarEngine } from "@/lib/polar/engine";
 import type { PongEngine } from "@/lib/pong/engine";
@@ -20,4 +22,6 @@ export const PONG_ARENA = game<PongEngine>(g => g.phase === "over", g => (["left
 export const POLAR_BASH = game<PolarEngine>(g => g.phase === "matchover", g => placesOf(g.bears, (a, b) => b.wins - a.wins || b.knocks - a.knocks, b => [b.playerId]));
 /** In a draw everybody is level. */
 export const WORM_BLITZ = game<WormsEngine>(g => g.phase === "gameover", g => placesOf(g.teams, (a, b) => g.winner === null ? 0 : left(b).length - left(a).length || hp(b) - hp(a) || b.kills - a.kills, t => [t.playerId]));
+export const GHOST_HOUSE = game<GhostEngine>(g => g.phase === "matchover", g => placesOf(g.ranking(), (a, b) => b.score - a.score || b.catches - a.catches, a => [a.cpu ? null : a.id]));
+export const BLOCKS_SNAKE = game<BlocksEngine>(g => g.phase === "matchover", g => placesOf(g.standings(), (a, b) => b.wins - a.wins, s => [s.id]));
 export const DOT_WORLD = game<DotsEngine>(g => g.phase === "matchover", g => g.ranking().map((n, i) => ({ ids: n.cpu ? [] : [n.id], place: i + 1 })));

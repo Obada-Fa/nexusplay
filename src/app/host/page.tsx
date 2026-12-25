@@ -1,29 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
-import { SessionMenu } from "@/components/session-menu";
-import { JoinCard, JoinHelp } from "@/components/join-card";
-import { GameIcon } from "@/components/game-icons";
+import { JoinCard } from "@/components/join-card";
 import { RhythmHost } from "@/components/rhythm-host";
 import { TowerHost } from "@/components/tower-host";
 import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
-import { RulesCard } from "@/components/rules-card";
-import { Speaker, TvVolume, VolumeBars } from "@/components/volume";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
-import { EveningBoard } from "@/components/evening-board";
+import { TvBar } from "@/look/tv-bar";
+import { TvMoved, TvPause } from "@/look/tv-pause";
+import { TvRules } from "@/look/tv-rules";
+import { TvHome } from "@/look/tv-home";
+import { turn as around } from "@/look/shelf";
+import type { Happening } from "@/look/status";
 import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
 import { Evening, Finish, type Board, type Side } from "@/lib/evening";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { useJoinLink } from "@/lib/join-link";
-import { copyText } from "@/lib/copy";
 import { GAMES } from "@/lib/games";
-import { KIT } from "@/lib/kit/flag";
 import { keepAwake } from "@/lib/awake";
 import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
@@ -45,19 +43,7 @@ import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
 import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
 import { DotsHost } from "@/components/dots/dots-host";
 import { GhostHost } from "@/components/ghost/ghost-host";
-
-// Home-screen extras: real gameplay captures live in public/games.
-const GAME_META: Record<string, { preview: string; tagline: string; players: string; tags: string[] }> = {
-  snake: { preview: "/games/snake.webp", tagline: "Eat. Grow. Cut them off.", players: "1–8", tags: ["Arena", "Real-time"] },
-  dash: { preview: "/games/dash.webp", tagline: "One course. Last cube running wins.", players: "1–8", tags: ["Race", "One button"] },
-  pong: { preview: "/games/pong.webp", tagline: "The original duel, now in teams.", players: "1–8", tags: ["Versus", "Teams"] },
-  polarbash: { preview: "/games/polarbash.webp", tagline: "Last bear on the ice wins.", players: "1–4 + CPU", tags: ["Party", "Knockout"] },
-  rhythm: { preview: "/games/rhythm.webp", tagline: "Hit the arrows to the music.", players: "1–8", tags: ["Rhythm", "Your own songs"] },
-  tower: { preview: "/games/tower.webp", tagline: "Swipe, fire, bring the tower down.", players: "1–8", tags: ["Turn-based", "Teams"] },
-  worms: { preview: "/games/worms.webp", tagline: "Aim. Fire. Blow up the map.", players: "2–4 teams", tags: ["Turn-based", "Artillery"] },
-  ghost: { preview: "/games/ghost.webp", tagline: "You can't see it. It can see you.", players: "1–8 + CPU", tags: ["Party", "Hide and hunt"] },
-  dots: { preview: "/games/dots.webp", tagline: "Take the Earth, dot by dot.", players: "1–8 + CPU", tags: ["Strategy", "War"] },
-};
+import { BlocksHost, forgetBest } from "@/components/blocks/blocks-host";
 
 // Host keyboard → WormBlitz keyboard team.
 const WORMS_KEYMAP: Record<string, WormsKey> = {
@@ -107,7 +93,6 @@ export default function HostPage() {
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [copied, setCopied] = useState<"" | "ok" | "failed">("");
   const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
   // Gallery state
@@ -152,9 +137,6 @@ export default function HostPage() {
   const awayRef = useRef(new Set<string>());
   // PongArena, DashZone and ArrowJam say here when they show results or a menu; the other games have it in their HUD.
   const [resting, setResting] = useState(false);
-  // Tower Tumble's lobby is a rest too, but only its results have a score next to them.
-  const [towerOver, setTowerOver] = useState(false);
-  const towerRest = useCallback((rest: boolean, over: boolean) => { setResting(rest); setTowerOver(over); }, []);
   const [hudZoom, setHudZoom] = useState(1);
 
   const polarRef = useRef<PolarEngine | null>(null);
@@ -177,8 +159,7 @@ export default function HostPage() {
     if (!places) return;
     eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
   }, [showScore]);
-  const { tower, now: towerNow } = useTower(!KIT && activeGame === null && card === null);
-  const missing = (idx: number) => GAMES[idx].id === "tower" ? WHY[tower.state] : undefined;
+  const { tower, now: towerNow } = useTower(activeGame === null && card === null);
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
   const launchGame = useCallback((idx: number) => {
@@ -314,12 +295,7 @@ export default function HostPage() {
     // ── Gallery navigation ────────────────────────────────────────────────
     socket.on("gallery_navigate", ({ direction }) => {
       if (activeGameRef.current) return;
-      setGalleryIndex((prev) => {
-        const next = direction === "left"
-          ? (prev - 1 + GAMES.length) % GAMES.length
-          : (prev + 1) % GAMES.length;
-        return next;
-      });
+      setGalleryIndex(at => around(at, direction === "left" ? -1 : 1, GAMES.length));
     });
 
     socket.on("gallery_select", () => {
@@ -328,7 +304,7 @@ export default function HostPage() {
     socket.on("rules_skip", () => endCard(true));
     socket.on("sound_turn", ({ action }) => turnSound(action));
     socket.on("evening_turn", ({ action }) => {
-      if (action === "new") eveningRef.current.reset(); else eveningRef.current.hidden = action === "hide";
+      if (action === "new") { eveningRef.current.reset(); forgetBest(); } else eveningRef.current.hidden = action === "hide";
       showScore();
     });
 
@@ -729,30 +705,6 @@ export default function HostPage() {
   // Phones don't count as using this computer, so its screen would go dark in the middle of a party.
   useEffect(() => status === "ready" ? keepAwake() : undefined, [status]);
 
-  // ─── Keyboard navigation for gallery ──────────────────────────────────────
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeGame || cardRef.current) return; // Only navigate gallery when not in a game
-      
-      if (e.key === "ArrowLeft") {
-        setGalleryIndex((prev) => (prev - 1 + GAMES.length) % GAMES.length);
-      } else if (e.key === "ArrowRight") {
-        setGalleryIndex((prev) => (prev + 1) % GAMES.length);
-      } else if (e.key === "Enter") {
-        launchGame(galleryIndexRef.current);
-      } else if (e.key === "ArrowUp" && !e.repeat) setShowFps(on => !on);
-    };
-    
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeGame, launchGame]);
-
-  const handleCopy = async () => {
-    if (!join.link) return;
-    setCopied(await copyText(join.link.url) ? "ok" : "failed");
-    setTimeout(() => setCopied(""), 2000);
-  };
-
   const handleGalleryBack = () => command("menu");
 
   useEffect(() => {
@@ -782,90 +734,41 @@ export default function HostPage() {
       if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
+      const turn = session?.paused && !session.confirm ? ({ ArrowLeft: "down", ArrowRight: "up" } as const)[e.key as "ArrowLeft"] : undefined;
+      if (turn) { e.preventDefault(); turnSound(turn); }
       if (action) { e.preventDefault(); getSocket().emit("remote_command", { roomCode, action }); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, card, session, roomCode]);
+  }, [activeGame, card, session, roomCode, turnSound]);
 
   const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
     : activeGame === "worms" ? wormsHud !== null && ["lobby", "gameover"].includes(wormsHud.phase)
     : resting;
-  // The score stands next to results only, not in a lobby or a pause.
-  const ended = activeGame === "snake" ? snakeHud.phase === "finished" : activeGame === "polarbash" ? polarHud?.phase === "matchover" : activeGame === "worms" ? wormsHud?.phase === "gameover" : activeGame === "tower" ? towerOver : resting;
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
-  const join = useJoinLink(roomCode, inviting || (activeGame === null && card === null));
+  const home = activeGame === null && card === null, join = useJoinLink(roomCode, inviting || home);
+  const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session && <SessionMenu state={session} enabled command={command} turn={turnSound} zoom={hudZoom} />}
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} zoom={hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
-      {link === "moved" && <div className="session-overlay" role="dialog" aria-modal="true" aria-label="Room open in another window">
-        <div className="session-panel" style={{ zoom: hudZoom }}>
-          <h2 className="text-2xl font-bold">Room {roomCode} is open in another window</h2>
-          <p>Only one screen can show the room. The players stay seated.</p>
-          <button autoFocus onClick={() => { setLink("lost"); getSocket().connect(); }}>Use this screen instead</button>
-        </div>
-      </div>}
+      {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
-      <div className="away-notice" role="status" style={{ zoom: hudZoom }}>
-        {link === "lost" && <div><i style={{ background: "#ffb020" }} /><span>Lost the game server. Reconnecting… Room {roomCode} stays open for a while.</span></div>}
-        {link === "ok" && !activeGame && session?.interrupted && <div><i style={{ background: "#7dffb0" }} /><span>This screen reconnected, so <b>{session.interrupted}</b> was stopped. Everyone kept their seat.</span></div>}
-        {audio.blocked && !audio.muted && link !== "lost" && <div className="sound-blocked"><Speaker off size={22} /><span><b>Sound is off.</b> Press a key or click on this TV.</span></div>}
-        {(turned > 0 || (audio.muted && activeGame === "rhythm")) && <div className="sound-turned"><Speaker off={audio.muted} size={26} />{audio.muted ? <b>Muted</b> : <VolumeBars {...audio} />}</div>}
-        {away.length > 0 && <div>{away.map(p => <span key={p.id} className="away-name"><i style={{ background: p.color }} /><b>{p.name}</b></span>)} lost connection. {away.length > 1 ? "Seats" : "Seat"} held…</div>}
-      </div>
-      {/* ── Console status bar ─────────────────────────────────────────── */}
-      <header style={{ zoom: hudZoom }} className="flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-[#0a0a18] shrink-0">
-        <div className="flex items-center gap-4">
-          <span className="text-lg">🎮</span><Link className="text-xs text-white/60" href="/join">Use as controller</Link>
-          <span className="text-sm font-bold tracking-wide bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent uppercase">
-            NexusPlay
-          </span>
-          <span className="text-xs bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-violet-500/20">
-            Host
-          </span>
-          <span className="text-sm text-white font-bold font-mono tracking-widest ml-4">
-            ROOM {roomCode}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <TvVolume sound={audio} turn={turnSound} />
-          <span className="text-xs text-white/70 font-mono">
-            {playerCount} PLAYER{playerCount !== 1 ? "S" : ""}
-          </span>
-          <span
-            className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-              status === "ready"
-                ? "text-emerald-400"
-                : status === "error"
-                ? "text-red-400"
-                : "text-amber-400"
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full led-pulse ${
-                status === "ready" ? "bg-emerald-400 text-emerald-400" :
-                status === "error" ? "bg-red-400 text-red-400" : "bg-amber-400 text-amber-400"
-              }`}
-              style={{ color: status === "ready" ? "#34d399" : status === "error" ? "#f87171" : "#fbbf24" }}
-            />
-            {status === "ready" ? "ONLINE" : status === "error" ? "OFFLINE" : "SYNC"}
-          </span>
-        </div>
-      </header>
+      <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
+        board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
+      {!home && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (
         <div className="flex-1 relative bg-black" inert={Boolean(session?.paused)}>
           {/* CRT frame */}
-          <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />
+          {activeGame !== "blocks" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} score={score} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={towerRest} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className="absolute inset-0 p-4">
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -876,7 +779,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -885,7 +788,7 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" ? "hidden" : "flex flex-col items-end gap-2"}>
+            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "hidden" : "flex flex-col items-end gap-2"}>
               <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
                 {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
               </span>
@@ -893,7 +796,6 @@ export default function HostPage() {
             </div>
           </div>
 
-          {ended && activeGame !== "rhythm" && score.last === GAMES.find(g => g.id === activeGame)?.name && <EveningBoard board={score} look="game" />}
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];
             const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
@@ -961,7 +863,7 @@ export default function HostPage() {
                 <div className="slither-clock"><span>{snakeHud.phase === "finished" ? "ROUND COMPLETE" : "MOST POINTS WINS"}</span><strong>{Math.floor(snakeHud.remaining / 60)}:{String(snakeHud.remaining % 60).padStart(2, "0")}</strong></div>
                 <div className="slither-room"><span>JOIN THE ARENA</span><strong>{roomCode}</strong></div>
               </div>
-              <div className={`slither-scores ${ended ? "ended" : ""}`}>
+              <div className="slither-scores">
                 {leaderboard.map((entry, i) => <div key={entry.id} className="slither-score"><b style={{ color: entry.color }}>{String(i + 1).padStart(2, "0")}</b><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.score}</strong></div>)}
               </div>
               <div className="slither-feed">{snakeHud.feed.map((text, i) => <div key={`${text}-${i}`}>{text}</div>)}</div>
@@ -978,73 +880,8 @@ export default function HostPage() {
           )}
           </div>
         </div>
-      ) : card !== null ? (
-        <RulesCard game={GAMES[card]} players={playerCount} lead={session?.controllerName ?? ""} held={paused} zoom={hudZoom} backdrop={GAME_META[GAMES[card].id].preview} onDone={endCard} />
-      ) : (
-        /* ── Gallery: console home screen ──────────────────────────────── */
-        <div className="nx-home" style={{ ["--gc" as string]: GAMES[galleryIndex].color, zoom: Math.max(1, hudZoom * 0.8) }}>
-          {showFps && <div className="fps-readout" role="status">Frame rate: shown during games · ▲ turns it off</div>}
-          {/* Ambient backdrop: the selected game's own footage, blurred */}
-          <div className="nx-backdrop" aria-hidden>
-            {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt="" className={idx === galleryIndex ? "on" : ""} />)}
-          </div>
-
-          <div className={`nx-stage ${score.rows.length && !score.hidden ? "scored" : ""}`}>
-          <section className="nx-hero" key={GAMES[galleryIndex].id}>
-            <span className="nx-eyebrow">NEXUS ORIGINAL · {String(galleryIndex + 1).padStart(2, "0")} / {String(GAMES.length).padStart(2, "0")}</span>
-            <h2>{GAMES[galleryIndex].name}</h2>
-            <p className="nx-tagline">{GAME_META[GAMES[galleryIndex].id].tagline}</p>
-            <p className="nx-desc">{GAMES[galleryIndex].description}</p>
-            <div className="nx-chips">
-              <span>👥 {GAME_META[GAMES[galleryIndex].id].players}</span>
-              {GAME_META[GAMES[galleryIndex].id].tags.map(t => <span key={t}>{t}</span>)}
-            </div>
-            {missing(galleryIndex) ? <p className="nx-missing" role="status">{missing(galleryIndex)}</p> : <button className="nx-play" onClick={() => launchGame(galleryIndex)}><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden><path d="M2 1.2v9.6L10.5 6z" fill="currentColor" /></svg>Play <kbd>ENTER</kbd></button>}
-          </section>
-          <figure className="nx-preview" onClick={() => launchGame(galleryIndex)}>
-            {GAMES.map((game, idx) => <img key={game.id} src={GAME_META[game.id].preview} alt={idx === galleryIndex ? `${game.name} gameplay` : ""} className={idx === galleryIndex ? "on" : ""} />)}
-            <figcaption><i />GAMEPLAY</figcaption>
-          </figure>
-          <EveningBoard board={score} look="menu" />
-          </div>
-
-          {/* Game shelf: hover or remote selection expands a card into a live screenshot */}
-          <div className="nx-shelf">
-            {GAMES.map((game, idx) => (
-              <button
-                key={game.id}
-                className={`nx-card ${idx === galleryIndex ? "on" : ""} ${missing(idx) ? "missing" : ""}`}
-                style={{ ["--gc" as string]: game.color }}
-                onMouseEnter={() => setGalleryIndex(idx)}
-                onFocus={() => setGalleryIndex(idx)}
-                onClick={() => idx === galleryIndex ? launchGame(idx) : setGalleryIndex(idx)}
-                aria-label={`${game.name}: ${missing(idx) ?? game.description}`}
-              >
-                <img className="nx-shot" src={GAME_META[game.id].preview} alt="" />
-                <span className="nx-card-fade" />
-                <GameIcon id={game.id} size={idx === galleryIndex ? 64 : 92} className="nx-icon" />
-                <span className="nx-card-name">{game.name}</span>
-              </button>
-            ))}
-          </div>
-
-          <footer className="nx-dock">
-            <div>
-            {Boolean(session?.players.length) && <div className="nx-people">{session!.players.map(p => <span key={p.id} className={p.here ? "" : "away"}><i style={{ background: p.color }} />{p.name}</span>)}</div>}
-            <div className="nx-hint">← → browse · ENTER play · {session?.controllerName ? <>main remote: <b>{session.controllerName}</b></> : "or use your phone as the remote"}</div>
-            </div>
-            <div className="nx-room">
-              <div>
-                <span>ROOM</span>
-                <strong>{roomCode}</strong>
-                <small>{join.link?.address}</small>
-                <button onClick={handleCopy}>{copied === "ok" ? "✓ Copied" : copied ? "Didn't work" : "Copy link"}</button>
-                <JoinHelp join={join} />
-              </div>
-              {join.link ? <img src={join.link.qr} alt={`QR ${roomCode}`} /> : <i />}
-            </div>
-          </footer>
-        </div>
+      ) : card !== null && (
+        <TvRules game={GAMES[card]} players={playerCount} held={paused} onDone={endCard} />
       )}
     </main>
   );

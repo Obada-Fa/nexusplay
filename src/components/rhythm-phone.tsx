@@ -8,6 +8,7 @@ import { DIR_COLOR, VERDICT_COLOR } from "@/lib/rhythm/render";
 import { SwipeDetector } from "@/lib/rhythm/swipe";
 import { KEY_OF, useStayOnPage, useSwipeFingers } from "@/components/swipe-area";
 import { LEVELS } from "@/lib/rhythm/types";
+import { AddMusic } from "@/components/add-music";
 import type { Dir, Player, RhythmAction, RhythmKey, RhythmLevel, RhythmStatus } from "@/types/socket";
 import styles from "./rhythm-phone.module.css";
 
@@ -44,6 +45,7 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
       {place}
       <fieldset className={styles.levels}><legend>Your level</legend>{LEVELS.map((name, i) => <button key={name} aria-pressed={s.level === i} onClick={() => act({ kind: "level", value: i as RhythmLevel })}>{name}</button>)}</fieldset>
       <p className={styles.about}>{ABOUT[s.level]}. Every level can reach 100,000.</p>
+      <AddMusic roomCode={roomCode} screen={s.screen} />
     </div>
     {remote && <SwipeRemote screen={`${s.screen}:${s.setUp}`} focus={s.focus} hint={s.hint} press={key => act({ kind: "key", key })} />}
   </div>;

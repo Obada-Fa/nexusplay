@@ -33,7 +33,7 @@ export type GhostInput =
   | { kind: "lobby"; what: "cpus" | "length"; dir: 1 | -1 };
 
 export interface Actor {
-  id: string; name: string; color: string; cpu: boolean; away: boolean; look: number; role: Role;
+  id: string; name: string; color: string; cpu: boolean; away: boolean; /** The phone lost its connection; its seat is held. */ gone?: boolean; look: number; role: Role;
   x: number; y: number; vx: number; vy: number; face: number; walk: number;
   move: { a: number | null; m: number }; aim: { on: boolean; a: number | null };
   light: boolean; battery: number; caughtT: number; lives: number; scareT: number; safeT: number; actCd: number; near: number;
@@ -116,10 +116,10 @@ export class GhostEngine {
   }
   addPlayer(p: Player) {
     const known = this.find(p.id);
-    if (known && !known.away) return true;
+    if (known && !known.away) { known.gone = false; return true; } // The TV itself was away: it hears everybody's name again.
     if (this.humans.length >= RULES.maxPlayers) return false;
     if (known) { // Left during this round and is back: takes over from the CPU again.
-      Object.assign(known, { cpu: false, away: false, name: p.name, color: p.color, move: { a: null, m: 0 }, aim: { on: false, a: null } });
+      Object.assign(known, { cpu: false, away: false, gone: false, name: p.name, color: p.color, move: { a: null, m: 0 }, aim: { on: false, a: null } });
       if (!this.short && !this.order.includes(p.id)) { this.order.push(p.id); this.rounds++; }
       return true;
     }
@@ -138,13 +138,20 @@ export class GhostEngine {
     if (this.phase === "lobby") this.maybeStart();
   }
 
-  input(id: string, act: GhostInput) {
+  setAway(id: string, gone: boolean) {
+    const a = this.find(id); if (!a || a.cpu) return;
+    a.gone = gone; if (gone) { a.move = { a: null, m: 0 }; a.aim = { on: false, a: null }; }
+    if (this.phase === "lobby") this.maybeStart();
+  }
+
+  /** `lead`: this phone may also change the set-up. */
+  input(id: string, act: GhostInput, lead = this.humans[0]?.id === id) {
     const a = this.find(id); if (!a || a.cpu) return;
     if (act.kind === "ready") {
       if (this.phase === "lobby") { a.ready = !a.ready; this.maybeStart(); }
       else if (this.phase === "matchover" && this.timer <= 0) this.toLobby();
     } else if (act.kind === "lobby") {
-      if (this.humans[0] !== a) return;
+      if (!lead) return;
       if (act.what === "cpus") this.setCpus(this.cpus + act.dir); else this.setShort(!this.short);
     } else if (act.kind === "move") { a.move.a = act.a; a.move.m = act.a === null ? 0 : clamp(act.m, 0, 1); }
     else if (act.kind === "aim") { a.aim.on = act.on; a.aim.a = act.a; }
@@ -159,7 +166,7 @@ export class GhostEngine {
   // ─── Match flow ────────────────────────────────────────────────────────────
   setCpus(n: number) { if (this.phase === "lobby") this.cpus = clamp(n, 0, 4); }
   setShort(on: boolean) { if (this.phase === "lobby") this.short = on; }
-  private maybeStart() { const h = this.humans; if (h.length && h.every(a => a.ready)) this.startMatch(); }
+  private maybeStart() { const h = this.humans.filter(a => !a.gone); if (h.length && h.every(a => a.ready)) this.startMatch(); }
   startMatch() {
     if (this.phase !== "lobby") return;
     this.actors = this.actors.filter(a => !a.cpu);
@@ -489,6 +496,9 @@ export class GhostEngine {
 
   // ─── What the screens need ─────────────────────────────────────────────────
   ranking() { return [...this.actors].filter(a => !a.away).sort((a, b) => b.score - a.score || b.catches - a.catches); }
+  /** Whoever is first; more than one when they are level, as in the score of the evening. */
+  private winners() { const r = this.ranking(), top = r[0]; return r.filter(a => a.score === top.score && a.catches === top.catches); }
+  private winnerNames() { const n = this.winners().map(a => a.name); return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)} win` : `${n[0] ?? "Nobody"} wins`; }
   snapshot() {
     const g = this.ghost;
     return {
@@ -496,20 +506,21 @@ export class GhostEngine {
       cpus: this.cpus, short: this.short, ending: this.ending, canRematch: this.phase === "matchover" && this.timer <= 0,
       ghost: g ? { name: g.name, color: g.color } : null, feed: this.feed.map(f => ({ text: f.text, color: f.color })),
       players: this.actors.map(a => ({ id: a.id, name: a.name, color: a.color, cpu: a.cpu, role: a.role, caught: a.caughtT > 0, lives: a.lives, battery: Math.round(a.battery), light: a.light, ready: a.ready, score: a.score, gained: a.gained })),
-      ranking: this.ranking().map(a => ({ name: a.name, color: a.color, score: a.score, catches: a.catches, cpu: a.cpu })),
+      winner: this.phase === "matchover" ? this.winnerNames() : "",
+      ranking: this.ranking().map((a, _, all) => ({ place: all.findIndex(b => b.score === a.score && b.catches === a.catches) + 1, name: a.name, color: a.color, score: a.score, catches: a.catches, cpu: a.cpu })),
     };
   }
-  status(id: string): Status {
-    const a = this.find(id), g = this.ghost, top = this.ranking()[0], r = (v: number) => Math.round(v * 100) / 100;
+  status(id: string, lead = this.humans[0]?.id === id): Status {
+    const a = this.find(id), g = this.ghost, r = (v: number) => Math.round(v * 100) / 100;
     const ghost = a?.role === "ghost", spirit = a?.role === "spirit" && a.caughtT > 1.2;
     const live = this.phase === "playing" || this.phase === "intro";
     return {
       playerId: id, phase: this.phase, round: this.round, rounds: this.rounds, clock: this.phase === "playing" ? Math.ceil(this.clock) : Math.ceil(this.timer),
       role: a?.role ?? "hunter", seated: !!a, color: a?.color ?? "#ffffff", score: a?.score ?? 0, gained: a?.gained ?? 0, ready: !!a?.ready,
-      lead: this.humans[0]?.id === id, cpus: this.cpus, short: this.short, players: this.humans.length, ghostName: g?.name ?? "",
+      lead, cpus: this.cpus, short: this.short, players: this.humans.length, ghostName: g?.name ?? "",
       battery: Math.round(a?.battery ?? 0), light: !!a?.light, near: ghost ? 0 : r(a?.near ?? 0), caught: !!a?.caughtT && !ghost, lives: a?.lives ?? 1, scared: (a?.scareT ?? 0) > 0, actCd: Math.ceil(a?.actCd ?? 0), act: a && this.nearDoor(a) ? "seal" : "lamp",
       lit: ghost ? r(this.lit) : 0, hp: ghost ? r(this.hp / this.maxHp) : 0, grabCd: ghost ? r(this.grabCd / RULES.lungeCd) : 0, slipCd: ghost ? r(this.slipCd / RULES.slipCd) : 0, canSlip: !!(ghost && a && this.phase === "playing" && this.slipSpot(a)),
-      ending: this.ending, winner: this.phase === "matchover" ? top?.name ?? "" : "", isWinner: this.phase === "matchover" && top?.id === id, left: this.hunters.filter(h => !h.caughtT).length,
+      ending: this.ending, winner: this.phase === "matchover" ? this.winnerNames() : "", isWinner: this.phase === "matchover" && this.winners().some(w => w.id === id), left: this.hunters.filter(h => !h.caughtT).length,
       map: a && live && (ghost || spirit) ? {
         me: [r(a.x), r(a.y), r(a.face)],
         hunters: this.actors.filter(h => h !== a && h.role === "hunter" && !h.caughtT).map(h => [r(h.x), r(h.y), r(h.face), h.light ? 1 : 0, h.color]),

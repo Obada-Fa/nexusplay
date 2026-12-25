@@ -23,7 +23,6 @@ function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: strin
 const PADS: Record<string, () => React.ReactNode> = {
   snake: () => <><Stick /><Round label="⚡" size={34} /></>,
   polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
-  ghost: () => <><Stick /><Round label="LIGHT" size={19} fill="#d9a62e" /></>,
   worms: () => <>
     {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
     <Thumb x={148} y={112} from="left" className={styles.tap} /><Round label="FIRE" size={22} slow fill="#d9621a" /></>,
@@ -33,10 +32,16 @@ const PADS: Record<string, () => React.ReactNode> = {
   tower: () => <>
     <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
+  ghost: () => <><Stick /><path d="M296 104 L372 30 V112z" fill="#ffe9a8" opacity=".8" /><circle cx="296" cy="104" r="50" fill="#ffffff14" stroke="#ffe9a8" strokeWidth="3" />
+    <g className={styles.steer}><circle cx="296" cy="104" r="20" fill="#ffe9a8" stroke="#fff" strokeWidth="3" /><Thumb x={298} y={108} from="right" className="" /></g></>,
   dots: () => <>
     <circle cx="200" cy="104" r="74" fill="#d8eef0" stroke="#2b2a33" strokeWidth="4" />
     {[[-40, -30], [-26, -34], [-34, -18], [-20, -22], [-28, -6], [-12, 24], [-4, 36], [18, -30], [32, -24], [24, -14], [40, -10], [30, 2], [44, 6]].map(([x, y], i) => <circle key={i} cx={200 + x} cy={104 + y} r="6" fill={i < 5 ? "#2ed573" : i < 7 ? "#cbbf9f" : "#f2542d"} />)}
     <g className={styles.pressed}><circle cx="232" cy="106" r="13" fill="none" stroke="#2b2a33" strokeWidth="5" /></g><Thumb x={234} y={114} from="right" className={styles.tap} /></>,
+  blocks: () => <>
+    {[[96, 128], [130, 128], [164, 128], [164, 94]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="30" height="30" fill="var(--gc)" stroke="#fff" strokeWidth="3" />)}
+    <g className={styles.up}><path d={ARROW} transform="translate(179 56)" fill="#fff" /></g>
+    <Thumb x={260} y={116} from="right" className={styles.swipe} /></>,
   rhythm: () => <>
     <g className={styles.up}><path d={ARROW} transform="translate(120 84) scale(1.25)" fill="#5fe07a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
     <g className={styles.right}><path d={ARROW} transform="translate(280 84) rotate(90) scale(1.25)" fill="#ffb02e" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
@@ -47,7 +52,7 @@ const PADS: Record<string, () => React.ReactNode> = {
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
-    <rect x="6" y="6" width="388" height="196" rx="34" fill="#0c0a14" stroke="#ffffffb0" strokeWidth="6" />
+    <rect x="6" y="6" width="388" height="196" rx="34" fill="#0c0a14" stroke="var(--np-ink)" strokeWidth="6" />
     <rect x="22" y="20" width="356" height="168" rx="20" fill="color-mix(in srgb, var(--gc) 16%, #0a0912)" />
     <g clipPath="url(#thumbs)">{PADS[game]?.()}</g>
   </svg>;

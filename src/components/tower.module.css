@@ -13,4 +13,5 @@
 .wait h2 { font-size: 24px; font-weight: 900; }
 .wait p { font-size: 14px; line-height: 1.45; color: #ffffffb8; max-width: 460px; }
 /* Two classes: it has to win over the toolbar's own button colour. */
-button.start.start { background: #ffd23f; border-color: #ffd23f; color: #16122a; font-weight: 800; white-space: nowrap; }
+/* In the console's bar (look/phone-bar.tsx). */
+button.start.start { background: var(--np-tab); color: var(--np-ink); }

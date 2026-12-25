@@ -1,0 +1,6 @@
+.dock { position: relative; width: calc(var(--w) * var(--np-u)); height: calc(var(--h) * var(--np-u)); font-family: var(--np-font); font-weight: 800; color: var(--np-ink); }
+.dock > svg { display: block; width: 100%; height: 100%; }
+.disc { transition: fill var(--np-move); }
+.label { position: absolute; left: calc(var(--edge) * var(--np-u)); top: 50%; transform: translateY(-50%); margin: 0; font-size: calc(var(--size) * var(--np-u)); white-space: pre; }
+.label span { display: block; }
+.inside { position: absolute; top: calc(10 * var(--np-u)); left: calc(var(--x) * var(--np-u)); width: calc(var(--d) * var(--np-u)); aspect-ratio: 1; display: grid; place-items: center; }

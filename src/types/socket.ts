@@ -41,7 +41,19 @@ export interface SlitherStatus {
   again: number;
 }
 
+/** Why a song from a phone didn't make it, as a code. "" is: it did. */
+export type SongOffer = { ok: true; id: string; ticket: string } | { ok: false; why: string };
+export interface SongState { state: "offered" | "sending" | "waiting" | "done" | "join"; why?: string; text?: string }
+export interface SongReady { id: string; key: string; from: string; name: string; size: number; modified: number }
+
 export interface ClientToServerEvents {
+  // Music from a phone to the TV (src/lib/songs/relay.js). The file itself goes over HTTP.
+  song_offer: (payload: { roomCode: string; name: string; size: number; modified: number }, ack: (answer: SongOffer) => void) => void;
+  song_status: (payload: { id: string }, ack: (state: SongState) => void) => void;
+  song_cancel: (payload: { id: string }) => void;
+  song_taking: (payload: { open: boolean }) => void;
+  song_taken: (payload: { id: string }) => void;
+  song_result: (payload: { id: string; why: "" | "there" | "full" | "no"; text: string }) => void;
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
@@ -54,6 +66,7 @@ export interface ClientToServerEvents {
   host_gallery: (payload: { galleryIndex: number }) => void;
   ghost_status: (payload: GhostStatus) => void;
   ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
+  blocks_status: (payload: BlocksStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   dots_input: (payload: { roomCode: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -112,6 +125,10 @@ export interface ClientToServerEvents {
 
 // ─── Server → Client events ───────────────────────────────────────────────────
 export interface ServerToClientEvents {
+  song_incoming: (payload: { id: string; from: string }) => void;
+  song_ready: (payload: SongReady) => void;
+  /** complete: it had already arrived whole. */
+  song_gone: (payload: { id: string; complete: boolean }) => void;
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;
@@ -119,6 +136,7 @@ export interface ServerToClientEvents {
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
   ghost_status: (payload: GhostStatus) => void;
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
+  blocks_status: (payload: BlocksStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   player_dots_input: (payload: { playerId: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -309,6 +327,9 @@ export type WormsAction =
 
 export type GhostStatus = import("@/lib/ghost/engine").Status;
 export type GhostAction = import("@/lib/ghost/engine").GhostInput;
+
+// ─── Snake with square blocks ───────────────────────────────────────────────
+export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────
 export type DotsStatus = import("@/lib/dots/engine").DotsStatus;

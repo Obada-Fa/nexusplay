@@ -9,7 +9,9 @@ import { lanIp } from "./src/lib/lan.js";
 import { PhoneTrust, Bucket } from "./src/lib/rhythm/trust.js";
 import { cleanDotsInput } from "./src/lib/dots/server.js";
 import { cleanGhostInput } from "./src/lib/ghost/server.js";
+import { GAME_COUNT } from "./src/lib/game-count.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
+import { createRelay } from "./src/lib/songs/relay.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -39,6 +41,9 @@ const PLAYER_COLORS = [
   "#FF6FD0", // pink
 ];
 
+// Music from a phone to the TV. Next.js serves the pages on PAGE_PORT; in the kit they come from here.
+const songs = createRelay({ name: PORT, pagePort: site ? "" : process.env.PAGE_PORT || "3000", toHost: (room, event, payload) => { if (room.hostSocketId) io.to(room.hostSocketId).emit(event, payload); } });
+
 // ─── HTTP + Socket.io bootstrap ───────────────────────────────────────────────
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
@@ -47,10 +52,14 @@ const httpServer = createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, status: "ok", rooms: rooms.size, playing: ownRooms().some(([, room]) => room.currentGame) }));
     return;
   }
+  if (songs.http(req, res)) return;
   if (site) { void site(req, res); return; }
   res.writeHead(404);
   res.end();
 });
+
+// A whole song may take a while on a busy Wi-Fi, and waits while one is playing (Node's limit is 5 minutes).
+httpServer.requestTimeout = 35 * 60000;
 
 // Rooms shown on this very computer, not on somebody's laptop.
 function ownRooms() {
@@ -101,6 +110,7 @@ function holdSeat(roomCode, room, playerId) {
 }
 function closeRoom(roomCode, room, message) {
   clearTimeout(room.hostTimer);
+  songs.dropRoom(room, "tv");
   io.to(roomCode).emit("room_closed", { message });
   for (const [id, seat] of room.seats) {
     clearTimeout(seat.timer);
@@ -111,6 +121,7 @@ function closeRoom(roomCode, room, message) {
 }
 // The game itself ran in the shared screen's page, so it is over; the room and the seats are not.
 function hostGone(roomCode, room) {
+  songs.dropRoom(room, "tv");
   room.hostSocketId = null;
   if (room.currentGame) {
     room.session.interrupted = room.currentGame.gameName;
@@ -151,6 +162,7 @@ function removePlayer(roomCode, room, playerId) {
     if (room.past.size > 32) room.past.delete(room.past.keys().next().value);
   }
   room.players.delete(playerId); room.seats.delete(playerId);
+  songs.dropPlayer(room, playerId);
   if (room.leadId === playerId) room.leadId = null;
   broadcast(room);
   console.log(`[P] ${player.name} left room ${roomCode}`);
@@ -328,7 +340,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_gallery", ({ galleryIndex }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 8) return;
+    if (!room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex >= GAME_COUNT) return;
     room.session.galleryIndex = galleryIndex; broadcast(room);
   });
   socket.on("remote_command", ({ roomCode, action }) => {
@@ -469,6 +481,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = { gameIndex, gameName };
+    if (gameName !== "ArrowJam") songs.dropRoom(room, "closed");
     room.session.interrupted = "";
     room.session.rules = rules === true;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
@@ -483,6 +496,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
     room.currentGame = null;
+    songs.dropRoom(room, "closed");
     room.session.rules = false;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
     broadcast(room);
@@ -501,7 +515,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);
@@ -577,6 +591,9 @@ io.on("connection", (socket) => {
     if (!clean || !actions.take(performance.now())) return;
     io.to(room.hostSocketId).emit("player_rhythm_action", { playerId: socket.data.playerId, action: clean });
   });
+
+  // ── Music from a phone ──
+  songs.listen(socket, () => ({ room: rooms.get(socket.data.roomCode), roomCode: socket.data.roomCode, playerId: socket.data.playerId, isHost: socket.data.isHost }), new Bucket(10, 2));
 
   // ── Tower Tumble ──────────────────────────────────────────────────────────
   // Its own server gives the seats. A phone asks here for a ticket, the TV page gets one there, and it comes back

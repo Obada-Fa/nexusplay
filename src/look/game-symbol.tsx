@@ -1,0 +1,32 @@
+import type { ReactNode } from "react";
+
+/** One colour each: the text colour. What is cut out of a symbol gets `--cut`, the colour it stands on. Drawn in 200 x 200. */
+const CUT = "var(--cut, var(--np-ground))";
+const line = (d: string, width: number) => <path d={d} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" />;
+const blocks = (at: [number, number][]) => at.map(([x, y]) => <rect key={`${x}${y}`} x={7 + x * 48} y={7 + y * 48} width="42" height="42" />);
+const GLOBE = [-2, -1, 0, 1, 2].flatMap(y => [-2, -1, 0, 1, 2].filter(x => Math.abs(x * y) < 4).map(x => [112 + x * 29, 82 + y * 29]));
+
+const SYMBOLS: Record<string, ReactNode> = {
+  // SlitherPlay: a round, thick snake
+  snake: <>{line("M26 170 H128 A34 34 0 0 0 128 102 H74 A34 34 0 0 1 74 34 H156", 44)}<circle cx="156" cy="34" r="30" /><circle cx="162" cy="28" r="9" fill={CUT} /></>,
+  dash: <><g transform="translate(72 70) rotate(14)"><rect x="-52" y="-52" width="104" height="104" /><path d="M2 -26h14v32h-14zM28 -26h14v32h-14z" fill={CUT} /></g><path d="M104 192 L148 124 L192 192 Z" /></>,
+  pong: <><rect x="8" y="16" width="34" height="112" /><rect x="158" y="72" width="34" height="112" /><circle cx="104" cy="92" r="28" /></>,
+  polarbash: <><circle cx="46" cy="48" r="32" /><circle cx="154" cy="48" r="32" /><path d="M100 18 C164 18 186 66 182 112 C178 160 142 184 100 184 C58 184 22 160 18 112 C14 66 36 18 100 18 Z" /><g fill={CUT}><circle cx="62" cy="92" r="11" /><circle cx="138" cy="92" r="11" /><path d="M78 118 H122 L100 144 Z" /></g></>,
+  worms: <>{line("M40 156 H96 A44 44 0 0 0 140 112 V58", 76)}<circle cx="42" cy="68" r="32" />{line("M52 40 Q56 14 80 16", 12)}<g fill={CUT}><circle cx="136" cy="56" r="11" /><circle cx="163" cy="56" r="11" /></g></>,
+  // ArrowJam: two notes. Its arrows would read as buttons for the menu.
+  rhythm: <><path d="M62 22 L184 4 V44 L62 62 Z" /><rect x="62" y="30" width="20" height="134" /><rect x="164" y="20" width="20" height="124" /><ellipse cx="50" cy="164" rx="35" ry="27" transform="rotate(-18 50 164)" /><ellipse cx="152" cy="144" rx="35" ry="27" transform="rotate(-18 152 144)" /></>,
+  tower: <g transform="translate(90 180) rotate(12)"><path d="M-54 -172 h30 v24 h14 v-24 h28 v24 h14 v-24 h30 v66 h-14 V0 H-48 V-106 h-14 z" /><path d="M-20 -4 V-40 a14 14 0 0 1 28 0 V-4 z M-14 -96 h16 v26 h-16 z" fill={CUT} /></g>,
+  // Ghost House: a house with a ghost standing in it
+  ghost: <><path d="M100 6 L194 84 H176 V190 H24 V84 H6 Z" /><rect x="142" y="14" width="28" height="60" /><path fill={CUT} fillRule="evenodd" d="M60 176 V108 A40 40 0 0 1 140 108 V176 L120 158 L100 176 L80 158 Z M78 106 a9 11 0 1 0 18 0 a9 11 0 1 0 -18 0 M104 106 a9 11 0 1 0 18 0 a9 11 0 1 0 -18 0" /></>,
+  // Dot World: a globe on its foot, made of dots
+  dots: <>{GLOBE.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="11.5" />)}{line("M58 8 A92 92 0 1 0 186 138", 15)}<path d="M88 160 h26 v24 h28 v14 h-82 v-14 h28 z" /></>,
+  // Snake, the old one with square blocks
+  blocks: <>{blocks([[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3]])}<circle cx="28" cy="172" r="20" /><rect x="111" y="159" width="15" height="15" fill={CUT} /></>,
+};
+
+/** A game without a symbol of its own gets the first letter of its name. */
+export function GameSymbol({ id, name = id, className }: { id: string; name?: string; className?: string }) {
+  return <svg viewBox="0 0 200 200" className={className} fill="currentColor" aria-hidden>
+    {SYMBOLS[id] ?? <text x="100" y="168" textAnchor="middle" fontSize="195" fontFamily="var(--np-font)" fontWeight="800">{([...name][0] ?? "?").toUpperCase()}</text>}
+  </svg>;
+}

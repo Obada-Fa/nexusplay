@@ -1,0 +1,15 @@
+/* ArrowJam's own look. Buttons at least 48 px, text at least 16 px. */
+.music { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 16px; }
+.add { min-height: 52px; width: 100%; border-radius: 14px; font-size: 18px; font-weight: 800; background: #ffe66d1f; border: 2px solid #ffe66d; color: #ffe66d; touch-action: manipulation; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: min(192px, 26dvh); overflow-y: auto; touch-action: pan-y; }
+.list li { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 14px; background: #ffffff14; }
+.list div { flex: 1 1 130px; min-width: 0; } /* narrow: the buttons go below the name */
+.list b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.list span { display: block; color: #ffffffd0; line-height: 1.25; }
+.list li[data-state="done"] span { color: #7dffb0; font-weight: 800; }
+.list li[data-state="failed"] span { color: #ffb3b3; }
+.list i { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: #ff5fa2; }
+.list button { flex: none; min-width: 48px; min-height: 48px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 800; background: #ffffff14; border: 2px solid #ffffff40; touch-action: manipulation; }
+.list button.close { font-size: 24px; padding: 0; }
+.keep { color: #ffffffd0; text-align: center; }
+@media (orientation: landscape) and (max-height: 480px) { .add { min-height: 48px; } .list { max-height: 112px; } .keep { display: none; } }

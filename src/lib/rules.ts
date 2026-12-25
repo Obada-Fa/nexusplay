@@ -35,12 +35,16 @@ export const RULES: Record<string, Rules> = {
     middle: "Pull back, let go to fire",
   },
   ghost: {
-    lines: () => ["One of you is a ghost nobody can see.", "Hunters burn it with their flashlights.", "The ghost grabs them from behind."],
-    left: "Drag to walk", right: "Hold to shine",
+    lines: () => ["One of you is a ghost, unseen on the TV.", "Light burns it. Batteries run out fast.", "The ghost wins by grabbing everyone."],
+    left: "Drag to walk", right: "Drag to shine",
   },
   dots: {
     lines: () => ["Tap a land: your army takes it.", "Lands give gold, food, steel and oil.", "Build, train, and own the most land."],
     middle: "Turn the Earth, tap a land",
+  },
+  blocks: {
+    lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],
+    middle: "Swipe anywhere to turn",
   },
 };
 

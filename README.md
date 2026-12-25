@@ -20,22 +20,22 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
 
 - `npm start` does the same without building first: quicker when nothing changed since the last `npm run party`.
 - Phones must be on the same network, and the firewall must let ports 3000, 3001 and 8090 through.
-- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, click
-  **Phone can't connect?** under the code and try the next address; that browser remembers the choice while the address
+- The QR code uses this computer's Wi-Fi address, or its cable address without Wi-Fi. If phones can't open it, press
+  **Phone can't connect?** on the TV and try the next address; that browser remembers the choice while the address
   exists. `LAN_IP=192.168.1.20 npm run party` fixes one address instead (Windows PowerShell:
   `$env:LAN_IP="192.168.1.20"; npm run party`).
 - A phone that opened the page but gets no answer from the game server says so after a few seconds, with what to try.
 - The main remote's menus are swiped, on almost the whole screen: **swipe** to move one step (keep the finger down to go
   on), **tap** for OK. In the game menu left and right choose and a tap starts. In the pause menu up and down choose and
-  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In PolarBash's
-  and WormBlitz's set-up up and down pick the setting and left and right change it. Arrow keys and Enter work too.
+  left and right change the TV's volume; restart and return to lobby ask first, with **Cancel** marked. In the set-up
+  of PolarBash, WormBlitz and Ghost House up and down pick the setting and left and right change it. Arrow keys and Enter work too.
 - Late guests: the room code is always at the top of the screen, and the QR code comes back in the pause menu, in lobbies
   and with the results. Nobody has to stop the game.
 - A phone that was closed, locked or lost Wi-Fi gets its own seat back within 45 seconds, score included. Later it is
   still the same player with the same name, but the score of that match is gone.
-- Score of the evening: every finished game with at least two people gives points, shown in the menu and next to the
-  results. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
-  with last place. **Score** on the main remote (in the menu) hides it or starts a new evening. The TV's browser remembers it, and
+- Score of the evening: every finished game with at least two people gives points. The TV shows them when you
+  come back from such a game, and under **Scores** in the menu. First place gets 10 points, last place 2, the rest in between; teams share a place, and latecomers start level
+  with last place. **Scores** in the menu of the main remote (☰) hides it or starts a new evening. The TV's browser remembers it, and
   12 hours after the last game a new evening starts by itself.
 - Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.
   One volume counts for all games: **M**, **+** and **−** on the TV, or the speaker button on the main remote. The TV remembers it.
@@ -49,8 +49,9 @@ While changing the code, use `npm run dev`; it starts both too, with slower page
 
 `npm run kit` builds `kit/nexus-play/`: the pages as plain files and one `server.js`, on one port (8091), with nothing to
 install. Copy that folder over `tvapp/games/nexus-play/` in Nexus TV. `node server.js` in the folder runs it anywhere with
-Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble isn't in the kit yet;
-Nexus TV has its own tile for it.
+Node 22.12 or newer. Build from a clean commit: the version in `kit.json` names it. Tower Tumble is on
+the menu there too, but not in this folder: Nexus TV starts its server next to this one, on port 8090 (`TOWER_PORT`). Without it
+its entry says why, and every other game works.
 
 - `src/lib/kit/site.js` does what Next.js does otherwise: files, phone redirect, headers and `/api`.
 - `GET /health` also says `playing`: a game or its rules card is on this computer's own screen. Nexus TV then gives Back to the
@@ -64,6 +65,12 @@ Nexus TV has its own tile for it.
   alone each game), four play two against two. From five on there is a queue: winners stay.
 - **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
   winner stays after a match and the others make room for whoever is waiting.
+- **Snake**, 1–8 at once: the old one with square blocks, everyone on one board. Alone you play until you crash, for the best
+  score of the evening. With two or more the last snake left wins the round (after 90 seconds: the longest); first to 3, or
+  the most wins after 7 rounds. Swipe anywhere on the phone to turn.
+- **Ghost House** by Shero, 1–8 at once: one is a ghost only its own phone shows, the others hunt it with flashlights;
+  the computer fills up to three. Everyone is the ghost once, or choose the short game (3 rounds at most). It needs
+  WebGL 2 on the TV. Rules and code: [docs/ghost-house.md](docs/ghost-house.md).
 
 ## Speed check on another computer
 
@@ -93,6 +100,8 @@ to know whether, say, an old iMac is quick enough for the TV, open the page ther
    | PongArena | | | | | | |
    | PolarBash | | | | | | |
    | WormBlitz | | | | | | |
+   | Ghost House | | | | | | |
+   | Snake | | | | | | |
 
    Also note the computer, the browser, the screen's resolution and its refresh rate (usually 60 Hz).
 
@@ -135,14 +144,18 @@ node --test tests/slither*.mjs
 ## ArrowJam: playing your own songs
 
 1. Open the game on the TV's computer at `http://localhost:3000` and choose **ArrowJam**.
-2. Click **Add my music** with the mouse and pick one or more files, or drag them onto the page. MP3 and WAV always work; M4A, OGG and FLAC work in Chrome. A song may last 20 seconds to 15 minutes and be 200 MB.
+2. **From a phone:** between songs every player's phone has **Add music**. It opens the phone's own file chooser; pick one or more music files or videos (only the sound counts). The phone shows how far each one is, then **On the TV**, or why not. Keep the phone on until it is sent. A song that is playing is never disturbed: whatever is being sent waits until it is over.
+   **On the TV's computer:** click **Add my music** with the mouse and pick files, or drag them onto the page.
+   MP3 and WAV always work; M4A, OGG, FLAC and the sound of MP4, MOV and WebM videos work in Chrome and Brave. A song may last 20 seconds to 15 minutes and be 200 MB.
 3. The TV makes the arrows itself, in a few seconds per song. Pick the song with the main remote.
 4. Arrows too fast, too slow or beside the beat? Choose **Fix the arrows**: half or double speed, tap along, earlier or later. This TV remembers it for that song.
 
-The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart; nothing is uploaded or sent anywhere. Things to know:
+The browser on the TV's computer keeps a copy, so the songs are still there after a reload or a restart. Nothing goes to the internet: a song from a phone goes over the home network to the game server, which holds it in a temporary file until the TV has it. Things to know:
 - Always open the TV page in the same browser at the same address: `http://localhost:3000` and `http://192.168.…:3000` each have their own songs. A private window forgets them.
 - At most 100 songs and 2 GB together. The list shows how much space they take and says so when something can't be kept.
 - **Remove songs** (press → on one of your songs) removes that song or all of them, after asking. Your own files are never touched.
 - Keep your own copies: a browser may clear what it stored when the disk is nearly full.
+
+How sending is protected (`src/lib/songs/relay.js`): only a seated player of the room gets a permission, for one file, for a short time; the TV fetches it with a key of its own. Sizes are counted while the file arrives, files are named by the server, pages from elsewhere are refused, and the temporary file goes as soon as the TV has it, when anything fails, and at the next start after a crash. It is plain `http`, like the rest of the game, so use your own Wi-Fi. With `npm run party`, the server expects the pages on port 3000 (`PAGE_PORT` if you serve them elsewhere).
 
 The first song starts with **Set up this TV**: a beat plays and everybody swipes up along with it, so the game knows how late the TV's sound is. Do it again after changing the TV, soundbar or picture mode. If the TV says that sound is off, press any key on it once.
