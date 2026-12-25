@@ -17,7 +17,7 @@ const duel = (a, b, seed = 1) => {
 };
 /** Gives a whole land to a nation, as if it had taken it long ago. */
 const give = (g, name, who) => { for (const l of world.countries[C(name)].dots) g.owner[l] = who; run(g, 0.2); };
-const army = (g, who, name, units) => g.armies.push({ id: 9000 + g.armies.length, owner: who, c: C(name), units, path: [], t: 0, len: 0, sea: null, take: 0, entered: mid(name), hot: 0 });
+const army = (g, who, name, units) => g.armies.push({ id: 9000 + g.armies.length, owner: who, c: C(name), units, path: [], moving: false, free: false, t: 0, len: 0, sea: null, take: 0, entered: mid(name), hot: 0 });
 const house = (g, who, name, what) => g.houses.push({ id: 8000 + g.houses.length, at: world.countries[C(name)].dots.find(l => !g.houses.some(h => world.farLand(h.at, l) < 2.4)), c: C(name), what, owner: who, hp: what === 'tower' ? 150 : 1, age: 5, queue: [], left: 0, shot: 0 });
 const held = (g, name) => world.countries[C(name)].dots.filter(l => g.owner[l] === g.holder[C(name)]).length;
 /** Everything has to add up. */
@@ -45,13 +45,17 @@ test('lands: every dot of land has a land with a name, real places are where the
 test('the map comes back from its text as it was', () => {
   const owner = new Int8Array(500).map((_, i) => i % 7 === 0 ? -1 : Math.floor(i / 60) % 8), back = readMap(packMap(owner), 500); owner.forEach((o, i) => assert.equal(back[i], o));
 });
-test('an army takes the land you send it to dot by dot, sails over a narrow sea, and does not walk through land that is not yours', () => {
+test('an army takes the land you send it to dot by dot, takes what lies on the way to a far land, and sails over a narrow sea', () => {
   const g = duel('France', 'the Outback'); assert.equal(g.holder[C('France')], 0); assert.ok(g.go(0, C('Spain'), -1, 1)); const a = g.armies.find(k => k.owner === 0); assert.deepEqual(a.path, [C('Spain')]);
   run(g, a.len + 4); const some = world.countries[C('Spain')].dots.filter(l => g.owner[l] === 0).length; assert.ok(some > 0 && some < world.countries[C('Spain')].dots.length, `${some} dots after four seconds`); sound(g);
   run(g, 60); assert.equal(g.holder[C('Spain')], 0); assert.equal(held(g, 'Spain'), world.countries[C('Spain')].dots.length); sound(g);
-  assert.equal(g.go(0, C('Poland'), -1, 1), false); assert.match(g.nations[0].say, /in between/);
-  assert.ok(g.go(0, C('Britain'), -1, 1), g.nations[0].say); const ship = g.armies.find(k => k.owner === 0 && k.path.length); assert.ok(ship.sea && ship.sea.length, 'over the sea'); run(g, 90); assert.equal(g.holder[C('Britain')], 0); sound(g);
-  assert.equal(g.go(0, C('Britain'), -1, 1), false); assert.match(g.nations[0].say, /Your army is in Britain/);
+  // Poland lies behind Germany, which is nobody's: the army takes Germany first and then goes on by itself.
+  assert.ok(g.go(0, C('Poland'), -1, 1), g.nations[0].say); assert.deepEqual(g.armies.find(k => k.owner === 0).path.map(c => world.countries[c].name), ['France', 'Germany', 'Poland']);
+  run(g, 120); assert.equal(g.holder[C('Germany')], 0); assert.equal(g.holder[C('Poland')], 0); assert.equal(g.armies.find(k => k.owner === 0).c, C('Poland')); sound(g);
+  assert.ok(g.go(0, C('Britain'), -1, 1), g.nations[0].say); let sailed = false; for (let i = 0; i < 120 && g.holder[C('Britain')] !== 0; i++) { run(g, 1); sailed ||= g.armies.some(k => k.owner === 0 && k.sea && k.sea.length > 0); } assert.ok(sailed, 'over the sea'); assert.equal(g.holder[C('Britain')], 0); sound(g);
+  run(g, 5); assert.equal(g.go(0, C('Britain'), -1, 1), false); assert.match(g.nations[0].say, /army is in Britain/);
+  // An army on its way takes a new order, and one tap on where it is going makes it stop there.
+  assert.ok(g.go(0, C('Spain'), -1, 1)); const b = g.armies.find(k => k.owner === 0); assert.ok(b.moving); assert.ok(g.order(b, C('Italy'), 1)); assert.equal(b.path[b.path.length - 1], C('Italy')); run(g, 120); assert.equal(g.holder[C('Italy')], 0); sound(g);
 });
 test('half an army goes when you send half, and you can pick which army goes', () => {
   const g = duel('France', 'the Outback'); assert.ok(g.go(0, C('Spain'), -1, 0.5)); assert.deepEqual(g.armies.filter(a => a.owner === 0).map(a => a.units[0]).sort(), [5, 5]);
@@ -62,7 +66,7 @@ test('in the first two minutes nobody enters another nation\'s land', () => {
   run(g, TRUCE + 1); assert.equal(g.truce, 0); assert.ok(g.go(0, C('Germany'), -1, 1), g.nations[0].say); assert.match(g.nations[1].say, /marching on Germany/);
 });
 test('a building is chosen, takes its time, is ready and is then placed on your own land; the menu opens step by step', () => {
-  const g = duel('France', 'the Outback'), n = g.nations[0]; assert.equal(g.build(0, 'works'), false); assert.match(n.say, /Not yet/); run(g, 26); assert.equal(n.step, 1); assert.match(n.say, /Works/);
+  const g = duel('France', 'the Outback'), n = g.nations[0]; assert.equal(g.build(0, 'works'), false); assert.match(n.say, /Not yet/); run(g, 16); assert.equal(n.step, 1); assert.match(n.say, /Works/);
   assert.equal(g.build(0, 'barracks'), false); const gold = n.stock[0]; assert.ok(g.build(0, 'works')); assert.ok(Math.abs(gold - COST.works[0] - n.stock[0]) < 0.1, 'paid'); assert.equal(g.build(0, 'works'), false); assert.match(n.say, /Still building/);
   assert.equal(g.place(0, mid('France')), false); run(g, TIME.works - 0.5); assert.equal(n.done, null); run(g, 0.6); assert.equal(n.done, 'works'); assert.match(n.say, /ready/); assert.deepEqual(g.good(0, 'works'), [C('France')]);
   assert.equal(g.place(0, mid('the Outback')), false); assert.match(n.say, /own land/); assert.equal(g.place(0, mid('Spain')), false);
@@ -109,7 +113,7 @@ test('whole matches of computers stay sound, build and fight, and always end wit
   for (const [seed, cpus] of [[1, 1], [2, 4], [3, 7]]) {
     const g = new DotsEngine(world, random(seed)); g.addPlayer({ id: 'a', name: 'Ann', color: '#FF5A5F' }); g.setCpus(cpus); g.setLength(0); g.startPick(); g.nations[0].cpu = true; let s = 0, seen = new Set();
     while (g.phase !== 'matchover' && s < 900) { run(g, 5); s += 5; for (const e of g.happened.splice(0)) seen.add(e.n); if (g.phase === 'playing') sound(g); }
-    assert.equal(g.phase, 'matchover'); const top = g.ranking()[0]; assert.equal(g.nations[g.winner], top); assert.ok(g.clock <= 0 || top.land >= world.land.length * RULE || g.nations.filter(n => !n.gone).length === 1); assert.ok(s >= 300, `${cpus + 1} nations were done after ${s} seconds`);
+    assert.equal(g.phase, 'matchover'); const top = g.ranking()[0]; assert.equal(g.nations[g.winner], top); assert.ok(g.clock <= 0 || top.land >= world.land.length * RULE || g.nations.filter(n => !n.gone).length === 1); assert.ok(s >= 240, `${cpus + 1} nations were done after ${s} seconds`);
     for (const n of ['take', 'built', 'unit', 'march', 'won', 'open', 'fight']) assert.ok(seen.has(n), `${cpus + 1} nations: nothing of "${n}"`);
   }
 });
@@ -127,12 +131,12 @@ test('server: only clean orders from people in the room reach the TV, and only t
     await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', () => reject(new Error('port in use?'))); });
     const connect = async () => { const s = io(`http://localhost:${PORT}`, { transports: ['websocket'], reconnection: false }); clients.push(s); await once(s, 'connect'); return s; };
     const host = await connect(); let e = once(host, 'room_created'); host.emit('host_create_room', { roomCode }); await e; const phone = await connect(); e = once(phone, 'join_success'); phone.emit('player_join', { roomCode, playerName: 'Ann' }); const { player } = await e, stranger = await connect();
-    const got = []; host.on('player_dots_input', m => got.push(m)); const good = [{ kind: 'ready' }, { kind: 'pick', at: 7 }, { kind: 'go', to: 9, from: -1, share: 0.5 }, { kind: 'go', to: 9, from: 4, share: 1 }, { kind: 'build', what: 'works' }, { kind: 'place', at: 3 }, { kind: 'train', what: 'tank' }, { kind: 'lobby', what: 'length', dir: 1 }];
-    for (const bad of [null, 'x', {}, { kind: 'go', to: 1.5, from: -1, share: 1 }, { kind: 'go', to: 1, from: -2, share: 1 }, { kind: 'go', to: 1, from: -1, share: 'all' }, { kind: 'build', what: 'atom' }, { kind: 'train', what: 'works' }, { kind: 'place', at: -1 }, { kind: 'pick', at: -1 }, { kind: 'win' }]) phone.emit('dots_input', { roomCode, action: bad });
+    const got = []; host.on('player_dots_input', m => got.push(m)); const good = [{ kind: 'ready' }, { kind: 'pick', at: 7 }, { kind: 'go', to: 9, army: -1, share: 0.5 }, { kind: 'go', to: 9, army: 4, share: 1 }, { kind: 'build', what: 'works' }, { kind: 'place', at: 3 }, { kind: 'train', what: 'tank' }, { kind: 'lobby', what: 'length', dir: 1 }];
+    for (const bad of [null, 'x', {}, { kind: 'go', to: 1.5, army: -1, share: 1 }, { kind: 'go', to: 1, army: -2, share: 1 }, { kind: 'go', to: 1, from: -1, share: 1 }, { kind: 'go', to: 1, army: -1, share: 'all' }, { kind: 'build', what: 'atom' }, { kind: 'train', what: 'works' }, { kind: 'place', at: -1 }, { kind: 'pick', at: -1 }, { kind: 'win' }]) phone.emit('dots_input', { roomCode, action: bad });
     for (const action of good) { phone.emit('dots_input', { roomCode, action: { ...action, junk: 'x'.repeat(50) } }); stranger.emit('dots_input', { roomCode, action }); } await wait(150); assert.deepEqual(got, good.map(action => ({ playerId: player.id, action })));
     let heard = 0; phone.on('dots_status', () => heard++); stranger.emit('dots_status', { playerId: player.id }); await wait(60); assert.equal(heard, 0); host.emit('dots_status', { playerId: player.id, phase: 'lobby' }); await wait(80); assert.equal(heard, 1);
     e = once(host, 'session_state'); host.emit('host_gallery', { galleryIndex: 8 }); assert.equal((await e).galleryIndex, 8);
     e = once(host, 'session_state'); host.emit('game_started', { gameIndex: 8, gameName: 'Dot World', rules: true }); await e; got.length = 0; phone.emit('dots_input', { roomCode, action: { kind: 'ready' } }); await wait(80); assert.equal(got.length, 0, 'the rules card holds the game');
   } finally { for (const c of clients) c.disconnect(); server.kill(); }
 });
-test('orders are cleaned', () => { assert.deepEqual(cleanDotsInput({ kind: 'go', to: 4, from: -1, share: 9, x: 1 }), { kind: 'go', to: 4, from: -1, share: 1 }); for (const bad of [undefined, [], { kind: ['ready'] }, { kind: 'go', to: 4, from: -1, share: NaN }, { kind: 'go', to: 99999, from: -1, share: 1 }, { kind: 'build', what: 'constructor' }, { kind: 'train', what: 'constructor' }, { kind: 'place', at: 99999 }, { kind: 'lobby', what: 'cpus', dir: 3 }]) assert.equal(cleanDotsInput(bad), null); });
+test('orders are cleaned', () => { assert.deepEqual(cleanDotsInput({ kind: 'go', to: 4, army: 7, share: 9, x: 1 }), { kind: 'go', to: 4, army: 7, share: 1 }); for (const bad of [undefined, [], { kind: ['ready'] }, { kind: 'go', to: 4, army: -1, share: NaN }, { kind: 'go', to: 99999, army: -1, share: 1 }, { kind: 'go', to: 4, army: 1.5, share: 1 }, { kind: 'build', what: 'constructor' }, { kind: 'train', what: 'constructor' }, { kind: 'place', at: 99999 }, { kind: 'lobby', what: 'cpus', dir: 3 }]) assert.equal(cleanDotsInput(bad), null); });

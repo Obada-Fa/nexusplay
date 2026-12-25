@@ -9,6 +9,8 @@ const RAD = Math.PI / 180;
 /** What lands give, in the order everything counts them. */
 export const RES = ["gold", "food", "steel", "oil"] as const;
 export type Res = typeof RES[number];
+const BUSY = "India, the Deccan, China, Japan, Korea, Java, Germany, France, Britain, Italy, Poland, the Balkans, Spain, Turkey, Egypt, Nigeria, Ghana, New York, the Midwest, Florida, California, Texas, Mexico, Rio, Pakistan, Nepal, Vietnam, Thailand, the Philippines, Ukraine, Romania, Syria, Iraq, Uganda, Cuba, Central America, the Baltic, Manchuria";
+const EMPTY = "Mali, Niger, Chad, Mauritania, Libya, Algeria, Siberia, Krasnoyarsk, Yakutia, Kamchatka, the Far East, Irkutsk, Nunavut, the Yukon, Alaska, Greenland, the Outback, Western Australia, the Amazon, Mongolia, Tibet, Xinjiang, the Gobi, Kazakhstan, Patagonia, Namibia, Botswana, Iceland, Quebec, British Columbia, Sudan, Arabia, Oman, Central Africa, the Congo, Angola, Mato Grosso, New Guinea, Borneo";
 /** A land of the Earth, with a name and a border. In the code it is a country, because "land" already means a dot of land. */
 export interface Country {
   name: string; /** Which of RES it gives. */ gives: number; /** Its land numbers. */ dots: number[]; /** The land number in its middle. */ mid: number;
@@ -32,6 +34,8 @@ export class World {
   country: Uint8Array; countries: Country[];
   /** Pairs of land numbers that lie on two sides of a border. */
   borders: number[] = [];
+  /** Land numbers with a town on them: many where many people live, few in deserts, ice and forest. */
+  lights: number[] = [];
 
   constructor() {
     this.count = rows.reduce((n, r) => n + r.n, 0);
@@ -64,6 +68,8 @@ export class World {
     // Shades: the countries with the most neighbours choose first, and each takes one that no neighbour has yet.
     const order = this.countries.map((_, i) => i).sort((a, b) => this.countries[b].next.length - this.countries[a].next.length), done = new Set<number>();
     for (const i of order) { const c = this.countries[i], used = new Set(c.next.filter(j => done.has(j)).map(j => this.countries[j].tone)); c.tone = [0, 1, 2, 3, 4].find(t => !used.has(t)) ?? 0; done.add(i); }
+    const busy = new Set(BUSY.split(", ")), empty = new Set(EMPTY.split(", "));
+    this.country.forEach((c, k) => { const name = this.countries[c].name, v = Math.sin(k * 12.9898) * 43758.5453, share = busy.has(name) ? 0.42 : empty.has(name) ? 0.05 : 0.2; if (v - Math.floor(v) < share) this.lights.push(k); });
     this.seaWays();
   }
   /** Finds for every country the countries across a narrow sea, and joins whatever would still be cut off to its nearest coast. */

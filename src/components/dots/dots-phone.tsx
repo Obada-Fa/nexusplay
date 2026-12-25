@@ -13,11 +13,13 @@ import s from "./dots.module.css";
 const BUILD: Building[] = ["hq", "works", "barracks", "tower", "factory"], TRAIN: Unit[] = ["soldier", "tank"];
 const time = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 const place = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0]}`;
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** A price as small pictures: 60 gold, 20 steel. */
 const Price = ({ cost }: { cost: number[] }) => <small>{cost.map((v, i) => v ? <span key={i}><ResIcon kind={i} />{v}</span> : null)}</small>;
 
 export function DotsPhone({ player, roomCode }: { player: Player; roomCode: string }) {
-  const [st, setSt] = useState<DotsStatus | null>(null), [chosen, setChosen] = useState(-1), [half, setHalf] = useState(false), latest = useRef<DotsStatus | null>(null), kept = useRef<Pick<DotsStatus, "map" | "houses">>({}), heard = useRef({ say: -1, done: "" });
+  const [st, setSt] = useState<DotsStatus | null>(null), [chosen, setChosen] = useState(-1), [half, setHalf] = useState(false), [told, setTold] = useState("");
+  const latest = useRef<DotsStatus | null>(null), kept = useRef<Pick<DotsStatus, "map" | "houses">>({}), heard = useRef({ say: -1, done: "" }), fade = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const sock = getSocket(), got = (d: DotsStatus) => {
       if (d.map !== undefined) kept.current = { map: d.map, houses: d.houses }; latest.current = { ...d, ...kept.current }; setSt(d);
@@ -29,18 +31,23 @@ export function DotsPhone({ player, roomCode }: { player: Player; roomCode: stri
   }, []);
   const act = useCallback((action: DotsInput) => { getSocket().emit("dots_input", { roomCode, action }); }, [roomCode]);
   const me = st && st.me >= 0 ? st.nations[st.me] : null, style = { "--c": me?.color ?? player.color } as CSSProperties;
-  const pick = st?.phase === "pick", out = !me || me.gone, placing = !!st?.done && !pick && !out;
-  // The army you picked is forgotten once it has left its land.
-  const picked = st && chosen >= 0 && st.armies.some(a => a[1] === st.me && a[2] === chosen && a[5] < 0) ? chosen : -1;
-  const tapped = useCallback((land: number) => {
-    const now = latest.current; if (!now || out) return; navigator.vibrate?.(15);
-    if (now.phase === "pick") { act({ kind: "pick", at: land }); return; }
-    if (now.done) { act({ kind: "place", at: land }); return; }
-    const c = phoneWorld().country[land], here = now.armies.some(a => a[1] === now.me && a[2] === c && a[5] < 0);
-    if (picked >= 0 && picked !== c) { act({ kind: "go", to: c, from: picked, share: half ? 0.5 : 1 }); setChosen(-1); }
-    else if (here) setChosen(picked === c ? -1 : c);
-    else act({ kind: "go", to: c, from: -1, share: half ? 0.5 : 1 });
-  }, [act, out, picked, half]);
+  const pick = st?.phase === "pick", out = !me || me.gone;
+  // One army is always picked: the one you tapped, and otherwise your biggest.
+  const mine = st ? st.armies.filter(a => a[1] === st.me) : [], army = mine.find(a => a[0] === chosen) ?? [...mine].sort((a, b) => b[3] + b[4] * 3 - a[3] - a[4] * 3)[0], picked = army ? army[0] : -1;
+  // What your last tap did stays on the map for a few seconds.
+  const say = useCallback((text: string) => { setTold(text); clearTimeout(fade.current); fade.current = setTimeout(() => setTold(""), 3500); }, []);
+  useEffect(() => () => clearTimeout(fade.current), []);
+  const send = (id: number, land: number) => {
+    const now = latest.current, w = phoneWorld(), c = w.country[land]; if (!now || id < 0) return; navigator.vibrate?.(15);
+    act({ kind: "go", to: c, army: id, share: half ? 0.5 : 1 }); setChosen(id); say(`${half ? "Half the army" : "The army"} goes to ${w.countries[c].name}, which gives ${RES[w.countries[c].gives]}.`);
+  };
+  const tapped = (land: number) => {
+    const now = latest.current; if (!now || out) return;
+    if (now.phase === "pick") { navigator.vibrate?.(15); act({ kind: "pick", at: land }); return; }
+    if (now.done) { navigator.vibrate?.(15); act({ kind: "place", at: land }); return; }
+    if (picked >= 0) send(picked, land); else { const c = phoneWorld().countries[phoneWorld().country[land]]; say(`${c.name} gives ${RES[c.gives]}. You have no army: train soldiers in a barracks.`); }
+  };
+  const choose = (id: number) => { navigator.vibrate?.(10); setChosen(id); say("Army picked. Tap the land it should go to."); };
 
   if (!st || st.phase === "lobby") return (
     <div className={`${s.phone} ${s.calm}`} style={style}>
@@ -62,8 +69,9 @@ export function DotsPhone({ player, roomCode }: { player: Player; roomCode: stri
     </div>
   );
 
-  const world = phoneWorld(), open = BUILD.filter(b => st.open.includes(b)), can = (cost: number[]) => cost.every((v, i) => st.stock[i] >= v), busy = !!st.making || !!st.done;
-  const tip = pick ? "Turn the Earth and tap the land you want to start in." : out ? "You can watch from here." : placing ? `Tap one of your lands to place the ${NAMES[st.done!]}.` : picked >= 0 ? `Army in ${world.countries[picked].name} picked. Tap where it should go.` : "Tap a land to send your nearest army there.";
+  const world = phoneWorld(), open = BUILD.filter(b => st.open.includes(b)), can = (cost: number[]) => cost.every((v, i) => st.stock[i] >= v), busy = !!st.making || !!st.done, placing = !!st.done && !pick && !out;
+  // What the bubble on the map says: the game's own message first, then what your last tap did, then how to play.
+  const tip = pick ? "Turn the Earth and tap the land you want to start in." : out ? "You can watch from here." : placing ? `Tap one of your lands to place the ${NAMES[st.done!]}.` : told || "Tap a land: the army with the white ring goes there.";
   return (
     <div className={`${s.phone} ${s.war}`} style={style}>
       <div className={s.stats}>
@@ -71,14 +79,19 @@ export function DotsPhone({ player, roomCode }: { player: Player; roomCode: stri
           RES.map((r, i) => <div key={r} className={s.res}><ResIcon kind={i} /><b>{st.stock[i]}</b><small>{r} +{st.income[i]}</small></div>)}
       </div>
       <div className={s.globe}>
-        <PhoneGlobe status={latest} chosen={picked} onTap={tapped} />
-        {!pick && !out && <span className={s.where}>{st.lands} {st.lands === 1 ? "land" : "lands"} · {place(st.place)} · {time(st.clock)}</span>}
+        <PhoneGlobe status={latest} chosen={pick || out ? -1 : picked} onTap={tapped} onArmy={choose} onOrder={send} />
+        {!pick && !out && <span className={s.where}>{count(st.lands, "land")} · {place(st.place)} · {time(st.clock)}</span>}
         {!pick && st.truce > 0 && <span className={s.closed}>Borders open in {time(st.truce)}</span>}
         <p key={st.say ? st.sayId : tip} className={st.say ? s.say : ""}>{st.say || tip}</p>
       </div>
       {pick && !out && <div className={s.orders}><button className={`${s.go} ${st.ready ? s.done : ""}`} disabled={st.ready} onClick={() => act({ kind: "ready" })}>{st.ready ? "Waiting for the others" : "Start here"}</button></div>}
       {!pick && !out && <div className={s.orders}>
-        <div className={s.row}><span>Build</span><div className={s.send} role="group" aria-label="How much of an army to send"><span>Send</span><button aria-pressed={!half} onClick={() => setHalf(false)}>All</button><button aria-pressed={half} onClick={() => setHalf(true)}>Half</button></div></div>
+        {st.next && <div className={s.goal}><i /><span>{st.next}</span></div>}
+        {army ? <div className={s.army}>
+          <span>Army {army[5] >= 0 ? `on its way to ${world.countries[army[8] >= 0 ? army[8] : army[5]].name}` : army[8] >= 0 ? `in ${world.countries[army[2]].name}, going on to ${world.countries[army[8]].name}` : `in ${world.countries[army[2]].name}`}<small>{count(army[3], "soldier")}{army[4] ? `, ${count(army[4], "tank")}` : ""}{mine.length > 1 ? ` · you have ${mine.length} armies` : ""}</small></span>
+          <div className={s.send} role="group" aria-label="How much of the army goes"><button aria-pressed={!half} onClick={() => setHalf(false)}>All</button><button aria-pressed={half} onClick={() => setHalf(true)}>Half</button></div>
+        </div> : <div className={`${s.army} ${s.none}`}>You have no army. Train soldiers in a barracks.</div>}
+        <div className={s.row}><span>Build</span></div>
         {!open.length && <p className={s.soon}>Buildings come when you hold two lands.</p>}
         {open.length > 0 && <div className={s.tools}>{open.map(b => {
           const making = st.making?.[0] === b, done = st.done === b, cost = st.price[b], poor = !making && !done && (busy || !can(cost));

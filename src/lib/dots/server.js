@@ -4,10 +4,10 @@ const place = at => Number.isInteger(at) && at >= 0 && at < 20000, country = c =
 /** What a phone may send in Dot World, without anything else it put in there; null when it is none of that. */
 export function cleanDotsInput(action) {
   if (!action || typeof action !== "object") return null;
-  const { kind, at, to, from, share, what, dir } = action;
+  const { kind, at, to, army, share, what, dir } = action;
   if (kind === "ready") return { kind };
   if (kind === "pick" && place(at)) return { kind, at };
-  if (kind === "go" && country(to) && (from === -1 || country(from)) && Number.isFinite(share)) return { kind, to, from, share: Math.max(0.1, Math.min(1, share)) };
+  if (kind === "go" && country(to) && Number.isInteger(army) && army >= -1 && army < 1e9 && Number.isFinite(share)) return { kind, to, army, share: Math.max(0.1, Math.min(1, share)) };
   if (kind === "build" && BUILDINGS.includes(what)) return { kind, what };
   if (kind === "place" && place(at)) return { kind, at };
   if (kind === "train" && UNITS.includes(what)) return { kind, what };
