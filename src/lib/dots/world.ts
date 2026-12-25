@@ -1,10 +1,20 @@
 import { rows, STEP } from "./grid.ts";
 import { LAND_RUNS } from "./land.ts";
+import { LANDS, LAND_RUNS as COUNTRY_RUNS } from "./lands.ts";
 
 export const SEA = 0, LAND = 1, ICE = 2;
 export const STEP_RAD = STEP * Math.PI / 180;
 export type Vec = [number, number, number];
 const RAD = Math.PI / 180;
+/** What lands give, in the order everything counts them. */
+export const RES = ["gold", "food", "steel", "oil"] as const;
+export type Res = typeof RES[number];
+/** A land of the Earth, with a name and a border. In the code it is a country, because "land" already means a dot of land. */
+export interface Country {
+  name: string; /** Which of RES it gives. */ gives: number; /** Its land numbers. */ dots: number[]; /** The land number in its middle. */ mid: number;
+  /** Countries it touches. */ next: number[]; /** Countries a short way over the sea, with the sea dots in between. */ sea: { to: number; path: number[] }[];
+  /** One of a few shades, never the same as a neighbour's. */ tone: number;
+}
 /** East is +x and north +y when you look at 0° north, 0° east. */
 export const toVec = (lon: number, lat: number): Vec => [Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(lon * RAD)];
 
@@ -18,6 +28,10 @@ export class World {
   land: number[] = []; landOf: Int32Array;
   /** For land numbers: neighbours that are land too, and the sea dots next to it. */
   ways: number[][]; shore: number[][];
+  /** The country of every land number, and the countries themselves. */
+  country: Uint8Array; countries: Country[];
+  /** Pairs of land numbers that lie on two sides of a border. */
+  borders: number[] = [];
 
   constructor() {
     this.count = rows.reduce((n, r) => n + r.n, 0);
@@ -39,6 +53,46 @@ export class World {
     for (let i = 0; i < n; i++) if (this.kind[i] === LAND) { this.landOf[i] = this.land.length; this.land.push(i); }
     this.ways = this.land.map(d => this.near[d].filter(b => this.kind[b] === LAND).map(b => this.landOf[b]));
     this.shore = this.land.map(d => this.near[d].filter(b => this.kind[b] === SEA));
+    this.country = new Uint8Array(this.land.length);
+    this.countries = LANDS.split("|").map(t => { const [name, g] = t.split(":"); return { name, gives: "gfso".indexOf(g), dots: [], mid: 0, next: [], sea: [], tone: 0 }; });
+    let l = 0; for (const run of COUNTRY_RUNS.split(" ")) { const [c, len] = run.split("."); const k = parseInt(c, 36); for (let i = len ? parseInt(len, 36) : 1; i > 0; i--) { this.country[l] = k; this.countries[k].dots.push(l++); } }
+    this.ways.forEach((list, a) => { for (const b of list) if (this.country[a] !== this.country[b]) { const A = this.countries[this.country[a]]; if (!A.next.includes(this.country[b])) A.next.push(this.country[b]); if (a < b) this.borders.push(a, b); } });
+    this.countries.forEach(c => {
+      const sum = [0, 0, 0]; for (const k of c.dots) { const d = this.land[k] * 3; sum[0] += this.pos[d]; sum[1] += this.pos[d + 1]; sum[2] += this.pos[d + 2]; }
+      let most = -Infinity; for (const k of c.dots) { const d = this.land[k] * 3, v = this.pos[d] * sum[0] + this.pos[d + 1] * sum[1] + this.pos[d + 2] * sum[2]; if (v > most) { most = v; c.mid = k; } }
+    });
+    // Shades: the countries with the most neighbours choose first, and each takes one that no neighbour has yet.
+    const order = this.countries.map((_, i) => i).sort((a, b) => this.countries[b].next.length - this.countries[a].next.length), done = new Set<number>();
+    for (const i of order) { const c = this.countries[i], used = new Set(c.next.filter(j => done.has(j)).map(j => this.countries[j].tone)); c.tone = [0, 1, 2, 3, 4].find(t => !used.has(t)) ?? 0; done.add(i); }
+    this.seaWays();
+  }
+  /** Finds for every country the countries across a narrow sea, and joins whatever would still be cut off to its nearest coast. */
+  private seaWays() {
+    const back = new Int32Array(this.count), stamp = new Int32Array(this.count), deep = new Int16Array(this.count); let mark = 0;
+    /** From the coast of `from` over the sea, at most `far` dots: the first way found to every other country. */
+    const sail = (from: number, far: number) => {
+      mark++; const list: number[] = [], found = new Map<number, number[]>();
+      for (const k of this.countries[from].dots) for (const s of this.shore[k]) if (stamp[s] !== mark) { stamp[s] = mark; back[s] = -1; deep[s] = 1; list.push(s); }
+      for (const s of list) {
+        for (const k of this.near[s]) {
+          if (this.kind[k] === LAND) { const to = this.country[this.landOf[k]]; if (to !== from && !found.has(to)) { const path = [s]; for (let b = back[s]; b >= 0; b = back[b]) path.push(b); found.set(to, path.reverse()); } }
+          else if (this.kind[k] === SEA && stamp[k] !== mark && deep[s] < far) { stamp[k] = mark; back[k] = s; deep[k] = deep[s] + 1; list.push(k); }
+        }
+      }
+      return found;
+    };
+    const link = (a: number, b: number, path: number[]) => { const A = this.countries[a], B = this.countries[b]; if (A.next.includes(b) || A.sea.some(w => w.to === b)) return; A.sea.push({ to: b, path }); B.sea.push({ to: a, path: [...path].reverse() }); };
+    this.countries.forEach((_, i) => { for (const [to, path] of sail(i, 7)) if (to > i) link(i, to, path); });
+    // Whatever is still an island of its own gets one long way to the nearest other part of the world.
+    for (;;) {
+      const group = new Int16Array(this.countries.length).fill(-1); let groups = 0;
+      this.countries.forEach((_, i) => { if (group[i] >= 0) return; const list = [i]; group[i] = groups; for (const a of list) for (const b of [...this.countries[a].next, ...this.countries[a].sea.map(w => w.to)]) if (group[b] < 0) { group[b] = groups; list.push(b); } groups++; });
+      if (groups < 2) break;
+      const size = Array.from({ length: groups }, (_, g) => group.filter(k => k === g).length), small = size.indexOf(Math.min(...size));
+      let best: [number, number, number[]] | null = null;
+      this.countries.forEach((_, i) => { if (group[i] !== small) return; for (const [to, path] of sail(i, 400)) if (group[to] !== small && (!best || path.length < best[2].length)) best = [i, to, path]; });
+      if (!best) break; link(best[0], best[1], best[2]);
+    }
   }
   private dot(a: number, b: number) { const p = this.pos; return p[a * 3] * p[b * 3] + p[a * 3 + 1] * p[b * 3 + 1] + p[a * 3 + 2] * p[b * 3 + 2]; }
   /** How far two dots are apart, counted in dots. */
@@ -50,9 +104,3 @@ export class World {
   around(at: number, r: number) { const d = this.land[at], out: number[] = []; for (let i = 0; i < this.land.length; i++) if (Math.abs(this.lat[this.land[i]] - this.lat[d]) <= (r + 0.5) * STEP && this.far(d, this.land[i]) <= r) out.push(i); return out; }
 }
 
-const NAMES = `Alaska -152 64|the Yukon -133 63|Canada -108 56|Quebec -72 52|Greenland -42 72|California -120 38|the Rockies -110 43|Texas -99 31|the Great Plains -97 42|New York -76 42|Florida -82 28|Mexico -102 23|Central America -86 13|Cuba -79 22|Colombia -74 4|Venezuela -65 7|the Amazon -62 -5|Brazil -46 -12|Peru -76 -10|Bolivia -65 -17|Chile -71 -32|Argentina -65 -34|Patagonia -70 -48|Iceland -19 65|Britain -2 53|Ireland -8 53|Spain -4 40|France 2 47|Germany 10 51|the Netherlands 5 52|Italy 12 43|Norway 9 61|Sweden 16 62|Finland 26 64|Poland 20 52|the Balkans 21 43|Ukraine 32 49|Turkey 33 39|Russia 42 56|the Urals 60 60|Siberia 90 62|Yakutia 128 65|Kamchatka 160 57|Kazakhstan 67 48|Mongolia 104 47|China 108 33|Tibet 88 32|Manchuria 126 46|Korea 128 37|Japan 138 36|Taiwan 121 24|India 78 22|Pakistan 68 29|Iran 54 33|Syria 38 35|Iraq 44 33|Arabia 46 23|Yemen 47 16|Egypt 30 27|Libya 18 27|Algeria 3 29|Morocco -7 32|the Sahara -4 22|West Africa -8 11|Nigeria 8 9|Sudan 30 15|Ethiopia 40 8|Kenya 38 0|the Congo 23 -2|Angola 18 -12|Zambia 27 -14|South Africa 24 -30|Madagascar 47 -19|Thailand 101 16|Vietnam 107 14|the Philippines 122 13|Sumatra 101 0|Borneo 114 1|Java 110 -7|New Guinea 141 -5|Western Australia 121 -26|the Outback 134 -23|Queensland 146 -23|New South Wales 147 -33|New Zealand 173 -42|Hawaii -156 20`
-  .split("|").map(t => { const [, name, lon, lat] = /^(.*) (-?\d+) (-?\d+)$/.exec(t)!; return { name, at: toVec(+lon, +lat) }; });
-export function placeName(w: World, land: number) { const v = w.vec(w.land[land]); let best = "", most = -2; for (const p of NAMES) { const k = v[0] * p.at[0] + v[1] * p.at[1] + v[2] * p.at[2]; if (k > most) { most = k; best = p.name; } } return most > 0.985 ? best : "a far island"; }
-
-/** Where there is gold in the ground: whoever owns the dot gets paid. */
-export const GOLD: [number, number][] = [[-150, 65], [-120, 39], [-101, 32], [-112, 57], [-73, 47], [-101, 24], [-70, 6], [-52, -8], [-70, -24], [-65, -40], [-45, -19], [-42, 70], [-1, 53], [3, 45], [18, 64], [30, 47], [46, 31], [50, 23], [60, 58], [75, 62], [115, 60], [130, 64], [155, 62], [80, 24], [90, 42], [112, 38], [138, 36], [103, 16], [114, 1], [140, -5], [120, -29], [142, -23], [172, -42], [0, 30], [-2, 8], [8, 6], [28, 16], [26, -8], [27, -27], [40, 6]];

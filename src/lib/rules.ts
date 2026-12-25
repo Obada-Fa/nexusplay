@@ -39,8 +39,8 @@ export const RULES: Record<string, Rules> = {
     left: "Drag to walk", right: "Hold to shine",
   },
   dots: {
-    lines: () => ["Send soldiers to take more land.", "Bases on your border hold enemies back.", "Own 60% of the Earth, or the most land."],
-    middle: "Turn the Earth, tap a place",
+    lines: () => ["Tap a land: your army takes it.", "Lands give gold, food, steel and oil.", "Build, train, and own the most land."],
+    middle: "Turn the Earth, tap a land",
   },
 };
 

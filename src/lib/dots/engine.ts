@@ -1,56 +1,72 @@
-import { GOLD, placeName, SEA, type World } from "./world.ts";
+import { RES, type World } from "./world.ts";
 
-export type Building = "base" | "city" | "mine";
-export type Bomb = "rocket" | "atom";
+export type Building = "hq" | "works" | "barracks" | "tower" | "factory";
+export type Unit = "soldier" | "tank";
 export type DotsInput =
-  | { kind: "pick"; at: number } | { kind: "army"; at: number; share: number } | { kind: "build"; what: Building; at: number }
-  | { kind: "fire"; what: Bomb; at: number } | { kind: "ready" } | { kind: "lobby"; what: "cpus" | "length"; dir: 1 | -1 };
+  | { kind: "pick"; at: number } | { kind: "go"; to: number; from: number; share: number } | { kind: "build"; what: Building } | { kind: "place"; at: number }
+  | { kind: "train"; what: Unit } | { kind: "ready" } | { kind: "lobby"; what: "cpus" | "length"; dir: 1 | -1 };
 export type Phase = "lobby" | "pick" | "playing" | "matchover";
 export interface Nation {
-  id: string; name: string; color: string; cpu: boolean; ready: boolean; start: number;
-  troops: number; gold: number; land: number; max: number; income: number; gone: number; best: number;
-  say: string; sayFor: number; sayId: number; think: number;
+  id: string; name: string; color: string; cpu: boolean; ready: boolean; /** The country it starts in. */ start: number;
+  /** Gold, food, steel and oil it has, and what comes in every second. */ stock: number[]; income: number[];
+  land: number; lands: number; gone: number; best: number; say: string; sayFor: number; sayId: number; think: number;
+  /** The building the headquarters is making, the one that is ready to be placed, and how much of the build menu is open. */
+  making: { what: Building; left: number; all: number } | null; done: Building | null; step: number;
 }
-/** Soldiers on the move over land; `to` is the nation they push into, or -1 for free land. */
-export interface Attack { id: number; from: number; to: number; troops: number; goal: number; go: number; front: number[] }
-export interface Ship { id: number; from: number; troops: number; goal: number; land: number; path: number[]; at: number }
-export interface Shot { id: number; from: number; what: Bomb; a: number; b: number; t: number; len: number }
-export interface House { at: number; what: Building; owner: number; wait: number }
-export type Happening = { n: "take" | "base" | "city" | "mine" | "rocket" | "atom" | "boom" | "bigboom" | "stopped" | "ship" | "landing" | "fallen" | "start" | "pick" | "win" | "hurry"; at?: number; who?: number };
+/** A building on one land dot. `age` counts up from the moment it was placed; while it is younger than RISE it still rises. */
+export interface House { id: number; at: number; c: number; what: Building; owner: number; hp: number; age: number; queue: Unit[]; left: number; shot: number }
+/** Soldiers and tanks that stand in a country, or are on their way to the first country of `path`. */
+export interface Army { id: number; owner: number; c: number; units: number[]; path: number[]; t: number; len: number; sea: number[] | null; take: number; entered: number; hot: number }
+export type Happening = { n: "take" | "start" | "pick" | "win" | "hurry" | "open" | "making" | "ready" | "built" | "unit" | "march" | "sail" | "fight" | "shot" | "burst" | "won" | "lost" | "fallen" | "unlock" | "no"; at?: number; who?: number; what?: string; c?: number };
 
 export const PALETTE = ["#FF5A5F", "#3B9DFF", "#FFE14D", "#2ED573", "#B66DFF", "#FF9416", "#F1F5F9", "#FF6FD0"];
 const CPU_NAMES = ["Dotty", "Pixel", "Speck", "Polka", "Freckle", "Pebble", "Crumb", "Pip"];
-export const MAX = 8, PICK_TIME = 25, LENGTHS = [5, 8, 12], RULE = 0.6, APART = 9;
-export const PRICE: Record<Building | Bomb, number> = { base: 60, city: 90, mine: 70, rocket: 80, atom: 350 };
-export const BASE_REACH = 6, ROCKET_RANGE = 45, SIZE: Record<Bomb, number> = { rocket: 1.9, atom: 5.2 }, BURN = 40;
+export const MAX = 8, PICK_TIME = 25, LENGTHS = [12, 20, 30], RULE = 0.6, TRUCE = 120, RISE = 1.4;
+/** What things cost, as gold, food, steel and oil, and how many seconds they take. */
+export const COST: Record<Building | Unit, number[]> = { hq: [150, 0, 0, 0], works: [60, 0, 0, 0], barracks: [70, 0, 0, 0], tower: [50, 0, 20, 0], factory: [100, 0, 40, 0], soldier: [0, 20, 0, 0], tank: [0, 0, 30, 10] };
+export const TIME: Record<Building | Unit, number> = { hq: 12, works: 8, barracks: 10, tower: 10, factory: 14, soldier: 8, tank: 15 };
+export const NAMES: Record<Building | Unit, string> = { hq: "Headquarters", works: "Works", barracks: "Barracks", tower: "Tower", factory: "Tank factory", soldier: "Soldiers", tank: "Tank" };
+/** The build menu opens step by step: what is new at every step, and the one sentence that goes with it. */
+export const STEPS: { open: Building[]; say: string }[] = [
+  { open: [], say: "" },
+  { open: ["works"], say: "New: Works. A land with a Works gives much more." },
+  { open: ["barracks"], say: "New: Barracks. It trains soldiers for food." },
+  { open: ["tower", "factory"], say: "New: Tower and Tank factory. A tower guards a land, tanks break towers." },
+];
+export const MAKES: Record<Unit, Building> = { soldier: "barracks", tank: "factory" }, SQUAD: Record<Unit, number> = { soldier: 5, tank: 1 };
+const SOLDIER = 0, TANK = 1, TOWER = 2;
+/** A fight: what one soldier, tank or tower takes off a soldier, a tank or a tower every second, and how much each can take. */
+const HIT = [[1, 0.5, 0.25], [5, 4, 6], [6, 1.5, 0]], HP = [10, 40, 150];
+export const HOUSE_HP: Record<Building, number> = { hq: 1, works: 1, barracks: 1, factory: 1, tower: HP[TOWER] };
+const BASE = [1.2, 0.8, 0.3, 0.2], WORKS = 2.5, QUEUE = 5, PER_COUNTRY = 4;
+/** What a country gives every second to whoever holds it. */
+export const yields = (dots: number) => Math.min(0.6, 0.1 + dots * 0.004);
+export const strength = (units: number[]) => units[SOLDIER] + units[TANK] * 3.5;
 
-/** Land owners as text for the phones: a letter for the owner and how many dots in a row it has. "a" is free land, "z" burnt. */
-export const packMap = (owner: Int8Array, burnt: Float32Array) => {
+/** Land owners as text for the phones: a letter for the owner and how many dots in a row it has. "a" is free land. */
+export const packMap = (owner: Int8Array) => {
   let out = "", last = "", n = 0;
-  for (let i = 0; i <= owner.length; i++) { const c = i === owner.length ? "" : burnt[i] > 0 ? "z" : String.fromCharCode(98 + owner[i]); if (c === last) n++; else { if (last) out += last + (n > 1 ? n : ""); last = c; n = 1; } }
+  for (let i = 0; i <= owner.length; i++) { const c = i === owner.length ? "" : String.fromCharCode(98 + owner[i]); if (c === last) n++; else { if (last) out += last + (n > 1 ? n : ""); last = c; n = 1; } }
   return out;
 };
-/** The owner of every land dot: -1 for free land, -2 for burnt. */
+/** The owner of every land dot: -1 for free land. */
 export const readMap = (text: string, count: number) => {
   const out = new Int8Array(count).fill(-1); let at = 0;
-  for (const [, c, n] of text.matchAll(/([a-z])(\d*)/g)) { const len = +n || 1; out.fill(c === "z" ? -2 : c.charCodeAt(0) - 98, at, at + len); at += len; }
+  for (const [, c, n] of text.matchAll(/([a-z])(\d*)/g)) { const len = +n || 1; out.fill(c.charCodeAt(0) - 98, at, at + len); at += len; }
   return out;
 };
 
 /** The whole game. It runs on the TV only; phones send orders and get back what they show. */
 export class DotsEngine {
-  phase: Phase = "lobby"; clock = 0; timer = 0; cpus = 4; length = 1;
+  phase: Phase = "lobby"; clock = 0; timer = 0; cpus = 4; length = 1; time = 0;
   humans: { id: string; name: string; color: string; ready: boolean }[] = [];
-  nations: Nation[] = []; owner: Int8Array; burnt: Float32Array;
-  attacks: Attack[] = []; ships: Ship[] = []; shots: Shot[] = []; houses: House[] = [];
-  happened: Happening[] = []; winner = -1; how = ""; gold: Set<number>;
-  private ids = 1; private tick = 0; private fallen = 0;
+  nations: Nation[] = []; owner: Int8Array; /** Who has more than half of every country, or -1. */ holder: Int16Array;
+  armies: Army[] = []; houses: House[] = []; happened: Happening[] = []; news: { text: string; who: number }[] = [];
+  winner = -1; how = "";
+  private ids = 1; private tick = 0; private fallen = 0; private lostArmy = new Map<number, { who: number; at: number }>(); private lostTower = new Map<number, { who: number; at: number }>(); private heat = new Map<number, number>();
   private world: World; private rnd: () => number;
 
-  constructor(world: World, rnd: () => number = Math.random) {
-    this.world = world; this.rnd = rnd; const n = world.land.length; this.owner = new Int8Array(n).fill(-1); this.burnt = new Float32Array(n);
-    this.gold = new Set(GOLD.map(([lon, lat]) => world.nearestLand(lon, lat)));
-  }
+  constructor(world: World, rnd: () => number = Math.random) { this.world = world; this.rnd = rnd; this.owner = new Int8Array(world.land.length).fill(-1); this.holder = new Int16Array(world.countries.length).fill(-1); }
 
   // ── Who plays ──
   addPlayer(p: { id: string; name: string; color: string }) {
@@ -60,7 +76,7 @@ export class DotsEngine {
     if (this.phase === "pick" || this.phase === "playing") {
       const free = this.nations.filter(n => n.cpu && !n.gone).sort((a, b) => b.land - a.land)[0]; if (!free) return;
       const twin = this.nations.find(n => n !== free && n.color === p.color); if (twin) twin.color = free.color;
-      Object.assign(free, { id: p.id, name: p.name, color: p.color, cpu: false, ready: false }); this.say(free, `You now rule from ${placeName(this.world, this.home(free))}.`);
+      Object.assign(free, { id: p.id, name: p.name, color: p.color, cpu: false, ready: false }); this.say(free, `You now rule from ${this.world.countries[this.homeCountry(free)].name}.`);
     }
   }
   removePlayer(id: string) { this.humans = this.humans.filter(h => h.id !== id); const n = this.nation(id); if (n) { n.cpu = true; n.id = `cpu-${this.ids++}`; } if (!this.humans.length && this.phase !== "lobby") this.toLobby(); else this.ready(); }
@@ -69,6 +85,8 @@ export class DotsEngine {
   setLength(n: number) { if (this.phase === "lobby") this.length = (n + LENGTHS.length) % LENGTHS.length; }
   /** How many computer nations there will really be: always at least two nations, never more than eight. */
   get cpuCount() { return Math.max(this.humans.length < 2 ? 2 - this.humans.length : 0, Math.min(this.cpus, MAX - this.humans.length)); }
+  /** Seconds until nations may enter each other's land. */
+  get truce() { return this.phase === "playing" ? Math.max(0, TRUCE - this.time) : 0; }
 
   private ready() {
     if (!this.humans.length) return;
@@ -77,29 +95,36 @@ export class DotsEngine {
     else if (this.phase === "matchover" && this.timer <= 0 && this.humans.some(h => h.ready)) this.toLobby();
   }
   toLobby() { this.phase = "lobby"; this.nations = []; this.clear(); for (const h of this.humans) h.ready = false; }
-  private clear() { this.owner.fill(-1); this.burnt.fill(0); this.attacks = []; this.ships = []; this.shots = []; this.houses = []; this.winner = -1; this.fallen = 0; }
+  private clear() { this.owner.fill(-1); this.holder.fill(-1); this.armies = []; this.houses = []; this.news = []; this.winner = -1; this.fallen = 0; this.time = 0; this.lostArmy.clear(); this.lostTower.clear(); this.heat.clear(); }
 
   startPick() {
     this.clear(); const free = PALETTE.filter(c => !this.humans.some(h => h.color === c)), names = [...CPU_NAMES].sort(() => this.rnd() - 0.5);
-    const make = (id: string, name: string, color: string, cpu: boolean): Nation => ({ id, name, color, cpu, ready: false, start: -1, troops: 60, gold: 60, land: 0, max: 0, income: 0, gone: 0, best: 0, say: "", sayFor: 0, sayId: 0, think: 1 + this.rnd() * 2 });
+    const make = (id: string, name: string, color: string, cpu: boolean): Nation => ({ id, name, color, cpu, ready: false, start: -1, stock: [80, 40, 0, 0], income: [0, 0, 0, 0], land: 0, lands: 0, gone: 0, best: 0, say: "", sayFor: 0, sayId: 0, think: 2 + this.rnd() * 2, making: null, done: null, step: 0 });
     this.nations = this.humans.slice(0, MAX).map(h => make(h.id, h.name, h.color, false));
     for (let i = this.cpuCount; i > 0; i--) this.nations.push(make(`cpu-${this.ids++}`, names.pop()!, free.pop() ?? "#8A8F98", true));
-    for (const n of this.nations) n.start = this.freeSpot();
+    for (const n of this.nations) n.start = this.freeSpot(n);
     for (const h of this.humans) h.ready = false;
     this.phase = "pick"; this.timer = PICK_TIME; this.happened.push({ n: "pick" });
   }
-  /** A start with room around it, on a real piece of land and away from everybody else. */
-  private freeSpot() {
-    let best = 0, most = -1;
+  /** A country to start in: big enough, and far from everybody else. */
+  private freeSpot(me: Nation) {
+    const w = this.world; let best = 0, most = -1;
     for (let i = 0; i < 40; i++) {
-      const at = Math.floor(this.rnd() * this.owner.length), room = this.world.around(at, 5).length; if (room < 40) continue;
-      const near = Math.min(35, ...this.nations.filter(n => n.start >= 0).map(n => this.world.farLand(n.start, at))), score = near + this.rnd() * 6; if (score > most) { most = score; best = at; }
+      const c = Math.floor(this.rnd() * w.countries.length); if (w.countries[c].dots.length < 16) continue;
+      const near = Math.min(40, ...this.nations.filter(n => n !== me && n.start >= 0).map(n => n.start === c ? 0 : w.farLand(w.countries[n.start].mid, w.countries[c].mid))), score = near + this.rnd() * 6; if (score > most) { most = score; best = c; }
     }
     return best;
   }
   private startWar() {
-    this.nations.forEach((n, i) => { for (const l of this.world.around(n.start, 2.6)) if (this.owner[l] < 0) this.owner[l] = i; n.ready = false; });
-    this.phase = "playing"; this.clock = LENGTHS[this.length] * 60; this.count(); this.happened.push({ n: "start" });
+    const w = this.world;
+    this.nations.forEach((n, i) => {
+      // You start with most of your country; in a very big one the soldiers take the rest.
+      const c = w.countries[n.start], first = [...c.dots].sort((a, b) => w.farLand(a, c.mid) - w.farLand(b, c.mid)).slice(0, Math.max(45, Math.ceil(c.dots.length * 0.55))); for (const l of first) if (this.owner[l] < 0) this.owner[l] = i; n.ready = false;
+      this.houses.push({ id: this.ids++, at: c.mid, c: n.start, what: "hq", owner: i, hp: 1, age: RISE, queue: [], left: 0, shot: 0 });
+      this.armies.push({ id: this.ids++, owner: i, c: n.start, units: [10, 0], path: [], t: 0, len: 0, sea: null, take: 0, entered: c.mid, hot: 0 });
+    });
+    this.phase = "playing"; this.clock = LENGTHS[this.length] * 60; this.time = 0; this.count(); this.happened.push({ n: "start" });
+    for (const n of this.nations) this.say(n, "Tap a land next to yours. Your soldiers take it.", 9);
   }
 
   // ── Orders ──
@@ -107,77 +132,118 @@ export class DotsEngine {
     const h = this.humans.find(p => p.id === id); if (!h) return; const n = this.nation(id), me = n ? this.nations.indexOf(n) : -1;
     if (order.kind === "ready") { if (this.phase === "matchover" && this.timer > 0) return; h.ready = this.phase === "lobby" ? !h.ready : true; if (n) n.ready = true; this.ready(); return; }
     if (order.kind === "lobby") { if (order.what === "cpus") this.setCpus(this.cpus + order.dir); else this.setLength(this.length + order.dir); return; }
-    if (!n || n.gone || !Number.isInteger(order.at) || order.at < 0 || order.at >= this.owner.length) return;
-    if (order.kind === "pick") { if (this.phase === "pick" && !n.ready) this.pick(n, order.at); return; }
+    if (!n || n.gone) return; const dot = (at: number) => Number.isInteger(at) && at >= 0 && at < this.owner.length, country = (c: number) => Number.isInteger(c) && c >= 0 && c < this.world.countries.length;
+    if (order.kind === "pick") { if (this.phase === "pick" && !n.ready && dot(order.at)) this.pick(n, this.world.country[order.at]); return; }
     if (this.phase !== "playing") return;
-    if (order.kind === "army") this.army(me, order.at, order.share); else if (order.kind === "build") this.build(me, order.what, order.at); else this.fire(me, order.what, order.at);
+    if (order.kind === "go") { if (country(order.to) && (order.from === -1 || country(order.from))) this.go(me, order.to, order.from, order.share); }
+    else if (order.kind === "build") this.build(me, order.what); else if (order.kind === "place") { if (dot(order.at)) this.place(me, order.at); } else if (order.kind === "train") this.train(me, order.what);
   }
-  private say(n: Nation, text: string) { n.say = text; n.sayFor = 4; n.sayId++; }
-  private pick(n: Nation, at: number) {
+  private say(n: Nation, text: string, seconds = 5) { n.say = text; n.sayFor = seconds; n.sayId++; }
+  private no(me: number, text: string) { this.say(this.nations[me], text); this.happened.push({ n: "no", who: me }); return false; }
+  private tell(text: string, who: number) { this.news.push({ text, who }); if (this.news.length > 3) this.news.shift(); }
+  private pick(n: Nation, c: number) {
+    const w = this.world; if (w.countries[c].dots.length < 7) { this.say(n, `${w.countries[c].name} is too small to start in.`); return; }
     // Computer nations make room; people don't.
-    for (const o of this.nations) if (o !== n && this.world.farLand(o.start, at) < APART) { if (!o.cpu) { this.say(n, `Too close to ${o.name}.`); return; } }
-    n.start = at; for (const o of this.nations) if (o.cpu && this.world.farLand(o.start, at) < APART) o.start = this.freeSpot();
-    this.say(n, `Start in ${placeName(this.world, at)}.`);
+    for (const o of this.nations) if (o !== n && !o.cpu && (o.start === c || w.countries[c].next.includes(o.start))) { this.say(n, `Too close to ${o.name}.`); return; }
+    n.start = c; for (const o of this.nations) if (o.cpu && (o.start === c || w.countries[c].next.includes(o.start))) o.start = this.freeSpot(o);
+    this.say(n, `Start in ${w.countries[c].name}.`);
+  }
+  has(me: number, what: Building) { return this.houses.some(h => h.owner === me && h.what === what); }
+  /** What the next one costs: every further building of a kind costs a bit more. */
+  price(me: number, what: Building | Unit) { const have = what in MAKES || what === "hq" ? 0 : this.houses.filter(h => h.owner === me && h.what === what).length; return COST[what].map(v => Math.round(v * (1 + have * 0.3))); }
+  private pays(me: number, cost: number[], what: string) {
+    const n = this.nations[me], short = cost.findIndex((v, i) => n.stock[i] < v);
+    if (short >= 0) return this.no(me, `${what}: you need ${Math.ceil(cost[short] - n.stock[short])} more ${RES[short]}.`);
+    cost.forEach((v, i) => { n.stock[i] -= v; }); return true;
+  }
+  open(me: number, what: Building) { return what === "hq" ? !this.has(me, "hq") : STEPS.slice(0, this.nations[me].step + 1).some(s => s.open.includes(what)); }
+
+  build(me: number, what: Building): boolean {
+    const n = this.nations[me]; if (!(what in HOUSE_HP)) return false;
+    if (what !== "hq" && !this.has(me, "hq")) return this.no(me, "Rebuild your headquarters first.");
+    if (!this.open(me, what)) return this.no(me, what === "hq" ? "You have a headquarters." : "Not yet. Take more land first.");
+    if (n.done) return this.no(me, `Place your ${NAMES[n.done]} first: tap one of your lands.`);
+    if (n.making) return this.no(me, `Still building the ${NAMES[n.making.what]}.`);
+    if (!this.pays(me, this.price(me, what), NAMES[what])) return false;
+    n.making = { what, left: TIME[what], all: TIME[what] }; this.happened.push({ n: "making", who: me, what }); return true;
+  }
+  /** Countries where the building in your hand does the most good, best first. */
+  good(me: number, what: Building): number[] {
+    const w = this.world, held = w.countries.map((_, c) => c).filter(c => this.holder[c] === me), count = (c: number) => this.houses.filter(h => h.c === c).length;
+    const foe = (c: number) => [...w.countries[c].next, ...w.countries[c].sea.map(s => s.to)].filter(b => this.holder[b] >= 0 && this.holder[b] !== me).length, edge = (c: number) => w.countries[c].next.filter(b => this.holder[b] !== me).length;
+    if (what === "hq" && !held.length) return [...new Set(this.owner.reduce<number[]>((all, o, l) => { if (o === me) all.push(w.country[l]); return all; }, []))];
+    const list = held.filter(c => count(c) < PER_COUNTRY && !(what !== "hq" && what !== "barracks" && what !== "factory" && this.houses.some(h => h.c === c && h.what === what)));
+    if (what === "works") return list.sort((a, b) => w.countries[b].dots.length - w.countries[a].dots.length);
+    if (what === "tower") return list.filter(c => edge(c) > 0).sort((a, b) => foe(b) * 3 + edge(b) - foe(a) * 3 - edge(a));
+    return list.sort((a, b) => foe(b) * 2 + edge(b) + count(a) - foe(a) * 2 - edge(a) - count(b));
+  }
+  place(me: number, at: number): boolean {
+    const n = this.nations[me], w = this.world, what = n.done, c = w.country[at]; if (!what) return this.no(me, "Nothing to place. Choose a building first.");
+    if (this.owner[at] !== me) return this.no(me, "Place it on your own land.");
+    if (this.holder[c] !== me && what !== "hq") return this.no(me, `Take ${w.countries[c].name} first.`);
+    const here = this.houses.filter(h => h.c === c);
+    if ((what === "works" || what === "tower") && here.some(h => h.what === what)) return this.no(me, `${w.countries[c].name} already has a ${NAMES[what]}.`);
+    if (here.length >= PER_COUNTRY) return this.no(me, `${w.countries[c].name} is full.`);
+    // A finger is not that exact: the nearest free dot of this land that is yours.
+    const free = (l: number) => this.owner[l] === me && !this.houses.some(h => w.farLand(h.at, l) < 2.4), spot = free(at) ? at : w.countries[c].dots.filter(free).sort((a, b) => w.farLand(a, at) - w.farLand(b, at))[0];
+    if (spot === undefined) return this.no(me, "No room there. Tap another land.");
+    n.done = null; this.houses.push({ id: this.ids++, at: spot, c, what, owner: me, hp: HOUSE_HP[what], age: 0, queue: [], left: 0, shot: 0 }); this.happened.push({ n: "built", at: w.land[spot], who: me, what });
+    if (what === "works") this.say(n, `Works in ${w.countries[c].name}: ${RES[w.countries[c].gives]} comes in faster.`);
+    else if (what === "barracks") this.say(n, "Barracks built. Tap Soldiers to train a squad.");
+    else if (what === "factory") this.say(n, "Tank factory built. Tap Tank to build one.");
+    else if (what === "tower") this.say(n, `The tower guards ${w.countries[c].name}.`);
+    if (n.step === 1 && what === "works") this.unlock(me, 2); else if (n.step === 2 && what === "barracks") this.unlock(me, 3);
+    return true;
+  }
+  private unlock(me: number, step: number) { const n = this.nations[me]; if (n.step >= step) return; n.step = step; this.say(n, STEPS[step].say, 8); this.happened.push({ n: "unlock", who: me }); }
+  train(me: number, what: Unit): boolean {
+    if (!(what in MAKES)) return false; const made = this.houses.filter(h => h.owner === me && h.what === MAKES[what] && h.age >= RISE).sort((a, b) => a.queue.length - b.queue.length)[0];
+    if (!made) return this.no(me, `${NAMES[what]} come from a ${NAMES[MAKES[what]]}. Build one first.`);
+    if (made.queue.length >= QUEUE) return this.no(me, `The ${NAMES[MAKES[what]]} is busy.`);
+    if (!this.pays(me, COST[what], NAMES[what])) return false;
+    if (!made.queue.length) made.left = TIME[what]; made.queue.push(what); return true;
   }
 
-  /** The dots that hang together with `at` and have the same owner. */
-  private region(at: number) { const who = this.owner[at], seen = new Set([at]), list = [at]; for (const l of list) for (const w of this.world.ways[l]) if (this.owner[w] === who && !seen.has(w) && this.burnt[w] <= 0) { seen.add(w); list.push(w); } return list; }
-
-  army(me: number, at: number, share: number): boolean {
-    const n = this.nations[me], to = this.owner[at];
-    if (to === me) { this.say(n, "That is yours. Tap the land you want."); return false; }
-    if (this.burnt[at] > 0) { this.say(n, "That land is burnt. Wait a bit."); return false; }
-    const troops = Math.floor(n.troops * Math.max(0.1, Math.min(1, share))); if (troops < 5) { this.say(n, "You need more soldiers."); return false; }
-    const region = this.region(at);
-    if (region.some(l => this.world.ways[l].some(w => this.owner[w] === me))) { n.troops -= troops; this.push(me, to, troops, at); return true; }
-    if (this.ships.filter(s => s.from === me).length >= 3) { this.say(n, "All your ships are at sea."); return false; }
-    const path = this.route(me, region, at); if (!path) { this.say(n, "No way to get there."); return false; }
-    n.troops -= troops; this.ships.push({ id: this.ids++, from: me, troops, goal: at, land: path.land, path: path.dots, at: 0 }); this.happened.push({ n: "ship", at: this.world.land[at], who: me }); return true;
-  }
-  private push(from: number, to: number, troops: number, goal: number) {
-    // Two armies that meet fight each other first.
-    const against = to >= 0 && this.attacks.find(a => a.from === to && a.to === from);
-    if (against) { const lost = Math.min(against.troops, troops); against.troops -= lost; troops -= lost; if (troops < 1) return; }
-    const same = this.attacks.find(a => a.from === from && a.to === to && this.world.farLand(a.goal, goal) < 14);
-    if (same) { same.troops += troops; same.goal = goal; } else this.attacks.push({ id: this.ids++, from, to, troops, goal, go: 0, front: [] });
-  }
-  /** The way over sea from my coast to the coast nearest to `goal`. */
-  private route(me: number, region: number[], goal: number) {
-    const w = this.world, mine = new Set<number>(); this.owner.forEach((o, l) => { if (o === me) for (const s of w.shore[l]) mine.add(s); }); if (!mine.size) return null;
-    const coast = region.filter(l => w.shore[l].length).map(l => ({ l, d: w.farLand(l, goal) })).sort((a, b) => a.d - b.d);
-    const tried = new Set<number>();
-    for (const { l } of coast) {
-      const from = w.shore[l].filter(s => !tried.has(s)); if (!from.length) continue;
-      const back = new Map<number, number>(from.map(s => [s, -1])), list = [...from];
-      for (const s of list) {
-        tried.add(s);
-        if (mine.has(s)) { const dots = [s]; for (let b = back.get(s)!; b >= 0; b = back.get(b)!) dots.push(b); return { dots, land: l }; }
-        for (const k of w.near[s]) if (w.kind[k] === SEA && !back.has(k)) { back.set(k, s); list.push(k); }
-      }
+  /** The way from one country to another through land you hold, or null. */
+  route(me: number, from: number, to: number): number[] | null {
+    if (from === to) return []; const w = this.world, back = new Map<number, number>([[from, -1]]), list = [from];
+    for (const c of list) for (const b of [...w.countries[c].next, ...w.countries[c].sea.map(s => s.to)]) {
+      if (back.has(b)) continue; back.set(b, c);
+      if (b === to) { const path = [b]; for (let k = c; k !== from; k = back.get(k)!) path.push(k); return path.reverse(); }
+      if (this.holder[b] === me) list.push(b);
     }
     return null;
   }
-
-  price(me: number, what: Building | Bomb) { const have = this.houses.filter(h => h.owner === me && h.what === what).length; return Math.round(PRICE[what] * (1 + have * 0.45)); }
-  build(me: number, what: Building, at: number): boolean {
-    const n = this.nations[me], cost = this.price(me, what);
-    if (this.owner[at] !== me) { this.say(n, "Build on your own land."); return false; }
-    if (this.houses.some(h => this.world.farLand(h.at, at) < 1.6)) { this.say(n, "Too close to another building."); return false; }
-    if (n.gold < cost) { this.say(n, `You need ${Math.ceil(cost - n.gold)} more gold.`); return false; }
-    n.gold -= cost; this.houses.push({ at, what, owner: me, wait: 0 }); this.happened.push({ n: what, at: this.world.land[at], who: me });
-    if (what === "mine") this.say(n, this.rich(at) ? "Mine on a gold spot: three times the gold." : "Mine built. Next to a gold spot it gives more.");
+  /** Sends an army to a country. `from` is the country it stands in, or -1 for whichever is nearest. */
+  go(me: number, to: number, from: number, share: number): boolean {
+    const n = this.nations[me], w = this.world, standing = this.armies.filter(a => a.owner === me && !a.path.length);
+    if (!this.armies.some(a => a.owner === me)) return this.no(me, this.has(me, "barracks") ? "You have no army. Tap Soldiers to train one." : "You have no army. Build a barracks.");
+    let best: { a: Army; path: number[] } | null = null;
+    for (const a of standing) { if (from >= 0 && a.c !== from) continue; const path = this.route(me, a.c, to); if (path && path.length && (!best || path.length < best.path.length || (path.length === best.path.length && strength(a.units) > strength(best.a.units)))) best = { a, path }; }
+    if (!best) {
+      if (standing.some(a => a.c === to && (from < 0 || from === to))) return this.no(me, `Your army is in ${w.countries[to].name}. Tap the land it should go to.`);
+      if (!standing.length || (from >= 0 && !standing.some(a => a.c === from))) return this.no(me, "That army is on its way.");
+      return this.no(me, "No way there. Take the land in between first.");
+    }
+    const foreign = this.holder[to] >= 0 && this.holder[to] !== me || w.countries[to].dots.some(l => this.owner[l] >= 0 && this.owner[l] !== me);
+    if (foreign && this.truce > 0) return this.no(me, `Borders open in ${Math.ceil(this.truce)} seconds. Take free land first.`);
+    let a = best.a; const k = Math.max(0.1, Math.min(1, share)), part = [Math.min(a.units[SOLDIER], Math.round(a.units[SOLDIER] * k)), Math.min(a.units[TANK], Math.round(a.units[TANK] * k))];
+    if (k < 1 && strength(part) > 0 && (part[0] < a.units[0] || part[1] < a.units[1])) { a.units[0] -= part[0]; a.units[1] -= part[1]; a = { ...a, id: this.ids++, units: part, take: 0, hot: 0 }; this.armies.push(a); }
+    a.path = best.path; this.hop(a); this.happened.push({ n: a.sea ? "sail" : "march", at: w.land[w.countries[a.c].mid], who: me });
+    if (foreign) { const o = this.nations[this.holder[to]]; if (o && !o.cpu) this.say(o, `${n.name} is marching on ${w.countries[to].name}!`, 6); }
     return true;
   }
-  private rich(at: number) { for (const g of this.gold) if (this.world.farLand(g, at) <= 2.6) return true; return false; }
-  fire(me: number, what: Bomb, at: number): boolean {
-    const n = this.nations[me], bases = this.houses.filter(h => h.owner === me && h.what === "base").map(h => ({ h, d: this.world.farLand(h.at, at) })).sort((a, b) => a.d - b.d);
-    if (!bases.length) { this.say(n, "Rockets start from a base. Build one first."); return false; }
-    if (this.owner[at] === me) { this.say(n, "That is your own land!"); return false; }
-    if (what === "rocket" && bases[0].d > ROCKET_RANGE) { this.say(n, "Too far. Build a base closer."); return false; }
-    const cost = this.price(me, what); if (n.gold < cost) { this.say(n, `You need ${Math.ceil(cost - n.gold)} more gold.`); return false; }
-    n.gold -= cost; this.shots.push({ id: this.ids++, from: me, what, a: bases[0].h.at, b: at, t: 0, len: what === "atom" ? 3 + bases[0].d / 30 : 1.2 + bases[0].d / 26 });
-    const o = this.nations[this.owner[at]]; if (what === "atom" && o) this.say(o, `${n.name} fired an atomic bomb at you!`);
-    this.happened.push({ n: what, at: this.world.land[bases[0].h.at], who: me }); return true;
+  /** Starts the next step of an army's way. */
+  private hop(a: Army) {
+    const w = this.world, to = a.path[0], sea = w.countries[a.c].next.includes(to) ? null : w.countries[a.c].sea.find(s => s.to === to)?.path ?? null;
+    a.t = 0; a.sea = sea; a.len = sea ? 7 + sea.length * 1.2 : Math.min(15, 4 + w.farLand(w.countries[a.c].mid, w.countries[to].mid) * 0.6);
+  }
+  private arrive(a: Army) {
+    const w = this.world, from = a.c, to = a.path.shift()!; a.c = to; a.sea = null; a.t = 0; a.take = 0;
+    const mid = w.countries[from].mid; let near = Infinity; for (const l of w.countries[to].dots) { const d = w.farLand(l, mid); if (d < near) { near = d; a.entered = l; } }
+    if (a.path.length && this.holder[to] === a.owner) { this.hop(a); return; }
+    a.path = []; const same = this.armies.find(b => b !== a && b.owner === a.owner && b.c === to && !b.path.length);
+    if (same) { same.units[0] += a.units[0]; same.units[1] += a.units[1]; a.units = [0, 0]; }
   }
 
   // ── Time ──
@@ -186,134 +252,183 @@ export class DotsEngine {
     if (this.phase === "matchover") { this.timer -= dt; return; }
     for (const n of this.nations) if (n.sayFor > 0 && (n.sayFor -= dt) <= 0) n.say = "";
     if (this.phase === "pick") { this.timer -= dt; if (this.timer <= 0) this.startWar(); return; }
-    const before = this.clock; this.clock -= dt; if (this.clock < 10 && Math.ceil(before) !== Math.ceil(this.clock) && this.clock > 0) this.happened.push({ n: "hurry" });
-    const pace = 0.35 + 0.08 * this.nations.length; // fewer nations have more room, so they grow slower
-    for (const n of this.nations) if (!n.gone) {
-      n.troops = n.troops < n.max ? Math.min(n.max, n.troops + (2.5 + n.land * 0.012 + n.troops * 0.055) * pace * (1 - n.troops / n.max) * dt * (n.cpu ? 0.85 : 1)) : Math.max(n.max, n.troops - n.troops * 0.02 * dt);
-      n.gold += n.income * dt * (n.cpu ? 0.85 : 1);
+    const before = this.clock, truce = this.truce; this.clock -= dt; this.time += dt;
+    if (this.clock < 10 && Math.ceil(before) !== Math.ceil(this.clock) && this.clock > 0) this.happened.push({ n: "hurry" });
+    if (truce > 0 && this.truce <= 0) { this.happened.push({ n: "open" }); this.tell("The borders are open.", -1); for (const n of this.nations) if (!n.gone) this.say(n, "The borders are open. Watch your neighbours.", 6); }
+    this.nations.forEach((n, me) => {
+      if (n.gone) return; n.income.forEach((v, i) => { n.stock[i] += v * dt; });
+      if (n.making && (n.making.left -= dt) <= 0) { n.done = n.making.what; n.making = null; this.happened.push({ n: "ready", who: me, what: n.done }); this.say(n, `${NAMES[n.done]} ready. Tap one of your lands to place it.`, 8); }
+      if (n.step === 0 && (n.lands >= 2 || this.time > 25)) this.unlock(me, 1); else if (n.step === 1 && this.time > 75) this.unlock(me, 2); else if (n.step === 2 && this.time > 130) this.unlock(me, 3);
+    });
+    for (const h of this.houses) {
+      h.age += dt; h.shot = Math.max(0, h.shot - dt); if (!h.queue.length || h.age < RISE) continue;
+      if ((h.left -= dt) <= 0) { const what = h.queue.shift()!; this.join(h.owner, h.c, what === "soldier" ? [SQUAD.soldier, 0] : [0, SQUAD.tank], h.at); this.happened.push({ n: "unit", at: this.world.land[h.at], who: h.owner, what }); if (h.queue.length) h.left = TIME[h.queue[0]]; }
     }
-    for (const h of this.houses) h.wait = Math.max(0, h.wait - dt);
-    for (const s of this.ships) s.at += dt * 5;
-    for (const s of this.ships.filter(k => k.at >= k.path.length - 1)) this.lands(s);
-    this.ships = this.ships.filter(s => s.at < s.path.length - 1);
-    for (const s of this.shots) s.t += dt / s.len;
-    for (const s of this.shots.filter(k => k.t >= 1)) this.hit(s);
-    this.shots = this.shots.filter(s => s.t < 1);
+    for (const a of this.armies) if (a.path.length && (a.t += dt / a.len) >= 1) this.arrive(a);
+    this.armies = this.armies.filter(a => a.units[0] + a.units[1] > 0);
     this.tick += dt; if (this.tick < 0.1) return; const gone = this.tick; this.tick = 0;
-    for (let i = 0; i < this.burnt.length; i++) if (this.burnt[i] > 0) this.burnt[i] = Math.max(0, this.burnt[i] - gone);
-    for (const a of this.attacks) this.march(a, gone);
-    this.attacks = this.attacks.filter(a => a.troops >= 1 && !this.nations[a.from].gone);
-    this.nations.forEach((n, i) => { if (n.cpu && !n.gone && (n.think -= gone) <= 0) { n.think = 1 + this.rnd() * 1.6; this.decide(i); } });
+    this.battles(gone);
+    this.nations.forEach((n, i) => { if (n.cpu && !n.gone && (n.think -= gone) <= 0) { n.think = 1.2 + this.rnd() * 1.6; this.decide(i); } });
     this.count(); this.judge();
   }
+  /** New units join the army that stands in their country, or become one. */
+  private join(owner: number, c: number, units: number[], at: number) {
+    const a = this.armies.find(k => k.owner === owner && k.c === c && !k.path.length);
+    if (a) { a.units[0] += units[0]; a.units[1] += units[1]; } else this.armies.push({ id: this.ids++, owner, c, units, path: [], t: 0, len: 0, sea: null, take: 0, entered: at, hot: 0 });
+  }
 
-  private isBase(at: number) { return this.houses.some(h => h.at === at && h.what === "base"); }
-  private guarded(at: number, who: number) { return this.houses.some(h => h.what === "base" && h.owner === who && this.world.farLand(h.at, at) <= BASE_REACH); }
-  /** What one dot costs the attacker. Free land is cheaper when there are fewer nations. */
-  private cost(at: number, to: number) { if (to < 0) return 0.35 + 0.045 * this.nations.length; const d = this.nations[to]; return 0.7 + d.troops / Math.max(8, d.land) * 1.15 * (this.isBase(at) ? 12 : this.guarded(at, to) ? 4 : 1); }
+  /** Everything that happens where armies stand: they fight each other and towers, and whoever stands alone takes the land dot by dot. */
+  private battles(dt: number) {
+    const here = new Map<number, Army[]>(); for (const a of this.armies) { a.hot = Math.max(0, a.hot - dt); if (!a.path.length) { const list = here.get(a.c); if (list) list.push(a); else here.set(a.c, [a]); } }
+    for (const [c, list] of here) {
+      const towers = this.truce > 0 ? [] : this.houses.filter(h => h.c === c && h.what === "tower" && h.age >= RISE), sides = new Set([...list.map(a => a.owner), ...towers.map(h => h.owner)]);
+      if (sides.size > 1 && this.truce <= 0) this.fight(c, list, towers, [...sides], dt); else for (const who of new Set(list.map(a => a.owner))) this.take(c, list.filter(a => a.owner === who), dt);
+    }
+    this.armies = this.armies.filter(a => a.units[0] + a.units[1] > 0);
+  }
+  private fight(c: number, list: Army[], towers: House[], sides: number[], dt: number) {
+    // What every side has here: soldiers, tanks, and what its towers can still take.
+    const w = this.world, have = sides.map(() => [0, 0, 0]), guns = sides.map(() => 0);
+    for (const a of list) { const s = sides.indexOf(a.owner); have[s][SOLDIER] += a.units[SOLDIER]; have[s][TANK] += a.units[TANK]; }
+    for (const h of towers) { const s = sides.indexOf(h.owner); have[s][TOWER] += h.hp; guns[s]++; }
+    const hurt = sides.map(() => [0, 0, 0]);
+    sides.forEach((_, s) => {
+      let mass = 0; sides.forEach((_, o) => { if (o !== s) mass += have[o][SOLDIER] * HP[SOLDIER] + have[o][TANK] * HP[TANK] + have[o][TOWER]; }); if (mass <= 0) return;
+      sides.forEach((_, o) => { if (o === s) return; for (let t = 0; t < 3; t++) { const share = have[o][t] * (t === TOWER ? 1 : HP[t]) / mass; hurt[o][t] += (have[s][SOLDIER] * HIT[SOLDIER][t] + have[s][TANK] * HIT[TANK][t] + guns[s] * HIT[TOWER][t]) * share * dt; } });
+    });
+    sides.forEach((who, s) => {
+      for (const t of [SOLDIER, TANK]) { if (hurt[s][t] <= 0 || have[s][t] <= 0) continue; const left = Math.max(0, 1 - hurt[s][t] / HP[t] / have[s][t]); for (const a of list) if (a.owner === who) { a.units[t] *= left; if (a.units[t] < (t === SOLDIER ? 0.5 : 0.2)) a.units[t] = 0; a.hot = 1.5; } }
+      for (const h of towers) if (h.owner === who && hurt[s][TOWER] > 0) { h.hp -= hurt[s][TOWER] / guns[s]; if (h.hp <= 0) { this.lostTower.set(c, { who, at: this.time }); this.destroy(h); } }
+      if (guns[s]) for (const h of towers) if (h.owner === who && h.shot <= 0 && h.hp > 0) { h.shot = 0.7; this.happened.push({ n: "shot", at: w.land[h.at], who, c }); }
+      if (list.some(a => a.owner === who) && !list.some(a => a.owner === who && a.units[0] + a.units[1] > 0)) this.lostArmy.set(c, { who, at: this.time });
+    });
+    if (this.time - (this.heat.get(c) ?? -9) > 0.45) { this.heat.set(c, this.time); this.happened.push({ n: "fight", at: w.land[w.countries[c].mid], c, what: list.some(a => a.units[TANK] > 0) ? "tank" : "soldier" }); }
+  }
+  private take(c: number, list: Army[], dt: number) {
+    const w = this.world, me = list[0].owner, a = list[0], dots = w.countries[c].dots, truce = this.truce > 0;
+    let open = 0, free = 0; for (const l of dots) if (this.owner[l] !== me && !(truce && this.owner[l] >= 0)) { open++; if (this.owner[l] < 0) free++; }
+    if (!open) { a.take = 0; return; }
+    let power = 0; for (const k of list) power += k.units[SOLDIER] + k.units[TANK] * 3;
+    a.take += Math.min(6, 0.5 + power * 0.05) * (free === open ? 1.5 : 1) * dt; let n = Math.floor(a.take); if (n < 1) return; a.take -= n;
+    const next: { l: number; s: number }[] = [];
+    for (const l of dots) { if (this.owner[l] === me || (truce && this.owner[l] >= 0)) continue; let k = 0; for (const b of w.ways[l]) if (this.owner[b] === me) k++; next.push({ l, s: (k ? -k : 20 + w.farLand(l, a.entered)) + this.rnd() * 0.8 + (this.houses.some(h => h.at === l) ? 100 : 0) }); }
+    next.sort((x, y) => x.s - y.s);
+    for (const { l } of next) { if (n-- < 1) break; this.give(l, me); this.happened.push({ n: "take", at: w.land[l], who: me }); }
+  }
   private give(at: number, to: number) {
     const from = this.owner[at]; if (from >= 0) this.nations[from].land--; this.owner[at] = to; if (to >= 0) this.nations[to].land++;
-    const h = this.houses.findIndex(k => k.at === at); if (h >= 0) { if (to < 0 || this.houses[h].what === "base") this.houses.splice(h, 1); else this.houses[h].owner = to; }
+    const h = this.houses.find(k => k.at === at); if (h && h.owner !== to) this.destroy(h);
   }
-  private march(a: Attack, dt: number) {
-    const w = this.world; a.go += dt * (a.to < 0 ? Math.min(70, 6 + a.troops * 0.3) : Math.min(50, 5 + a.troops * 0.14)); let n = Math.floor(a.go); if (n < 1) return; a.go -= n;
-    if (a.to >= 0 && this.nations[a.to].gone) a.to = -1;
-    const next: { l: number; s: number }[] = [];
-    for (let l = 0; l < this.owner.length; l++) if (this.owner[l] === a.to && this.burnt[l] <= 0) { let k = 0; for (const b of w.ways[l]) if (this.owner[b] === a.from) k++; if (k) next.push({ l, s: w.farLand(l, a.goal) - k * 1.3 + this.rnd() * 3 + (a.to >= 0 && this.isBase(l) ? 8 : 0) }); }
-    if (!next.length) { this.nations[a.from].troops += a.troops; a.troops = 0; return; }
-    next.sort((x, y) => x.s - y.s); a.front = next.slice(0, 10).map(x => x.l);
-    for (const { l } of next) {
-      if (n-- < 1) break; const c = this.cost(l, a.to); if (a.troops < c) { a.troops = 0; return; }
-      a.troops -= c; if (a.to >= 0) { const d = this.nations[a.to]; d.troops = Math.max(0, d.troops - d.troops / Math.max(8, d.land) * 0.8); }
-      this.give(l, a.from); this.happened.push({ n: "take", at: w.land[l], who: a.from });
-      if (a.to >= 0 && this.nations[a.to].land < 8) { this.falls(a.to, a.from); return; }
-    }
+  private destroy(h: House) {
+    const i = this.houses.indexOf(h); if (i < 0) return; this.houses.splice(i, 1); const n = this.nations[h.owner], w = this.world; this.happened.push({ n: "burst", at: w.land[h.at], who: h.owner, what: h.what });
+    if (h.what === "hq" && !n.gone) { n.making = null; n.done = null; this.say(n, "Your headquarters is gone! Rebuild it to build again.", 8); this.tell(`${n.name} lost the headquarters.`, h.owner); }
   }
   /** What is left of a beaten nation goes to whoever beat it. */
   private falls(who: number, by: number) {
     const n = this.nations[who]; if (n.gone) return; this.owner.forEach((o, l) => { if (o === who) this.give(l, by); });
-    n.gone = ++this.fallen; n.land = 0; n.troops = 0; this.houses = this.houses.filter(h => h.owner !== who); this.ships = this.ships.filter(s => s.from !== who);
-    if (by >= 0) { this.nations[by].gold += n.gold / 2; this.say(this.nations[by], `You beat ${n.name}!`); } n.gold = 0;
-    this.happened.push({ n: "fallen", who, at: this.world.land[n.start] });
-  }
-  private lands(s: Ship) {
-    const n = this.nations[s.from], to = this.owner[s.land]; if (n.gone) return; if (to === s.from || this.burnt[s.land] > 0) { n.troops += s.troops; return; }
-    const left = s.troops - this.cost(s.land, to); if (left < 1) { this.say(n, "Your landing was beaten back."); return; }
-    this.give(s.land, s.from); this.happened.push({ n: "landing", at: this.world.land[s.land], who: s.from }); this.push(s.from, to, left, s.goal);
-  }
-  private hit(s: Shot) {
-    const w = this.world, at = w.land[s.b], shield = s.what === "rocket" && this.houses.find(h => h.what === "base" && h.owner !== s.from && h.wait <= 0 && w.farLand(h.at, s.b) <= BASE_REACH);
-    if (shield) { shield.wait = 25; this.happened.push({ n: "stopped", at, who: shield.owner }); this.say(this.nations[shield.owner], "Your base shot down a rocket."); this.say(this.nations[s.from], "A base shot your rocket down."); return; }
-    const lost = this.nations.map(() => 0);
-    for (const l of w.around(s.b, SIZE[s.what])) { const o = this.owner[l]; if (s.what === "rocket" && o === s.from) continue; if (o >= 0) lost[o]++; this.give(l, -1); this.burnt[l] = s.what === "atom" ? BURN * (0.7 + this.rnd() * 0.6) : 4; }
-    lost.forEach((k, o) => { const n = this.nations[o]; if (!k) return; n.troops *= 1 - Math.min(0.6, k / (n.land + k) * (s.what === "atom" ? 1.6 : 1.2)); if (n.land < 8 && !n.gone) this.falls(o, o === s.from ? -1 : s.from); });
-    if (s.what === "atom") for (const a of this.attacks) if (a.front.some(l => w.farLand(l, s.b) <= SIZE.atom)) a.troops *= 0.4;
-    this.happened.push({ n: s.what === "atom" ? "bigboom" : "boom", at, who: s.from });
+    n.gone = ++this.fallen; n.land = 0; n.lands = 0; n.making = null; n.done = null; for (const h of this.houses.filter(h => h.owner === who)) this.destroy(h); this.armies = this.armies.filter(a => a.owner !== who);
+    if (by >= 0) { const o = this.nations[by]; n.stock.forEach((v, i) => { o.stock[i] += v / 2; }); this.say(o, `You beat ${n.name}!`); } n.stock = [0, 0, 0, 0];
+    this.tell(`${n.name} is beaten.`, who); this.happened.push({ n: "fallen", who, at: this.world.land[this.world.countries[n.start].mid] });
   }
   private count() {
-    for (const n of this.nations) { n.land = 0; n.max = 80; n.income = 1.5; }
-    for (let l = 0; l < this.owner.length; l++) { const o = this.owner[l]; if (o >= 0) { const n = this.nations[o]; n.land++; n.max += 1.5; n.income += 0.01; } }
-    for (const g of this.gold) if (this.owner[g] >= 0) this.nations[this.owner[g]].income += 0.7;
-    for (const h of this.houses) { const n = this.nations[h.owner]; if (h.what === "city") n.max += 120; if (h.what === "mine") n.income += this.rich(h.at) ? 3 : 1; }
-    for (const n of this.nations) n.best = Math.max(n.best, n.land);
+    const w = this.world, N = this.nations.length, tally = new Int16Array(w.countries.length * N);
+    for (const n of this.nations) { n.land = 0; n.lands = 0; n.income = [0, 0, 0, 0]; }
+    for (let l = 0; l < this.owner.length; l++) { const o = this.owner[l]; if (o >= 0) { this.nations[o].land++; tally[w.country[l] * N + o]++; } }
+    w.countries.forEach((c, i) => {
+      let now = -1; for (let o = 0; o < N; o++) if (tally[i * N + o] * 2 > c.dots.length) now = o;
+      const was = this.holder[i]; this.holder[i] = now; if (now >= 0) { const n = this.nations[now]; n.lands++; n.income[c.gives] += yields(c.dots.length) * (this.houses.some(h => h.c === i && h.what === "works" && h.owner === now && h.age >= RISE) ? WORKS : 1); }
+      if (now !== was && this.time > 0) this.changed(i, was, now);
+    });
+    // Whoever lost the headquarters still gets half of what a nation earns by itself, so there is a way back.
+    this.nations.forEach((n, i) => { if (!n.gone) BASE.forEach((v, k) => { n.income[k] += this.has(i, "hq") ? v : v / 2; }); n.best = Math.max(n.best, n.land); });
+  }
+  /** A country has a new holder: says who won it, and tells the loser why. */
+  private changed(c: number, was: number, now: number) {
+    const w = this.world, name = w.countries[c].name, gives = RES[w.countries[c].gives];
+    if (now >= 0) { this.happened.push({ n: "won", who: now, c, at: w.land[w.countries[c].mid] }); const n = this.nations[now]; if (!n.say || n.sayFor < 2) this.say(n, `${name} is yours: more ${gives}.`, 4); }
+    if (was < 0 || this.nations[was].gone) return;
+    const army = this.lostArmy.get(c), tower = this.lostTower.get(c), fresh = (k?: { who: number; at: number }) => k && k.who === was && this.time - k.at < 40;
+    const why = fresh(tower) ? "its tower was broken" : fresh(army) ? "your army there was beaten" : "no army was there";
+    this.say(this.nations[was], `You lost ${name}: ${why}.`, 7); this.happened.push({ n: "lost", who: was, c, at: w.land[w.countries[c].mid] });
+    if (now >= 0) this.tell(`${this.nations[was].name} lost ${name}: ${why.replace("your army", "the army")}.`, was);
   }
   private judge() {
-    this.nations.forEach((n, i) => { if (!n.gone && n.land === 0 && !this.ships.some(s => s.from === i)) this.falls(i, -1); });
+    this.nations.forEach((n, i) => { if (!n.gone && n.land === 0 && !this.armies.some(a => a.owner === i)) { const by = this.ranking().find(o => o !== n && !o.gone); this.falls(i, by ? this.nations.indexOf(by) : -1); } });
     const alive = this.nations.filter(n => !n.gone), top = this.ranking()[0];
     if (alive.length <= 1) this.end(top, "Nobody else is left"); else if (top.land >= this.owner.length * RULE) this.end(top, "Rules most of the Earth"); else if (this.clock <= 0) this.end(top, "Has the most land");
   }
   ranking() { return [...this.nations].sort((a, b) => (a.gone ? 1 : 0) - (b.gone ? 1 : 0) || b.land - a.land || b.gone - a.gone); }
-  private end(n: Nation, how: string) { this.phase = "matchover"; this.timer = 5; this.shots = []; this.attacks = []; this.winner = this.nations.indexOf(n); this.how = how; for (const h of this.humans) h.ready = false; this.happened.push({ n: "win", who: this.winner }); }
+  private end(n: Nation, how: string) { this.phase = "matchover"; this.timer = 5; this.winner = this.nations.indexOf(n); this.how = how; for (const h of this.humans) h.ready = false; this.happened.push({ n: "win", who: this.winner }); }
 
-  /** The middle of a nation, on its own land. */
-  home(n: Nation) {
-    const me = this.nations.indexOf(n), p = this.world.pos; let x = 0, y = 0, z = 0, any = false;
-    this.owner.forEach((o, l) => { if (o === me) { const d = this.world.land[l] * 3; x += p[d]; y += p[d + 1]; z += p[d + 2]; any = true; } }); if (!any) return n.start;
-    let best = n.start, most = -Infinity; this.owner.forEach((o, l) => { if (o === me) { const d = this.world.land[l] * 3, k = p[d] * x + p[d + 1] * y + p[d + 2] * z; if (k > most) { most = k; best = l; } } }); return best;
+  /** The country a nation rules from: where its headquarters stands, or else its biggest one. */
+  homeCountry(n: Nation) {
+    const me = this.nations.indexOf(n), hq = this.houses.find(h => h.owner === me && h.what === "hq"); if (hq) return hq.c; if (this.phase === "pick") return n.start;
+    let best = n.start, most = 0; this.world.countries.forEach((c, i) => { if (this.holder[i] === me && c.dots.length > most) { most = c.dots.length; best = i; } }); return best;
   }
+  /** The land number a nation's name stands on. */
+  home(n: Nation) { const me = this.nations.indexOf(n), hq = this.houses.find(h => h.owner === me && h.what === "hq"); return hq ? hq.at : this.world.countries[this.homeCountry(n)].mid; }
 
   // ── Computer nations ──
   private decide(me: number) {
-    const n = this.nations[me], w = this.world, any = <T>(a: T[]) => a[Math.floor(this.rnd() * a.length)], free: number[] = [], mine: number[] = [], edge = new Map<number, number[]>();
-    this.owner.forEach((o, l) => { if (o !== me) return; mine.push(l); for (const b of w.ways[l]) { const t = this.owner[b]; if (t === -1 && this.burnt[b] <= 0) free.push(b); else if (t >= 0 && t !== me) { const e = edge.get(t); if (e) e.push(l, b); else edge.set(t, [l, b]); } } });
-    if (!mine.length) return;
-    // Money: first grow, then guard the borders, then rockets.
-    const have = (what: Building) => this.houses.filter(h => h.owner === me && h.what === what).length, border = [...edge.values()].flat().filter(l => this.owner[l] === me);
-    if (n.gold > PRICE.mine) {
-      const gold = [...this.gold].filter(g => this.owner[g] === me && !this.houses.some(h => w.farLand(h.at, g) < 3));
-      const rival = this.ranking().find(o => o !== n && !o.gone), rich = rival && this.nations.indexOf(rival);
-      if (have("base") && this.clock < LENGTHS[this.length] * 36 && n.gold > PRICE.atom && rich !== undefined && this.rnd() < 0.3) this.fire(me, "atom", this.home(this.nations[rich]));
-      else if (gold.length && have("mine") < 4) this.build(me, "mine", any(gold));
-      else if (border.length && have("base") < 1 + n.land / 250) this.build(me, "base", any(border));
-      else if (have("city") < 1 + n.land / 160) this.build(me, "city", any(mine));
-      else if (have("base") && edge.size && this.rnd() < 0.25) { const foe = any([...edge.keys()]), aim = this.houses.filter(h => h.owner === foe); if (aim.length) this.fire(me, "rocket", any(aim).at); }
+    const n = this.nations[me], w = this.world, C = w.countries, any = <T>(a: T[]) => a[Math.floor(this.rnd() * a.length)], truce = this.truce > 0;
+    const around = (c: number) => [...C[c].next, ...C[c].sea.map(s => s.to)], held = C.map((_, c) => c).filter(c => this.holder[c] === me), count = (what: Building) => this.houses.filter(h => h.owner === me && h.what === what).length;
+    const foes = (c: number) => { let s = 0; for (const a of this.armies) if (a.owner !== me && (a.c === c && !a.path.length || a.path[0] === c)) s += strength(a.units); for (const h of this.houses) if (h.c === c && h.owner !== me && h.what === "tower") s += 22; return s; };
+    const waiting = (what: Building) => this.houses.filter(h => h.owner === me && h.what === what).reduce((s, h) => s + h.queue.length, 0);
+    // Buildings: first what brings resources, then soldiers, then a tower where a neighbour stands.
+    if (n.done) { const spots = this.good(me, n.done); if (spots.length) { const c = n.done === "works" || n.done === "tower" ? spots[0] : any(spots.slice(0, 3)), dots = C[c].dots.filter(l => this.owner[l] === me); this.place(me, any(dots)); } }
+    else if (!n.making) {
+      const can = (what: Building) => this.open(me, what) && this.price(me, what).every((v, i) => n.stock[i] >= v);
+      if (!this.has(me, "hq")) { if (can("hq")) this.build(me, "hq"); }
+      else {
+        const works = this.good(me, "works").length, border = this.good(me, "tower").filter(c => around(c).some(b => this.holder[b] >= 0 && this.holder[b] !== me));
+        const want: Building[] = []; if (works && count("works") < 1) want.push("works"); if (!count("barracks")) want.push("barracks"); if (works && count("works") < 2) want.push("works");
+        if (!count("factory") && n.income[2] > 0.5 && n.stock[2] > 60) want.push("factory"); if (!truce && border.length && count("tower") < 1 + held.length / 5) want.push("tower"); if (works && count("works") < 2 + held.length / 3) want.push("works"); if (count("barracks") < Math.min(4, 1 + Math.floor(n.stock[1] / 150)) && waiting("barracks") >= count("barracks")) want.push("barracks"); if (count("factory") && count("factory") < Math.min(3, 1 + Math.floor(Math.min(n.stock[2] / 150, n.stock[3] / 60))) && waiting("factory") >= count("factory")) want.push("factory");
+        const what = want.find(k => this.open(me, k)); if (what && can(what)) this.build(me, what);
+      }
     }
-    const busy = this.attacks.filter(a => a.from === me);
-    if (free.length) { if (!busy.some(a => a.to === -1) && n.troops > 20) this.army(me, any(free), 0.4); }
-    const full = n.troops / n.max, foes = [...edge.keys()].map(t => ({ t, d: this.nations[t].troops / this.nations[t].land })).sort((a, b) => a.d - b.d);
-    if (foes.length && !busy.some(a => a.to >= 0) && full > (free.length ? 0.7 : 0.45)) { const { t, d } = foes[0]; if (d < n.troops / n.land * 1.25 || full > 0.85) this.army(me, any(edge.get(t)!.filter(l => this.owner[l] === t)), 0.45); }
-    else if (!free.length && full > 0.5 && this.ships.filter(s => s.from === me).length < (full > 0.8 ? 2 : 1) && this.rnd() < 0.5) {
-      // Look over the sea, and rather at land nobody has.
-      const from = any(mine), goals = Array.from({ length: 24 }, () => Math.floor(this.rnd() * this.owner.length)).filter(l => this.owner[l] !== me && this.burnt[l] <= 0 && w.shore[l].length).map(l => ({ l, d: w.farLand(from, l) + (this.owner[l] >= 0 ? 25 : 0) })).sort((a, b) => a.d - b.d);
-      if (goals.length) this.army(me, goals[0].l, full > 0.8 ? 0.5 : 0.3);
+    // Units: soldiers as long as there is food, tanks once there is a factory.
+    if (count("factory") && waiting("factory") < count("factory") * 2 && COST.tank.every((v, i) => n.stock[i] >= v)) this.train(me, "tank");
+    if (count("barracks") && waiting("barracks") < count("barracks") * 2 && n.stock[1] >= COST.soldier[1] + (n.making || n.done ? 0 : 10)) this.train(me, "soldier");
+    // Armies: finish the land you stand in, then free land, then a neighbour who is weaker; help where somebody walked in.
+    const standing = this.armies.filter(a => a.owner === me && !a.path.length), busy = new Set(this.armies.filter(a => a.owner === me && a.path.length).map(a => a.path[a.path.length - 1]));
+    for (const a of standing) {
+      const s = strength(a.units), here = foes(a.c);
+      if (here > 0 && !truce) { if (here > s * 1.6) { const back = around(a.c).filter(b => this.holder[b] === me && foes(b) === 0); if (back.length) this.go(me, any(back), a.c, 1); } continue; }
+      if (C[a.c].dots.some(l => this.owner[l] !== me && (!truce || this.owner[l] < 0))) continue;
+      const invaded = held.filter(c => c !== a.c && foes(c) > 0 && !busy.has(c) && foes(c) < s * 1.3).sort((x, y) => w.farLand(C[x].mid, C[a.c].mid) - w.farLand(C[y].mid, C[a.c].mid))[0];
+      if (invaded !== undefined && !truce && this.route(me, a.c, invaded)) { busy.add(invaded); this.go(me, invaded, a.c, 1); continue; }
+      const near = around(a.c).filter(b => !busy.has(b)), free = near.filter(b => this.holder[b] < 0 && C[b].dots.every(l => this.owner[l] < 0 || this.owner[l] === me) && !this.armies.some(k => k.owner !== me && k.c === b && truce));
+      if (free.length) { const to = free.sort((x, y) => C[y].dots.length + (C[y].gives === n.income.indexOf(Math.min(...n.income)) ? 25 : 0) - C[x].dots.length - (C[x].gives === n.income.indexOf(Math.min(...n.income)) ? 25 : 0) + (this.rnd() - 0.5) * 20)[0]; busy.add(to); this.go(me, to, a.c, free.length > 1 && a.units[0] >= 12 ? 0.5 : 1); continue; }
+      if (truce) { const edge = this.frontier(me, a.c); if (edge >= 0 && edge !== a.c) this.go(me, edge, a.c, 1); continue; }
+      const weak = near.filter(b => this.holder[b] !== me && this.holder[b] >= 0).map(b => ({ b, f: foes(b) })).sort((x, y) => x.f - y.f)[0];
+      if (weak && s > Math.max(8, weak.f * 1.5)) { busy.add(weak.b); this.go(me, weak.b, a.c, weak.f === 0 && s > 16 ? 0.6 : 1); continue; }
+      const edge = this.frontier(me, a.c); if (edge >= 0 && edge !== a.c && this.rnd() < 0.5) this.go(me, edge, a.c, 1);
     }
+  }
+  /** The nearest country of mine that touches land which is not mine: where an army is of use. */
+  private frontier(me: number, from: number) {
+    const w = this.world, seen = new Set([from]), list = [from];
+    for (const c of list) { const near = [...w.countries[c].next, ...w.countries[c].sea.map(s => s.to)]; if (near.some(b => this.holder[b] !== me)) return c; for (const b of near) if (!seen.has(b)) { seen.add(b); list.push(b); } }
+    return -1;
   }
 
   // ── What others see ──
   private share(n: Nation) { return Math.round(n.land / this.owner.length * 1000) / 10; }
   snapshot() {
-    return { phase: this.phase, clock: Math.max(0, Math.ceil(this.clock)), timer: Math.max(0, Math.ceil(this.timer)), cpus: this.cpuCount, minutes: LENGTHS[this.length], how: this.how, winner: this.nations[this.winner] ?? null,
-      humans: this.humans.map(h => ({ ...h })), nations: this.ranking().map(n => ({ id: n.id, name: n.name, color: n.color, cpu: n.cpu, share: this.share(n), troops: Math.floor(n.troops), gone: n.gone > 0, ready: n.ready, place: this.phase === "pick" ? placeName(this.world, n.start) : "" })) };
+    return { phase: this.phase, clock: Math.max(0, Math.ceil(this.clock)), timer: Math.max(0, Math.ceil(this.timer)), truce: Math.ceil(this.truce), cpus: this.cpuCount, minutes: LENGTHS[this.length], how: this.how, winner: this.nations[this.winner] ?? null, news: this.news.map(k => ({ text: k.text, color: this.nations[k.who]?.color ?? "" })),
+      humans: this.humans.map(h => ({ ...h })), nations: this.ranking().map(n => ({ id: n.id, name: n.name, color: n.color, cpu: n.cpu, share: this.share(n), lands: n.lands, gone: n.gone > 0, ready: n.ready, place: this.phase === "pick" ? this.world.countries[n.start].name : "" })) };
   }
   status(id: string, map: boolean) {
-    const n = this.nation(id), me = n ? this.nations.indexOf(n) : -1, h = this.humans.find(p => p.id === id);
-    return { playerId: id, phase: this.phase, me, ready: h?.ready || n?.ready || false, clock: Math.max(0, Math.ceil(this.phase === "playing" ? this.clock : this.timer)), cpus: this.cpuCount, minutes: LENGTHS[this.length],
+    const n = this.nation(id), me = n ? this.nations.indexOf(n) : -1, h = this.humans.find(p => p.id === id), pct = (left: number, all: number) => Math.round((1 - left / all) * 100);
+    const made = (what: Unit) => { const list = this.houses.filter(k => k.owner === me && k.what === MAKES[what]), first = list.filter(k => k.queue.length).sort((a, b) => a.left - b.left)[0]; return [list.length, list.reduce((s, k) => s + k.queue.filter(u => u === what).length, 0), first ? pct(first.left, TIME[what]) : 0]; };
+    return { playerId: id, phase: this.phase, me, ready: h?.ready || n?.ready || false, clock: Math.max(0, Math.ceil(this.phase === "playing" ? this.clock : this.timer)), truce: Math.ceil(this.truce), cpus: this.cpuCount, minutes: LENGTHS[this.length],
       nations: this.nations.map(o => ({ name: o.name, color: o.color, share: this.share(o), gone: o.gone > 0, start: o.start })), place: n ? this.ranking().indexOf(n) + 1 : 0, winner: this.winner,
-      troops: Math.floor(n?.troops ?? 0), max: Math.round(n?.max ?? 0), away: Math.floor(this.attacks.filter(a => a.from === me).reduce((s, a) => s + a.troops, 0) + this.ships.filter(s => s.from === me).reduce((s, a) => s + a.troops, 0)),
-      gold: Math.floor(n?.gold ?? 0), income: Math.round((n?.income ?? 0) * 10) / 10, say: n?.say ?? "", sayId: n?.sayId ?? 0,
-      price: n ? { base: this.price(me, "base"), city: this.price(me, "city"), mine: this.price(me, "mine"), rocket: PRICE.rocket, atom: PRICE.atom } : PRICE, bases: this.houses.filter(k => k.owner === me && k.what === "base").length,
-      ...(map ? { map: packMap(this.owner, this.burnt), houses: this.houses.map(k => [k.at, k.what === "base" ? 0 : k.what === "city" ? 1 : 2, k.owner]) } : {}),
-      moving: [...this.ships.map(s => [s.path[Math.min(s.path.length - 1, Math.floor(s.at))], s.from]), ...this.attacks.filter(a => a.front.length).map(a => [this.world.land[a.front[0]], a.from])] };
+      stock: n ? n.stock.map(Math.floor) : [0, 0, 0, 0], income: n ? n.income.map(v => Math.round(v * 10) / 10) : [0, 0, 0, 0], lands: n?.lands ?? 0, say: n?.say ?? "", sayId: n?.sayId ?? 0,
+      hq: n ? this.has(me, "hq") : false, open: n ? (["hq", "works", "barracks", "tower", "factory"] as Building[]).filter(k => this.open(me, k)) : [], making: n?.making ? [n.making.what, pct(n.making.left, n.making.all)] as [Building, number] : null, done: n?.done ?? null,
+      price: n ? { hq: this.price(me, "hq"), works: this.price(me, "works"), barracks: this.price(me, "barracks"), tower: this.price(me, "tower"), factory: this.price(me, "factory"), soldier: COST.soldier, tank: COST.tank } : COST,
+      units: n ? { soldier: made("soldier"), tank: made("tank") } : { soldier: [0, 0, 0], tank: [0, 0, 0] }, good: n?.done ? this.good(me, n.done).slice(0, 4) : [],
+      ...(map ? { map: packMap(this.owner), houses: this.houses.map(k => [k.at, ["hq", "works", "barracks", "tower", "factory"].indexOf(k.what), k.owner, k.age < RISE ? 0 : 1]) } : {}),
+      armies: this.armies.map(a => [a.id, a.owner, a.c, Math.ceil(a.units[0]), Math.ceil(a.units[1]), a.path.length ? a.path[0] : -1, Math.round(a.t * 100), a.hot > 0 ? 1 : 0]) };
   }
 }
 export type DotsStatus = Omit<ReturnType<DotsEngine["status"]>, "map" | "houses"> & { map?: string; houses?: number[][]; lead?: boolean };

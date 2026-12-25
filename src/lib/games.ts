@@ -63,7 +63,7 @@ const ALL: GameInfo[] = [
     id: "dots",
     name: "Dot World",
     icon: "",
-    description: "The whole Earth in dots. Choose your place, send soldiers, build bases and fire rockets until the world is yours.",
+    description: "The whole Earth in dots. Choose your land, take its neighbours, build works, barracks and towers, and send your army until the world is yours.",
     color: "#ffc933",
   },
 ];
