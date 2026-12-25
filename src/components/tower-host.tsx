@@ -13,8 +13,8 @@ import styles from "./tower.module.css";
 const SLOW_MS = 12_000;
 
 /** Tower Tumble on the shared screen, in a frame. `epoch` counts restarts. The line-up is made here; the match is the game's own business. */
-export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, onRest, onFinish }: {
-  port: number; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; paused: boolean; epoch: number; roomCode: string; zoom: number;
+export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, aside, onRest, onFinish }: {
+  port: number; players: React.RefObject<Map<string, Player>>; away: React.RefObject<Set<string>>; paused: boolean; epoch: number; roomCode: string; zoom: number; /** the join card is on the screen: the game keeps clear of it */ aside: boolean;
   onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null), send = useRef<(type: string, data?: object) => void>(() => {});
@@ -90,7 +90,8 @@ export function TowerHost({ port, players, away, paused, epoch, roomCode, zoom, 
   useEffect(() => { pausedRef.current = paused; send.current(paused ? "pause" : "resume"); }, [paused]);
   useEffect(() => { if (started.current !== epoch) { started.current = epoch; send.current("restart"); } }, [epoch]);
 
-  return <div className={styles.tv}>
+  // The card and the space around it. The game draws its two towers to both edges, so no corner is free.
+  return <div className={styles.tv} style={aside ? { paddingRight: 208 * zoom } : undefined}>
     {src && <iframe ref={frameRef} src={src} title="Tower Tumble" allow="autoplay" tabIndex={-1} />}
     {next.length > 0 && !trouble && <div className={styles.next} style={{ zoom }}>Next in: <b>{next.join(", ")}</b></div>}
     {trouble && <div className={styles.note} style={{ zoom }} role="alert">

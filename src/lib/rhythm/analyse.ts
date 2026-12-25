@@ -74,11 +74,58 @@ export function findBeats(onset: Float32Array, loud: Float32Array, hop: number, 
   raw.reverse(); if (raw.length < 8) return none;
   // A song made to a click fits one straight line. Otherwise follow the player, smoothed over nearby beats.
   const line = fit(raw, 0, raw.length), off = raw.map((t, i) => Math.abs(t - line.a - line.b * i)), steady = median(off) < 9 && [...off].sort((a, b) => a - b)[Math.floor(off.length * 0.9)] < 28;
+  // Weak parts pull the path half a beat away. A song with one tempo keeps one phase instead.
+  const one = steady ? null : oneTempo(onset, loud, hop, raw, duration);
+  if (one) return { grid: { bpm: 60000 / one.period, beats: one.beats, steady: true }, confidence: Math.max(0, Math.min(1, at(period) / zero)) };
   let beats = steady ? raw.map((_, i) => line.a + line.b * i) : raw.map((_, i) => { const from = Math.max(0, Math.min(raw.length - 9, i - 4)), l = fit(raw, from, Math.min(raw.length, from + 9)); return l.a + l.b * (i - from); });
   const step = steady ? line.b : median(beats.slice(1).map((t, i) => t - beats[i]));
   while (beats[0] - step > 0) beats = [beats[0] - step, ...beats]; while (beats.at(-1)! + step < duration) beats.push(beats.at(-1)! + step);
   return { grid: { bpm: 60000 / step, beats, steady }, confidence: Math.max(0, Math.min(1, at(period) / zero)) };
 }
+/** null: the tempo really changes. Otherwise a grid of one tempo, which only moves half a beat when the music clearly and lastingly does. */
+function oneTempo(onset: Float32Array, loud: Float32Array, hop: number, raw: number[], duration: number): { period: number; beats: number[] } | null {
+  // Measured in half beats, a beat and an off-beat are the same place, so the path's slips don't disturb the tempo.
+  const about = median(raw.slice(1).map((t, i) => t - raw[i]));
+  let period = about, top = -1, angle = 0;
+  for (let p = about * 0.985; p <= about * 1.015; p += 0.02) {
+    let x = 0, y = 0; const w = 4 * Math.PI * hop / p;
+    for (let i = 0; i < onset.length; i++) if (onset[i] > 0) { x += onset[i] * Math.cos(w * i); y += onset[i] * Math.sin(w * i); }
+    const s = Math.hypot(x, y); if (s > top) { top = s; period = p; angle = Math.atan2(y, x); }
+  }
+  const half = period / 2, wrap = (t: number) => t - half * Math.round(t / half), start = angle / (2 * Math.PI) * half;
+  // How far each beat of the path is from that grid. The usual distance, then its slow changes (a recording may breathe a little).
+  const res = raw.map(t => wrap(t - start)), turn = res.map(r => 2 * Math.PI * r / half);
+  const rough = Math.atan2(turn.reduce((s, a) => s + Math.sin(a), 0), turn.reduce((s, a) => s + Math.cos(a), 0)) / (2 * Math.PI) * half;
+  const usual = rough + median(res.map(r => wrap(r - rough))), away = res.map(r => wrap(r - usual));
+  const near = away.map((_, i) => { const around = away.slice(Math.max(0, i - 12), i + 13).filter(d => Math.abs(d) <= LOOSE); return around.length ? median(around) : 0; });
+  if (away.filter((d, i) => Math.abs(d - near[i]) <= 30).length < raw.length * ONE_TEMPO) return null;
+  // Beats that agree with each other but not with the grid: a drift or a shift this grid would miss.
+  for (let i = 0; i + 16 <= away.length; i += 4) { const w = away.slice(i, i + 16), m = median(w); if (Math.abs(m) > APART && w.filter(d => Math.abs(d - m) <= 20).length >= 12) return null; }
+  // The half-beat grid, following those slow changes.
+  const slow = (t: number) => { let i = 0; while (i + 1 < raw.length && raw[i + 1] <= t) i++; const j = Math.min(raw.length - 1, i + 1), f = j > i ? Math.max(0, Math.min(1, (t - raw[i]) / (raw[j] - raw[i]))) : 0; return near[i] + (near[j] - near[i]) * f; };
+  const zero = start + usual, ticks: number[] = [];
+  for (let m = Math.ceil(-zero / half); zero + m * half < duration; m++) { const t = zero + m * half, u = t + slow(t); if (u >= 0 && u < duration) ticks.push(u); }
+  // Which of the two halves is the beat: the one with more new sound over the whole song.
+  const peak = (of: Float32Array, t: number) => { let m = 0; for (let i = Math.max(0, Math.round((t + BIAS - 25) / hop)); i <= Math.min(of.length - 1, Math.round((t + BIAS + 25) / hop)); i++) m = Math.max(m, of[i]); return m; };
+  const hits = ticks.map(t => peak(onset, t)), volume = ticks.map(t => peak(loud, t)), total = [0, 1].map(h => hits.reduce((s, v, i) => s + (i % 2 === h ? v : 0), 0)), main = total[1] > total[0] ? 1 : 0;
+  const usualVolume = median(volume.filter((_, i) => i % 2 === main));
+  // It moves only where the other half clearly has more, played nearly as loud as the song's usual beat, for a long time.
+  // A quiet or thin part leaning on the off-beat is not that.
+  const BLOCK = 16, moved = Array.from({ length: Math.ceil(ticks.length / BLOCK) }, (_, b) => {
+    const sum = [0, 0], there: number[] = []; for (let i = b * BLOCK; i < Math.min(ticks.length, (b + 1) * BLOCK); i++) { sum[i % 2] += hits[i]; if (i % 2 !== main) there.push(volume[i]); }
+    return sum[1 - main] > sum[main] * 1.3 && median(there) > usualVolume * 0.6;
+  });
+  const side: number[] = ticks.map(() => main);
+  for (let b = 0; b < moved.length; b++) if (moved[b]) {
+    let e = b; while (moved[e + 1]) e++;
+    const from = b * BLOCK, to = Math.min(ticks.length, (e + 1) * BLOCK);
+    if ((to - from) * half >= LASTING) side.fill(1 - main, from, to);
+    b = e;
+  }
+  return { period, beats: ticks.filter((_, i) => i % 2 === side[i]) };
+}
+/** Share of the path's beats that must sit on the half-beat grid, how far one may be and still count for the slow changes, how far a whole stretch may be from the grid, and how long a new phase must last (ms). */
+const ONE_TEMPO = 0.8, LOOSE = 45, APART = 40, LASTING = 24000;
 /** The onset peak comes this much after (+) the real start of the sound; measured with known tracks in the tests. */
 const BIAS = 5;
 /** Straight line through beats, twice: the second time without the ones that are far off. */

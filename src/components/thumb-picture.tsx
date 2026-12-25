@@ -26,8 +26,9 @@ const PADS: Record<string, () => React.ReactNode> = {
   worms: () => <>
     {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
     <Thumb x={148} y={112} from="left" className={styles.tap} /><Round label="FIRE" size={22} slow fill="#d9621a" /></>,
-  pong: () => <>{([[112, 0], [288, 180]] as const).map(([x, turn]) => <g key={turn} className={turn ? styles.second : styles.first}><rect x={x - 62} y="46" width="124" height="116" rx="22" fill="color-mix(in srgb, var(--gc) 45%, #14101c)" stroke="var(--gc)" strokeWidth="4" /><path d={UP} transform={`translate(${x} ${turn ? 82 : 78}) rotate(${turn}) scale(1.4)`} fill="#fff" /></g>)}
-    <Thumb x={104} y={126} from="left" className={styles.press1} /><Thumb x={296} y={126} from="right" className={styles.press2} /></>,
+  // The one picture of an upright phone: the two buttons are above each other, up on top, and one thumb goes between them.
+  pong: () => <>{([[46, 0], [130, 180]] as const).map(([y, turn]) => <g key={turn} className={turn ? styles.second : styles.first}><rect x="152" y={y} width="96" height="76" rx="16" fill="color-mix(in srgb, var(--gc) 45%, #14101c)" stroke="var(--gc)" strokeWidth="4" /><path d={UP} transform={`translate(200 ${y + (turn ? 40 : 36)}) rotate(${turn}) scale(1.3)`} fill="#fff" /></g>)}
+    <Thumb x={222} y={92} from="right" className={styles.between} /></>,
   dash: () => <><g className={styles.pressed}><circle cx="200" cy="104" r="64" fill="color-mix(in srgb, var(--gc) 55%, #14101c)" stroke="var(--gc)" strokeWidth="5" /><Label x={200} y={92} size={36}>TAP</Label></g><Thumb x={226} y={128} from="right" className={styles.tap} /></>,
   tower: () => <>
     <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
@@ -50,10 +51,11 @@ const PADS: Record<string, () => React.ReactNode> = {
 
 /** What your thumbs do on the phone, drawn and moving. */
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
+  const upright = game === "pong";
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
-    <rect x="6" y="6" width="388" height="196" rx="34" fill="#0c0a14" stroke="var(--np-ink)" strokeWidth="6" />
-    <rect x="22" y="20" width="356" height="168" rx="20" fill="color-mix(in srgb, var(--gc) 16%, #0a0912)" />
+    <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill="#0c0a14" stroke="var(--np-ink)" strokeWidth="6" />
+    <rect x={upright ? 144 : 22} y={upright ? 16 : 20} width={upright ? 112 : 356} height={upright ? 204 : 168} rx="20" fill="color-mix(in srgb, var(--gc) 16%, #0a0912)" />
     <g clipPath="url(#thumbs)">{PADS[game]?.()}</g>
   </svg>;
 }
