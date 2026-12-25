@@ -15,9 +15,8 @@
 .first { animation: turns 2.4s ease-in-out infinite; }
 .second { animation: turns 2.4s ease-in-out -1.2s infinite; }
 @keyframes turns { 0%, 42% { transform: none; filter: brightness(1.35); } 52%, 92% { transform: translateY(8px); filter: brightness(.75); } 100% { transform: none; filter: brightness(1.35); } }
-.press1 { animation: press 2.4s ease-in-out infinite; }
-.press2 { animation: press 2.4s ease-in-out -1.2s infinite; }
-@keyframes press { 0%, 42%, 100% { transform: none; } 52%, 92% { transform: translate(0, 16px); } }
+.between { animation: between 2.4s ease-in-out infinite; }
+@keyframes between { 0%, 42%, 100% { transform: none; } 52%, 92% { transform: translate(0, 84px); } }
 .swipe { animation: swipe 2.8s ease-in-out infinite; }
 @keyframes swipe { 0%, 8% { transform: translate(0, 26px); } 22%, 34% { transform: translate(0, -44px); } 48%, 58% { transform: translate(-46px, 10px); } 72%, 84% { transform: translate(40px, 10px); } 100% { transform: translate(0, 26px); } }
 .up { animation: up 2.8s linear infinite; }

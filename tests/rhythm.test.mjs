@@ -6,7 +6,7 @@ import { RhythmEngine, Track, RULES } from '../src/lib/rhythm/engine.ts';
 import { SwipeDetector } from '../src/lib/rhythm/swipe.ts';
 import { analyse, correct } from '../src/lib/rhythm/analyse.ts';
 import { makeChart, LIMITS as GAPS } from '../src/lib/rhythm/chart.ts';
-import { fakeSong, nearest, rand, RATE, SONGS } from './helpers-fake-song.mjs';
+import { fakeSong, nearest, rand, RATE, SONGS, TEMPO_SONGS } from './helpers-fake-song.mjs';
 const note = (t, dir = 'up') => ({ t, dir }), chart = (notes, level = 1) => ({ format: 1, level, notes }), player = id => ({ id, name: id, color: '#fff' });
 const row = (n, gap = 500) => Array.from({ length: n }, (_, i) => note(1000 + i * gap, ['up', 'left', 'down', 'right'][i % 4])), set = notes => ({ 0: chart(notes, 0), 1: chart(notes, 1), 2: chart(notes, 2) });
 
@@ -75,6 +75,23 @@ test('one player shift moves only that player', () => {
 for (const [name, conf] of Object.entries(SONGS)) test(`beats of a known track: ${name}`, () => {
   const s = fakeSong(conf), a = analyse(s.pcm, RATE), fast = name === '174 bpm', real = fast ? correct(a, { double: true }) : a; // 174 is heard as 87, as people often do; one press puts it right
   const found = s.beats.filter(b => Math.abs(nearest(real.grid.beats, b) - b) <= 30).length / s.beats.length; assert.ok(found >= 0.95, `${found}`);
+});
+// Share of the true beats found, and how many grid beats are nowhere near one.
+function against(conf, fix) {
+  const s = fakeSong(conf), heard = analyse(s.pcm, RATE), a = fix ? correct(heard, fix) : heard, inside = a.grid.beats.filter(t => t > s.beats[0] - 100 && t < s.beats.at(-1) + 100);
+  return { found: s.beats.filter(b => Math.abs(nearest(a.grid.beats, b) - b) <= 30).length / s.beats.length, off: inside.filter(t => Math.abs(nearest(s.beats, t) - t) > 60).length, grid: a.grid };
+}
+for (const name of ['steady, quiet off-beat middle', 'steady, quiet off-beat start']) test(`one tempo keeps one phase: ${name}`, () => {
+  for (const fix of [undefined, { bpm: 119 }]) { const r = against(TEMPO_SONGS[name], fix); assert.ok(r.found >= 0.98 && r.off === 0, `${r.found} ${r.off}`); assert.ok(r.grid.steady); }
+});
+for (const name of ['real half-beat break', 'real half-beat break, late']) test(`the grid still moves with the music: ${name}`, () => {
+  const r = against(TEMPO_SONGS[name]); assert.ok(r.found >= 0.98 && r.off <= 1, `${r.found} ${r.off}`);
+});
+test('a changing tempo is not forced into one', () => {
+  for (const name of ['slow drift 116→122', 'drift with an off-beat part', 'sudden change 110→132']) assert.equal(against(TEMPO_SONGS[name]).grid.steady, false, name);
+  assert.ok(against(TEMPO_SONGS['slow drift 116→122']).found >= 0.98);
+  // Small changes, where one grid would nearly fit: still followed.
+  for (const tempo of [b => 100 + b / 192, b => b === 90 ? 80 : 100]) assert.ok(against({ tempo, bars: 48, seed: 2 }).off <= 3);
 });
 test('charts: repeatable, playable gaps, never three the same, few doubles, nothing in silence', () => {
   for (const conf of Object.values(SONGS)) {
