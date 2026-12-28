@@ -39,6 +39,11 @@ export function PaddleController({ player, roomCode, status }: { player: Player;
   </div>;
 }
 
+/** In the bar of the main remote: the TV shows at once what it does. */
+export function LookButton({ roomCode, disabled }: { roomCode: string; disabled: boolean }) {
+  return <button aria-label="Change the look of the court" disabled={disabled} onClick={() => getSocket().emit("pong_look", { roomCode })}><span className={styles.look}>Look</span></button>;
+}
+
 /** Its own component, so a button that was held when a game ended isn't stuck in the next one. */
 function PaddleButtons({ roomCode }: { roomCode: string }) {
   const [held, setHeld] = useState<"up" | "down" | null>(null);

@@ -1,6 +1,7 @@
-import { box, write } from "../../look/canvas.ts";
-import { GROUNDS, HOT, INK, OFF, PAPER } from "../../look/grounds.ts";
+import { box, widthOf, write } from "../../look/canvas.ts";
+import { face, GROUNDS, HOT, INK, OFF, PAPER } from "../../look/grounds.ts";
 import { PONG, type Paddle, type PongEngine, type Side } from "./engine.ts";
+import type { PongLook } from "./look.ts";
 
 type Ctx = CanvasRenderingContext2D;
 const SIDES = ["left", "right"] as const;
@@ -20,6 +21,11 @@ export function boxCourt(w: number, h: number, width: number): Court {
   const top = 186, k = Math.min((h - top - 56) / PONG.height, (w - 180) / width);
   return { x: (w - width * k) / 2, y: top, w: width * k, h: PONG.height * k, k };
 }
+/** Giant letters: the whole width of the screen, between a line under the room code and one at the bottom. */
+export function wideCourt(w: number, h: number, width: number): Court {
+  const top = 84 + LINE, k = Math.min((h - top - LINE) / PONG.height, w / width);
+  return { x: (w - width * k) / 2, y: h - LINE - PONG.height * k, w: width * k, h: PONG.height * k, k };
+}
 /**
  * A paddle on the court. Its front, its top and its bottom are where it hits; it is only thicker than in the engine
  * towards the edge, behind its front.
@@ -37,12 +43,12 @@ export function verdict(g: PongEngine): [string, string] {
     next.length ? `Next in ${Math.max(1, Math.ceil(g.timer / 60))}: ${next.join(" & ")}` : "Tap Rematch on your phone"];
 }
 
-export function renderPong(ctx: Ctx, g: PongEngine, W: number, H: number) {
+export function renderPong(ctx: Ctx, g: PongEngine, W: number, H: number, look: PongLook) {
   const u = unit(W, H), w = W / u, h = H / u;
   ctx.save();
   ctx.scale(u, u);
   ctx.fillStyle = GROUNDS.pong; ctx.fillRect(0, 0, w, h);
-  renderBox(ctx, g, w, h);
+  if (look === "letters") renderLetters(ctx, g, w, h); else renderBox(ctx, g, w, h);
   ctx.restore();
 }
 
@@ -57,26 +63,29 @@ function renderBox(ctx: Ctx, g: PongEngine, w: number, h: number) {
   if (g.phase === "over" && g.winner) result(ctx, g, c);
   else {
     const count = countdown(g);
-    ctx.strokeStyle = INK; ctx.lineWidth = 9; ctx.lineCap = "round";
-    // It begins and ends with a whole dash.
-    const from = count ? c.h / 2 + 60 : 28, long = c.h - 28 - from, n = Math.round((long + 28) / 60); ctx.setLineDash([32, (long - 32 * n) / (n - 1)]);
-    ctx.beginPath(); ctx.moveTo(c.w / 2, from); ctx.lineTo(c.w / 2, from + long); ctx.stroke(); ctx.setLineDash([]);
+    middle(ctx, c, count ? c.h / 2 + 60 : 28);
     if (count) write(ctx, String(count), c.w / 2, c.h / 2 - 70, 300, { align: "center" });
-    halves(ctx, g, c); names(ctx, g, c, 48); paddles(ctx, g, c, 48); ball(ctx, g, c);
+    halves(ctx, g, c); names(ctx, g, c, 48, 60, c.w / 2 - 228); paddles(ctx, g, c, 48); ball(ctx, g, c);
   }
   ctx.restore();
 }
 
+/** The middle line from `from` down. It begins and ends with a whole dash. */
+function middle(ctx: Ctx, c: Court, from: number) {
+  const long = c.h - 28 - from, n = Math.round((long + 28) / 60);
+  ctx.strokeStyle = INK; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.setLineDash([32, (long - 32 * n) / (n - 1)]);
+  ctx.beginPath(); ctx.moveTo(c.w / 2, from); ctx.lineTo(c.w / 2, from + long); ctx.stroke(); ctx.setLineDash([]);
+}
 /** Partners: a short line where one half ends and the other begins. */
 function halves(ctx: Ctx, g: PongEngine, c: Court) {
   ctx.fillStyle = INK;
   for (const side of SIDES) if (g[side].paddles.length === 2) ctx.fillRect(side === "left" ? 0 : c.w - 56, c.h / 2 - 4, 56, 8);
 }
 /** Beside the paddles, on the side of the court. */
-function names(ctx: Ctx, g: PongEngine, c: Court, thick: number) {
+function names(ctx: Ctx, g: PongEngine, c: Court, thick: number, size: number, room: number) {
   for (const side of SIDES) g[side].paddles.forEach((p, i) => {
     const b = paddleBox(g, side, i, c.k, thick), left = side === "left";
-    write(ctx, p.name, left ? b.x + b.w + 26 : b.x - 26, b.y + b.h / 2 + 21, 60, { align: left ? "left" : "right", room: c.w / 2 - b.w - 180 });
+    write(ctx, p.name, left ? b.x + b.w + 26 : b.x - 26, b.y + b.h / 2 + size * 0.35, size, { align: left ? "left" : "right", room });
   });
 }
 /** The one that has just hit the ball turns white for a moment. */
@@ -93,10 +102,64 @@ function ball(ctx: Ctx, g: PongEngine, c: Court) {
   ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y, r + LINE, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = HOT; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
-/** The winners' half of the court in their colours, and who they are. */
+/** The winners' half of the court in their colours. */
+function winners(ctx: Ctx, g: PongEngine, c: Court) {
+  const won = g[g.winner!].paddles, x = g.winner === "left" ? -c.x : c.w / 2; // up to the edge of the screen; the box cuts it off
+  won.forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillRect(x, i * c.h / won.length, c.w / 2 + c.x, c.h / won.length); });
+}
 function result(ctx: Ctx, g: PongEngine, c: Court) {
-  const won = g[g.winner!].paddles, x = g.winner === "left" ? 0 : c.w / 2, [title, hint] = verdict(g);
-  won.forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillRect(x, i * c.h / won.length, c.w / 2, c.h / won.length); });
+  const [title, hint] = verdict(g);
+  winners(ctx, g, c);
   write(ctx, title, c.w / 2, c.h / 2 - 50, 170, { align: "center", room: c.w - 120 });
   write(ctx, hint, c.w / 2, c.h / 2 + 84, 60, { align: "center", room: c.w - 120 });
+}
+
+// ── Giant letters ────────────────────────────────────────────────────────────
+const THICK = 64;
+/** From the middle line to a figure: without the line, 1 and 2 would read as 12. */
+const GAP = 64;
+/** The room a score has on its half: from the paddle, and the longest name beside one, to the middle. */
+export const scoreRoom = (c: Court, name: number) => c.w / 2 - GAP - (PONG.margin + PONG.paddleW) * c.k - (name ? name + 26 : 0) - 44;
+
+/** The score is the court. Names stand on the paddles if all of them fit there, or else beside them, and the letters make room. */
+function renderLetters(ctx: Ctx, g: PongEngine, w: number, h: number) {
+  const c = wideCourt(w, h, g.width), over = g.phase === "over" && g.winner !== null, count = countdown(g);
+  ctx.save(); ctx.translate(c.x, c.y);
+  if (over) winners(ctx, g, c);
+  const all = SIDES.flatMap(side => g[side].paddles.map((p, i) => ({ name: p.name, len: g.zone(side, i)[2] * c.k })));
+  const on = all.every(p => widthOf(ctx, p.name, 48) <= p.len - 2 * LINE - 12), beside = on || over ? 0 : Math.max(...all.map(p => Math.min(NAME, widthOf(ctx, p.name, 48))));
+  if (count) giant(ctx, [String(count)], [c.w / 2], c.h / 2, c.w / 2, c.h * 0.8);
+  else {
+    const room = over ? c.w / 2 - 200 : scoreRoom(c, beside), at = c.w / 2 - GAP - room / 2;
+    giant(ctx, [String(g.left.score), String(g.right.score)], [at, c.w - at], over ? c.h * 0.32 : c.h / 2, room, over ? c.h * 0.46 : c.h * 0.84);
+  }
+  if (over) {
+    const [title, hint] = verdict(g);
+    write(ctx, title, c.w / 2, c.h * 0.74, 150, { align: "center", room: 1220 }); write(ctx, hint, c.w / 2, c.h * 0.74 + 100, 60, { align: "center", room: 1220 });
+  } else {
+    if (!count) middle(ctx, c, 28);
+    halves(ctx, g, c); if (!on) names(ctx, g, c, THICK, 48, NAME);
+    paddles(ctx, g, c, THICK); if (on) onPaddles(ctx, g, c);
+    ball(ctx, g, c);
+  }
+  ctx.restore();
+  ctx.fillStyle = INK; ctx.fillRect(0, c.y - LINE, w, LINE); ctx.fillRect(0, c.y + c.h, w, LINE);
+}
+/** The longest a name may be beside a paddle; sixteen letters fit. */
+const NAME = 470;
+/** Figures of the same size, each in the middle of its place `x`, as large as `room` and `tall` allow. */
+function giant(ctx: Ctx, texts: string[], x: number[], y: number, room: number, tall: number) {
+  ctx.font = face(100); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  const at = texts.map(t => ctx.measureText(t)), size = Math.min(...at.map(m => Math.min(room / (m.actualBoundingBoxLeft + m.actualBoundingBoxRight), tall / (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent))));
+  ctx.font = face(100 * size); ctx.lineJoin = "round"; ctx.lineWidth = 2 * LINE; ctx.strokeStyle = INK; ctx.fillStyle = PAPER;
+  texts.forEach((t, i) => {
+    const m = at[i], left = x[i] + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2 * size, base = y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 * size;
+    ctx.strokeText(t, left, base); ctx.fillText(t, left, base);
+  });
+}
+function onPaddles(ctx: Ctx, g: PongEngine, c: Court) {
+  for (const side of SIDES) g[side].paddles.forEach((p, i) => {
+    const b = paddleBox(g, side, i, c.k, THICK);
+    ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(-Math.PI / 2); write(ctx, p.name, 0, 17, 48, { align: "center" }); ctx.restore();
+  });
 }

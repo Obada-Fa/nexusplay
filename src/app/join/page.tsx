@@ -13,7 +13,7 @@ import { GAMES } from "@/lib/games";
 import { ordinal } from "@/lib/format";
 import { DashController } from "@/components/dash-phone";
 import { RhythmController } from "@/components/rhythm-phone";
-import { PaddleController } from "@/components/pong-phone";
+import { LookButton, PaddleController } from "@/components/pong-phone";
 import { TowerPhone, TowerStart } from "@/components/tower-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import { NoServer, useUnreachable } from "@/components/no-server";
@@ -767,6 +767,7 @@ function JoinForm() {
     return <div className={`np-unit ${look.shell} ${look.unit}`} data-np="phone" style={{ ["--me" as string]: joinedPlayer.color }}>
       <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onLeave={leave}
         onGive={id => getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: id })} onEvening={action => getSocket().emit("evening_turn", { roomCode: joinedRoom, action })}>
+        {main && !card && session?.gameName === "PongArena" && <LookButton roomCode={joinedRoom} disabled={!connected || session.paused} />}
         {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
       </PhoneBar>
       <div className={`${look.content} ${!tvAway && session?.gameName && !card ? look.dark : look.look}`} inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>

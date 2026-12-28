@@ -115,6 +115,8 @@ export interface ClientToServerEvents {
 
   // Pong paddle movement (controller → host)
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
+  /** Main remote, in PongArena: draw the court in the other look. */
+  pong_look: (payload: { roomCode: string }) => void;
 
   // Host tells server the game ended (back to gallery)
   game_ended: (payload: { roomCode: string }) => void;
@@ -187,6 +189,7 @@ export interface ServerToClientEvents {
 
   // Pong paddle movement relayed (server → host)
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
+  player_pong_look: (payload: Record<string, never>) => void;
 
   // Game ended (server → all players)
   game_ended: () => void;

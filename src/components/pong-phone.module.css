@@ -10,6 +10,9 @@
 .press svg { width: 96px; height: 96px; fill: currentColor; pointer-events: none; }
 .press[data-held="true"] { background: var(--np-ink); color: var(--np-paper); }
 
+/* In the bar: a frame, so that it reads as a button and not as a title. */
+.look { padding: 6px 12px; border: 3px solid currentColor; line-height: 1.1; }
+
 /* Waiting, and after a game. */
 .page { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 12px 24px 24px; overflow: auto; }
 .page > * { flex: none; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }

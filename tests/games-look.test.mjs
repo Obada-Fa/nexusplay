@@ -2,14 +2,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { io } from 'socket.io-client';
 import { GAMES } from '../src/lib/games.ts';
 import { GROUNDS, groundOf, HOT, INK, OFF, PAPER, TAB } from '../src/look/grounds.ts';
 import { fitted } from '../src/look/canvas.ts';
 import { DASH, DashEngine, touches } from '../src/lib/dash/engine.ts';
 import { courseWidth, headline, lanes, SCALE } from '../src/lib/dash/render.ts';
 import { PONG, PongEngine } from '../src/lib/pong/engine.ts';
-import { boxCourt, countdown, courtWidth, paddleBox, verdict } from '../src/lib/pong/render.ts';
+import { boxCourt, countdown, courtWidth, paddleBox, scoreRoom, verdict, wideCourt } from '../src/lib/pong/render.ts';
 import { phoneStatus } from '../src/lib/pong/phone.ts';
+import { otherLook, savedLook } from '../src/lib/pong/look.ts';
 import { heads, WORDS } from '../src/lib/rhythm/render.ts';
 
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -94,4 +97,30 @@ test('PongArena: the count before the first serve only, and the words after a ga
 test('PongArena: what left the TV is on the phone: how far the game goes, the queue, and who plays alone next', () => {
   const g = pong(7), on = g.left.paddles[0].id; assert.deepEqual(phoneStatus(g, 'p6').line, ['P4', 'P5', 'P6']); assert.equal(phoneStatus(g, 'p6').queue, 3); assert.equal(phoneStatus(g, on).target, 3); assert.equal(phoneStatus(g, on).turns, false);
   assert.equal(phoneStatus(pong(3), 'p0').turns, true); assert.equal(phoneStatus(pong(4), 'p0').turns, false); assert.equal(phoneStatus(pong(2), 'p0').target, 5);
+});
+test('PongArena, giant letters: the same court for the engine, clear of the room code, with room for the scores beside the longest names', () => {
+  for (const [W, H] of SCREENS) {
+    const k = Math.min(W / 1920, H / 1080), w = W / k, h = H / k, width = courtWidth(W, H), c = wideCourt(w, h, width);
+    assert.ok(Math.abs(c.w / c.h - width / PONG.height) < 1e-9); assert.ok(c.x >= 0 && c.x + c.w <= w + 1e-6 && c.y >= 94 - 1e-6 && c.y + c.h <= h - 10 + 1e-6, `${W} x ${H}`);
+    assert.ok(scoreRoom(c, 0) > 700); assert.ok(scoreRoom(c, 470) > 200, `${W} x ${H}: ${Math.round(scoreRoom(c, 470))}`);
+  }
+  assert.equal(otherLook('box'), 'letters'); assert.equal(otherLook('letters'), 'box'); assert.equal(savedLook(), 'box', 'the box, unless this screen remembers something else');
+});
+test('server: only the main remote changes the look, only in PongArena, and not while the game is paused', async () => {
+  const PORT = 3161, roomCode = '4321', server = spawn(process.execPath, ['server.js'], { env: { ...process.env, SOCKET_PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] }), all = [];
+  const once = (s, name) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(`Timeout ${name}`)), 3000); s.once(name, d => { clearTimeout(t); resolve(d); }); });
+  try {
+    await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', () => reject(new Error(`port ${PORT} in use?`))); });
+    const connect = async () => { const s = io(`http://localhost:${PORT}`, { transports: ['websocket'], reconnection: false }); all.push(s); await once(s, 'connect'); return s; };
+    const host = await connect(); let event = once(host, 'room_created'); host.emit('host_create_room', { roomCode }); await event;
+    const join = async () => { const s = await connect(); event = once(s, 'join_success'); s.emit('player_join', { roomCode, playerName: 'P' }); await event; return s; };
+    const main = await join(), guest = await join(); let looks = 0; host.on('player_pong_look', () => looks++);
+    const others = []; for (const s of [main, guest]) s.onAny(name => { if (name.includes('look')) others.push(name); });
+    const ask = async s => { looks = 0; s.emit('pong_look', { roomCode }); await new Promise(r => setTimeout(r, 120)); return looks; };
+    const play = async gameName => { event = once(main, 'game_started'); host.emit('game_started', { gameIndex: 0, gameName }); await event; };
+    assert.equal(await ask(main), 0, 'in the menu'); await play('Ghost House'); assert.equal(await ask(main), 0, 'in another game');
+    await play('PongArena'); assert.equal(await ask(main), 1); assert.equal(await ask(guest), 0, 'another phone');
+    main.emit('remote_command', { roomCode, action: 'menu' }); await new Promise(r => setTimeout(r, 120)); assert.equal(await ask(main), 0, 'paused');
+    assert.deepEqual(others, [], 'no phone hears of it');
+  } finally { for (const s of all) s.disconnect(); server.kill(); }
 });
