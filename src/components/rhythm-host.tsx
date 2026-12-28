@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getSocket, getSocketServerUrl } from "@/lib/socket";
+import { GROUNDS } from "@/look/grounds";
 import { takeSongs } from "@/lib/songs/tv";
 import { ordinal } from "@/lib/format";
 import { draw } from "@/lib/rhythm/render";
@@ -49,6 +50,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
     const tell = (id: string) => socket.emit("rhythm_status", show.status(id, id === leadRef.current));
     const songs = takeSongs(socket, show, getSocketServerUrl(), setComing);
     const canvas = canvasRef.current!;
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { rhythmShow: show });
     const resize = () => { const dpr = Math.min(window.devicePixelRatio || 1, 2, 2560 / Math.max(1, canvas.offsetWidth)); canvas.width = canvas.offsetWidth * dpr; canvas.height = canvas.offsetHeight * dpr; };
     resize();
     const frame = (now: number) => {
@@ -94,7 +96,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
   return <div className="absolute inset-0"
     onDragOver={e => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)}
     onDrop={e => { e.preventDefault(); setDropping(false); showRef.current?.addFiles([...e.dataTransfer.files]); }}>
-    <canvas ref={canvasRef} id="game-arena" className="w-full h-full" style={{ background: "#0b0e1f" }} />
+    <canvas ref={canvasRef} id="game-arena" className="w-full h-full" style={{ background: GROUNDS.rhythm }} />
     <input ref={pickRef} type="file" multiple hidden accept="audio/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac" onChange={e => { showRef.current?.addFiles([...e.target.files ?? []]); e.target.value = ""; }} />
     {s && <div className={styles.over} style={{ zoom }}>
       {s.screen === "songs" && <div className={styles.page}>

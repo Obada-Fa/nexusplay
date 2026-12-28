@@ -767,7 +767,7 @@ export default function HostPage() {
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} tone={activeGame && !paused ? "paper" : "ink"} inset={false} narrow={false} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} tone={activeGame && (activeGame !== "rhythm" || resting) && !paused ? "paper" : "ink"} inset={false} narrow={false} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}

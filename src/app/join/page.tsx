@@ -770,7 +770,7 @@ function JoinForm() {
     const turn = (action: VolumeAction) => { if (connected && main) getSocket().emit("sound_turn", { roomCode: joinedRoom, action }); };
     const card = session?.rules ? GAMES.find(g => g.name === session.gameName) : undefined;
     const lead = main ? null : session?.controllerName || "The first player";
-    return <div className={`np-unit ${look.shell} ${look.unit}`} data-np="phone">
+    return <div className={`np-unit ${look.shell} ${look.unit}`} data-np="phone" style={{ ["--me" as string]: joinedPlayer.color }}>
       <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onLeave={leave}
         onGive={id => getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: id })} onEvening={action => getSocket().emit("evening_turn", { roomCode: joinedRoom, action })}>
         {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}

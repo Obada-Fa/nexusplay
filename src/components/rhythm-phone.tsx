@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { ClockSync } from "@/lib/rhythm/clock";
-import { DIR_COLOR, VERDICT_COLOR } from "@/lib/rhythm/render";
+import { ARROW_PATH, DIR_COLOR, WORDS } from "@/lib/rhythm/render";
+import type { Verdict } from "@/lib/rhythm/engine";
 import { SwipeDetector } from "@/lib/rhythm/swipe";
 import { KEY_OF, useStayOnPage, useSwipeFingers } from "@/components/swipe-area";
 import { LEVELS } from "@/lib/rhythm/types";
@@ -105,12 +106,14 @@ function Pad({ player, roomCode, status, setup }: { player: Player; roomCode: st
   const { verdict, beats } = status, bad = verdict === "MISS" || verdict === "WRONG WAY";
   useEffect(() => { if (beats && bad) navigator.vibrate?.([18, 40, 18]); }, [beats, bad]);
 
-  return <div ref={area} className={styles.pad} style={{ ["--me" as string]: player.color }}>
-    <div className={styles.score}><b>{player.name}</b>{!setup && <strong>{status.score.toLocaleString("en-US")}</strong>}<span>{setup ? "" : LEVELS[status.level]}</span></div>
-    <div className={styles.middle}>
-      {status.countdown ? <em>{status.countdown}</em> : mark ? <div key={mark.n} className={styles.mark} style={{ color: DIR_COLOR[mark.dir] }}><Arrow dir={mark.dir} size={150} /></div> : <div className={styles.idle}><Arrow dir="up" size={110} /></div>}
-      <p className={styles.verdict} style={{ color: VERDICT_COLOR[verdict ?? ""] ?? "#fff" }}>{setup ? status.setUp ? "Thanks!" : !status.live ? "Get ready" : `${beats} of 8` : verdict ?? "Swipe anywhere"}</p>
+  const big = (dir: Dir, idle = false) => <svg viewBox="-60 -58 120 116" className={idle ? styles.idle : styles.mark} aria-hidden><path d={ARROW_PATH} transform={`rotate(${TURN[dir]})`} /></svg>;
+  // `data-paint`: the bar above gets the colour as well (look/phone.module.css), so the whole phone is the player's stripe on the TV.
+  return <div ref={area} className={styles.pad} data-paint style={{ background: player.color }}>
+    <div className={styles.score}><b>{setup ? player.name : `${player.name}, ${LEVELS[status.level]}`}</b>{!setup && <strong>{status.score.toLocaleString("en-US")}</strong>}</div>
+    <div className={styles.middle}>{status.countdown ? <em>{status.countdown}</em> : mark ? <Fragment key={mark.n}>{big(mark.dir)}</Fragment> : big("up", true)}</div>
+    <div className={styles.words}>
+      <p className={styles.verdict}>{setup ? status.setUp ? "Thanks!" : !status.live ? "Get ready" : `${beats} of 8` : verdict ? WORDS[verdict as Verdict] : "Swipe anywhere"}</p>
+      <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : status.setUp ? "The song starts from the main remote" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Eyes on the TV"}</p>
     </div>
-    <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : status.setUp ? "The song starts from the main remote" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Keep your eyes on the TV"}</p>
   </div>;
 }

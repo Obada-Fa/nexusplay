@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { GAMES } from '../src/lib/games.ts';
 import { GROUNDS, groundOf, HOT, INK, OFF, PAPER, TAB } from '../src/look/grounds.ts';
 import { fitted } from '../src/look/canvas.ts';
+import { heads, WORDS } from '../src/lib/rhythm/render.ts';
 
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -28,4 +29,11 @@ test('a name gets smaller down to 48, then it is cut off; whole letters only', (
   assert.deepEqual(fitted('Charlotte', 252, 64, width), { text: 'Charlotte', size: 56 });
   const cut = fitted('Maximilian-Alex', 240, 64, width); assert.equal(cut.size, 48); assert.match(cut.text, /^Maximilia…$/); assert.ok(width(cut.text, cut.size) <= 240);
   assert.equal(fitted('👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧', 30, 48, () => 99).text, '👩‍👩‍👧…');
+});
+
+test('ArrowJam: names beside the scores if every one fits, or else all of them above, so that no score ever covers a name', () => {
+  const four = heads(['Mia', 'Tobi', 'Juno', 'Pip'], 480, width); assert.equal(four.nameY, four.scoreY);
+  const long = heads(['Mia', 'Charlotte Sophie'], 480, width); assert.ok(long.scoreY - long.nameY >= 64); assert.ok(long.top > four.top); assert.equal(long.name, 412);
+  assert.ok(four.name + width('100,000', 64) <= 412, 'room for the highest score there is');
+  assert.equal(Object.keys(WORDS).length, 5);
 });

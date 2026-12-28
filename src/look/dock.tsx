@@ -39,9 +39,9 @@ export function Dock({ x, r, tab, gap = 22, edge = EDGE, label, text, tone = "ho
   </div>;
 }
 
-/** The mark: the same shape, small and without words. */
-export function Mark({ className }: { className?: string }) {
-  return <svg viewBox="30 86 332 232" className={className} role="img" aria-label="Nexus Play">
-    <Shape d={tabPath(45, 252, 202, 96, 220, 30)} x={252} y={202} r={96} tone="hot" outline={10} />
+/** The mark: the same shape, small and without words. `outline`: thicker where it stands over a game. */
+export function Mark({ className, outline = 10 }: { className?: string; outline?: number }) {
+  return <svg viewBox={outline > 10 ? "14 72 364 260" : "30 86 332 232"} className={className} role="img" aria-label="Nexus Play">
+    <Shape d={tabPath(45, 252, 202, 96, 220, 30)} x={252} y={202} r={96} tone="hot" outline={outline} />
   </svg>;
 }
