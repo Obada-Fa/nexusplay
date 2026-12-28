@@ -63,7 +63,7 @@ What is different:
 - Times for SlitherPlay and ArrowJam are fixed; the others come from simulated players, so yours will differ.
 - Tower Tumble: hold the phone sideways. With three, two play against one, and somebody else plays alone each time. Matches against the computer give no points. With five or more, winners stay and whoever waits comes in next. Alone: tap READY, then choose the computer's level.
 - Ghost House: whoever is the ghost keeps their phone hidden, it shows where the ghost is. The others look at the TV. Dim the room if you can: the picture is dark. With many people choose **Short** in the set-up (3 rounds at most).
-- WormBlitz: choose **2 worms** and **30 s** a turn. With 4 worms it takes twice as long. Play it last.
+- WormBlitz: leave the match on **Party** (2 worms, 25 s turns): about 6 to 9 minutes with four. **Classic** (4 worms, 45 s) takes much longer. Play it last.
 - Every finished game gives points, short or long. A game you stop gives none.
 
 ## If something goes wrong

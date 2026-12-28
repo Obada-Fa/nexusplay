@@ -321,7 +321,7 @@ export type WormsAction =
   | { kind: "weapon"; id: string }
   | { kind: "fuse"; value: number }
   | { kind: "ready" }
-  | { kind: "lobby"; what: "theme" | "worms" | "time" | "cpus"; dir: 1 | -1 };
+  | { kind: "lobby"; what: "theme" | "length" | "worms" | "time" | "cpus"; dir: 1 | -1 };
 
 // ─── Ghost House ────────────────────────────────────────────────────────────
 

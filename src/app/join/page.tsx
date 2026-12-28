@@ -330,7 +330,7 @@ function WormsController({ player, roomCode, status, main }: { player: Player; r
   if (!status) return shell(<>{header}<p className="text-sm text-white/60">Digging in…</p><div /></>);
 
   if (status.phase === "lobby") {
-    const row = (label: string, value: string, what: "theme" | "worms" | "time" | "cpus") => (
+    const row = (label: string, value: string, what: "theme" | "length" | "worms" | "time" | "cpus") => (
       <div className="worms-row flex items-center justify-between w-full rounded-2xl bg-white/[0.05] border border-white/10">
         <span className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
         <div className="flex items-center gap-2">
@@ -342,8 +342,8 @@ function WormsController({ player, roomCode, status, main }: { player: Player; r
     );
     if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">All 4 teams are taken. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line.</p></div><div /></>);
     if (main && status.isHost) {
-      const set = (id: "theme" | "worms" | "time" | "cpus", label: string, value: string) => ({ id, label, value, change: (dir: 1 | -1) => act({ kind: "lobby", what: id, dir }) });
-      return <SwipeSetup name="WormBlitz" head={<><i style={{ background: color }} />{player.name}</>} rows={[set("theme", "Map", status.theme), set("worms", "Worms", `${status.wormsPer} per team`), set("time", "Turn", `${status.turnTime} seconds`), set("cpus", "CPU teams", status.cpus ? String(status.cpus) : "none")]}>
+      const set = (id: "theme" | "length" | "worms" | "time" | "cpus", label: string, value: string) => ({ id, label, value, change: (dir: 1 | -1) => act({ kind: "lobby", what: id, dir }) });
+      return <SwipeSetup name="WormBlitz" head={<><i style={{ background: color }} />{player.name}</>} rows={[set("theme", "Map", status.theme), set("length", "Match", status.length === "party" ? "Party" : "Classic"), set("worms", "Worms", `${status.wormsPer} per team`), set("time", "Turn", `${status.turnTime} seconds`), set("cpus", "CPU teams", status.cpus ? String(status.cpus) : "none")]}>
         <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "Ready for war"}</button>
       </SwipeSetup>;
     }
@@ -354,6 +354,7 @@ function WormsController({ player, roomCode, status, main }: { player: Player; r
         <h1 className="text-3xl font-black" style={{ color: "#ffc4d8" }}>Worm<span style={{ color: "#ffd23f" }}>Blitz</span></h1>
         <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The main remote sets up the battle."}</p>
         {row("MAP", status.theme, "theme")}
+        {row("MATCH", status.length === "party" ? "Party" : "Classic", "length")}
         {row("WORMS", `${status.wormsPer} per team`, "worms")}
         {row("TURN", `${status.turnTime} seconds`, "time")}
         {row("CPU TEAMS", status.cpus ? String(status.cpus) : "none", "cpus")}

@@ -555,7 +555,7 @@ io.on("connection", (socket) => {
       || (action.kind === "weapon" && typeof action.id === "string" && action.id.length < 20)
       || (action.kind === "fuse" && Number.isInteger(action.value) && action.value >= 1 && action.value <= 5)
       || action.kind === "ready"
-      || (action.kind === "lobby" && ["theme", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1));
+      || (action.kind === "lobby" && ["theme", "length", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1));
     if (!valid) return;
     io.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.data.playerId, action });
   });

@@ -377,6 +377,7 @@ export default function HostPage() {
       else if (action.kind === "fuse") g.setFuse(playerId, action.value);
       else if (action.kind === "ready") g.toggleReady(playerId);
       else if (lead && action.what === "theme") g.setTheme(g.theme + action.dir);
+      else if (lead && action.what === "length") g.cycleLength();
       else if (lead && action.what === "worms") g.cycleWorms(action.dir);
       else if (lead && action.what === "time") g.cycleTime(action.dir);
       else if (lead && action.what === "cpus") g.setCpus(g.cpus + action.dir);
@@ -633,6 +634,7 @@ export default function HostPage() {
         if (!down) return;
         if (k === "ArrowLeft") game.setTheme(game.theme - 1);
         else if (k === "ArrowRight") game.setTheme(game.theme + 1);
+        else if (k === "l" || k === "L") game.cycleLength();
         else if (k === "ArrowUp") game.cycleWorms(1);
         else if (k === "ArrowDown") game.cycleWorms(-1);
         else if (k === "t" || k === "T") game.cycleTime(1);
@@ -907,6 +909,7 @@ function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: strin
             ))}
           </div>
           <div className="worms-settings">
+            <div><span>MATCH</span><div><button className="wide" onClick={() => g()?.cycleLength()}>{h.length === "party" ? "PARTY" : "CLASSIC"}</button></div></div>
             <div><span>WORMS / TEAM</span><div><button onClick={() => g()?.cycleWorms(-1)}>‹</button><b>{h.wormsPer}</b><button onClick={() => g()?.cycleWorms(1)}>›</button></div></div>
             <div><span>TURN TIME</span><div><button onClick={() => g()?.cycleTime(-1)}>‹</button><b>{h.turnTime}s</b><button onClick={() => g()?.cycleTime(1)}>›</button></div></div>
             <div><span>CPU TEAMS</span><div><button onClick={() => g()?.setCpus(h.cpus - 1)}>‹</button><b>{h.cpus}</b><button onClick={() => g()?.setCpus(h.cpus + 1)}>›</button></div></div>

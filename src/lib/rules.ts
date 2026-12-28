@@ -23,7 +23,7 @@ export const RULES: Record<string, Rules> = {
     left: "Drag to walk", right: "Tap to ram",
   },
   worms: {
-    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins."],
+    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins. Party is short."],
     left: "Walk and aim", right: "Hold, then let go",
   },
   rhythm: {
