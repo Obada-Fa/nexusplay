@@ -12,9 +12,11 @@
 @keyframes held { 0%, 14%, 82%, 100% { filter: none; } 18%, 78% { filter: brightness(1.35); } }
 .fill { animation: fill 2.6s linear infinite; }
 @keyframes fill { 0%, 18% { stroke-dashoffset: 100; opacity: 1; } 78% { stroke-dashoffset: 0; opacity: 1; } 84%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-.first { animation: turns 2.4s ease-in-out infinite; }
-.second { animation: turns 2.4s ease-in-out -1.2s infinite; }
-@keyframes turns { 0%, 42% { transform: none; filter: brightness(1.35); } 52%, 92% { transform: translateY(8px); filter: brightness(.75); } 100% { transform: none; filter: brightness(1.35); } }
+/* The button under the thumb is dark, like on the phone. */
+.upper rect { animation: turns 2.4s linear infinite; } .upper path { animation: sign 2.4s linear infinite; }
+.lower rect { animation: turns 2.4s linear -1.2s infinite; } .lower path { animation: sign 2.4s linear -1.2s infinite; }
+@keyframes turns { 0%, 42% { fill: var(--np-ink); } 50%, 92% { fill: var(--np-paper); } 100% { fill: var(--np-ink); } }
+@keyframes sign { 0%, 42% { fill: var(--np-paper); } 50%, 92% { fill: var(--np-ink); } 100% { fill: var(--np-paper); } }
 .between { animation: between 2.4s ease-in-out infinite; }
 @keyframes between { 0%, 42%, 100% { transform: none; } 52%, 92% { transform: translate(0, 84px); } }
 .swipe { animation: swipe 2.8s ease-in-out infinite; }

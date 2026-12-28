@@ -581,13 +581,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   // ── Pong ──────────────────────────────────────────────────────────────
   if (gameName === "PongArena") {
-    return (
-      <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
-        {header}
-        <PaddleController color={player.color} roomCode={roomCode} status={pongStatus} />
-        <div />
-      </div>
-    );
+    return <PaddleController player={player} roomCode={roomCode} status={pongStatus} />;
   }
 
   // ── ArrowJam ──────────────────────────────────────────────────────────

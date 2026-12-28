@@ -1,11 +1,11 @@
 /**
- * The games in the look of the console: each has one background colour of its own, so you know from the doorway what is
- * being played. They fill the whole screen, with the mark and the room code in the corner (tv-corner.tsx).
+ * The games in the look of the console: each has one background colour, so you know from the doorway what may be being
+ * played. They fill the whole screen, with the mark and the room code in the corner (tv-corner.tsx).
  * A game that isn't here keeps the bar above it and its own look.
  */
 export const GROUNDS: Record<string, string> = {
   dash: "#ffdb2e",   // yellow
-  pong: "#c3b1ff",   // lilac
+  pong: "#ffdb2e",   // the same yellow: a court looks nothing like lanes
   rhythm: "#ff9cc2", // pink; while playing, every player is a stripe in their own colour
 };
 export const groundOf = (game: string | undefined | null) => game ? GROUNDS[game] : undefined;
