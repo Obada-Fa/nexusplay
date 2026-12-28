@@ -11,7 +11,9 @@ import { FpsReadout } from "@/components/fps-readout";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
+import { groundOf, PAPER, TAB } from "@/look/grounds";
 import { TvBar } from "@/look/tv-bar";
+import { TvCorner } from "@/look/tv-corner";
 import { TvMoved, TvPause } from "@/look/tv-pause";
 import { TvRules } from "@/look/tv-rules";
 import { TvHome } from "@/look/tv-home";
@@ -487,6 +489,7 @@ export default function HostPage() {
     for (const id of awayRef.current) { pong?.setAway(id, true); dash?.setAway(id, true); }
     if (pong) pong.onSound = sound.play;
     if (dash) dash.onSound = sound.play;
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { pongGame: pong, dashGame: dash });
     pong?.start();
     if (dash) dash.best = dashBestRef.current;
     pongRef.current = pong; dashRef.current = dash;
@@ -754,34 +757,37 @@ export default function HostPage() {
   const home = activeGame === null && card === null, join = useJoinLink(roomCode, inviting || home);
   const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
+  const ground = groundOf(activeGame ?? (card === null ? null : GAMES[card].id));
+
   return (
-    <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} zoom={hudZoom} />}
+    <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden" style={ground ? { ["--np-ground" as string]: ground, ...(ground === TAB && { ["--np-tab" as string]: PAPER }) } : undefined}>
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : 53 * hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
       {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} tone={activeGame && !paused ? "paper" : "ink"} inset={false} narrow={false} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && !ground && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (
         <div className="flex-1 relative bg-black" inert={Boolean(session?.paused)}>
           {/* CRT frame */}
-          {activeGame !== "blocks" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
+          {!ground && activeGame !== "blocks" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
             <canvas
               ref={canvasRef}
               id="game-arena"
-              className="w-full h-full rounded-2xl"
-              style={{ background: "#0a0a14" }}
+              className={ground ? "w-full h-full" : "w-full h-full rounded-2xl"}
+              style={{ background: ground ?? "#0a0a14" }}
             />
           </div>}
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          {!ground && <div className="absolute bottom-4 left-6 z-30">
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -790,13 +796,7 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "hidden" : "flex flex-col items-end gap-2"}>
-              <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
-                {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
-              </span>
-
-            </div>
-          </div>
+          </div>}
 
           {activeGame === "polarbash" && polarHud && (() => {
             const h = polarHud, stage = STAGES[h.stage];
@@ -883,7 +883,7 @@ export default function HostPage() {
           </div>
         </div>
       ) : card !== null && (
-        <TvRules game={GAMES[card]} players={playerCount} held={paused} onDone={endCard} />
+        <TvRules game={GAMES[card]} players={playerCount} held={paused} bar={!ground} onDone={endCard} />
       )}
     </main>
   );

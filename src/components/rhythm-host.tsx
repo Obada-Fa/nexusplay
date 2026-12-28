@@ -91,14 +91,14 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
   const ended = snap?.screen === "results";
   useEffect(() => { if (ended) sound.play("win"); }, [ended]);
   const s = snap, first = s?.rows.filter(r => r.place === 1) ?? [];
-  return <div className="absolute inset-0 p-4"
+  return <div className="absolute inset-0"
     onDragOver={e => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)}
     onDrop={e => { e.preventDefault(); setDropping(false); showRef.current?.addFiles([...e.dataTransfer.files]); }}>
-    <canvas ref={canvasRef} id="game-arena" className="w-full h-full rounded-2xl" style={{ background: "#0b0e1f" }} />
+    <canvas ref={canvasRef} id="game-arena" className="w-full h-full" style={{ background: "#0b0e1f" }} />
     <input ref={pickRef} type="file" multiple hidden accept="audio/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac" onChange={e => { showRef.current?.addFiles([...e.target.files ?? []]); e.target.value = ""; }} />
     {s && <div className={styles.over} style={{ zoom }}>
       {s.screen === "songs" && <div className={styles.page}>
-        <header><h1>Arrow<span>Jam</span></h1><p>Swipe the arrows on your phone, in time with the music.</p><div className={styles.room}>Join <strong>{roomCode}</strong></div></header>
+        <header><h1>Arrow<span>Jam</span></h1><p>Swipe the arrows on your phone, in time with the music.</p></header>
         <div className={styles.columns}>
           <section><h2>Songs</h2>
             {s.mine.count > 0 && <p className={styles.mine}><b>Your music: {s.mine.count} {s.mine.count > 1 ? "songs" : "song"}, {s.mine.space} in this browser</b>{s.mine.loose > 0 ? <em>{s.mine.loose === s.mine.count ? "Gone" : `${s.mine.loose} of them will be gone`} when this page closes. {s.mine.why}</em> : !s.mine.promised && <span>Keep your own copies: a private window or a full disk can clear these</span>}</p>}
@@ -128,7 +128,7 @@ export function RhythmHost({ players, away, session, epoch, roomCode, zoom, onRe
       {s.screen === "fix" && <div className={styles.side}><h2>{s.song}</h2><p>{s.fix.taps ? `Keep tapping: ${s.fix.taps}` : `${s.fix.bpm} beats a minute${s.fix.shift ? ` · arrows ${Math.abs(s.fix.shift)} ms ${s.fix.shift < 0 ? "earlier" : "later"}` : ""}`}</p>{list(s.items, 0)}</div>}
 
       {s.screen === "results" && <div className={styles.page}>
-        <header><h1>{first.length && s.rows.length > 1 ? `${first.map(r => r.name).join(" & ")} ${first.length > 1 ? "win" : "wins"}!` : s.rows[0]?.record ? "New best!" : "Well done!"}</h1><p>{s.song}</p><div className={styles.room}>Join <strong>{roomCode}</strong></div></header>
+        <header><h1>{first.length && s.rows.length > 1 ? `${first.map(r => r.name).join(" & ")} ${first.length > 1 ? "win" : "wins"}!` : s.rows[0]?.record ? "New best!" : "Well done!"}</h1><p>{s.song}</p></header>
         <div className={styles.columns}>
           <section><ol className={styles.results}>{s.rows.map(r => <li key={r.id} style={{ borderColor: r.color }}>
             <em>{ordinal(r.place)}</em><div><b style={{ color: r.color }}>{r.name}</b><span>{LEVELS[r.level]} · {Math.round(r.accuracy * 100)}% · {r.best} in a row{r.record && s.rows.length > 1 ? " · best score yet" : ""}</span></div><strong>{r.score.toLocaleString("en-US")}</strong>

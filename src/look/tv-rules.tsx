@@ -9,8 +9,8 @@ import { Hands } from "./hands";
 import { u } from "./tv-parts";
 import styles from "./tv.module.css";
 
-/** Before a game. Leaves by itself; `held` stops the clock while the menu is open. The bottom right corner stays free for the QR code. */
-export function TvRules({ game, players, held, onDone }: { game: GameInfo; players: number; held: boolean; onDone: (skipped: boolean) => void }) {
+/** Before a game. Leaves by itself; `held` stops the clock while the menu is open. `bar`: there is one above it. The bottom right corner stays free for the QR code. */
+export function TvRules({ game, players, held, bar, onDone }: { game: GameInfo; players: number; held: boolean; bar: boolean; onDone: (skipped: boolean) => void }) {
   const [left, setLeft] = useState(RULES_SECONDS), heldRef = useRef(held), done = useRef(onDone);
   useEffect(() => { heldRef.current = held; done.current = onDone; }, [held, onDone]);
   useEffect(() => {
@@ -25,7 +25,7 @@ export function TvRules({ game, players, held, onDone }: { game: GameInfo; playe
     window.addEventListener("keydown", key);
     return () => { clearInterval(timer); window.removeEventListener("keydown", key); };
   }, []);
-  return <section className={`np-unit ${styles.home} ${styles.under}`} aria-label={`How to play ${game.name}`} onClick={() => { if (!held) onDone(true); }}>
+  return <section className={`np-unit ${styles.home} ${bar ? styles.under : ""}`} aria-label={`How to play ${game.name}`} onClick={() => { if (!held) onDone(true); }}>
     <div className={styles.view}>
       <div className={styles.dock} style={{ top: u(50) }}><Dock x={850} r={190} tab={270} text={120} label={game.name}><span className={styles.symbol}><GameSymbol id={game.id} name={game.name} /></span></Dock></div>
       <ul className={styles.lines}>{RULES[game.id].lines(players).map(line => <li key={line}>{line}</li>)}</ul>
