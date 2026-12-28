@@ -55,7 +55,7 @@ What is different:
 | 3. PongArena | 1–4 min with two, 1 min with 3–4 | 3. ArrowJam (4) | 1½ min a song |
 | 4. ArrowJam | 1½ min a song | 4. PongArena (4) | under 1 min |
 | 5. PolarBash | 2–5 min | 5. PolarBash (4) | 2–5 min |
-| 6. WormBlitz | 3–10 min, 4 teams 7–20 min | 6. WormBlitz (4) | 7–20 min |
+| 6. WormBlitz | 3–5 min, 4 teams 5–9 min | 6. WormBlitz (4) | 5–9 min |
 | 7. Tower Tumble | 3–8 min | 7. Tower Tumble (4) | 3–8 min |
 | 8. Ghost House | 2–6 min | 8. Ghost House (all) | 5–15 min, short 3–6 min |
 
