@@ -33,8 +33,8 @@ import { createSnake, SlitherEngine } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
 import { PongEngine, PONG } from "@/lib/pong/engine";
 import { renderPong } from "@/lib/pong/render";
-import { DashEngine, DASH } from "@/lib/dash/engine";
-import { renderDash } from "@/lib/dash/render";
+import { DashEngine } from "@/lib/dash/engine";
+import { courseWidth, renderDash } from "@/lib/dash/render";
 import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
@@ -498,9 +498,9 @@ export default function HostPage() {
       animFrameRef.current = requestAnimationFrame(frame);
       const canvas = canvasRef.current, ctx = canvas?.getContext("2d");
       if (pausedRef.current || !canvas || !ctx || canvas.height < 100) { last = 0; acc = 0; return; }
-      const width = canvas.width / canvas.height * (pong ? PONG.height : DASH.height);
+      const width = canvas.width / canvas.height * PONG.height;
       if (pong && Math.abs(pong.width - width) > 1) pong.resize(width);
-      if (dash) dash.width = width;
+      if (dash) dash.width = courseWidth(canvas.width, canvas.height);
       acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
       last = ts;
       while (acc >= 1 / 60) { pong?.step(); dash?.step(); acc -= 1 / 60; }
@@ -767,7 +767,7 @@ export default function HostPage() {
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} tone={activeGame && (activeGame !== "rhythm" || resting) && !paused ? "paper" : "ink"} inset={false} narrow={false} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} tone={activeGame && (activeGame === "rhythm" ? resting : activeGame === "pong") && !paused ? "paper" : "ink"} inset={false} narrow={false} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
