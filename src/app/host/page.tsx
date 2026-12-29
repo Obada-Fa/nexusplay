@@ -42,10 +42,10 @@ import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
 import { WormsEngine, RULES as WORMS_RULES, type Key as WormsKey, type WormsSnapshot } from "@/lib/worms/engine";
+import { WormsTv } from "@/components/worms-tv";
 import { WormsRenderer } from "@/lib/worms/render";
 import { WormsAudio } from "@/lib/worms/audio";
-import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
-import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
+import { WEAPONS } from "@/lib/worms/weapons";
 import { DotsHost } from "@/components/dots/dots-host";
 import { GhostHost } from "@/components/ghost/ghost-host";
 import { BlocksHost, forgetBest } from "@/components/blocks/blocks-host";
@@ -779,7 +779,7 @@ export default function HostPage() {
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
@@ -796,6 +796,7 @@ export default function HostPage() {
               style={{ background: ground ?? "#0a0a14" }}
             />
             {activeGame === "snake" && snakeHud.phase === "finished" && <SlitherResults rows={snakeHud.rows} again={snakeHud.again} onAgain={slitherAgain} />}
+            {activeGame === "worms" && wormsHud && <WormsTv h={wormsHud} roomCode={roomCode} game={wormsRef} />}
           </div>}
 
           {/* Game HUD overlay */}
@@ -869,7 +870,6 @@ export default function HostPage() {
             );
           })()}
 
-          {activeGame === "worms" && wormsHud && <WormsHudView h={wormsHud} roomCode={roomCode} game={wormsRef} />}
 
           </div>
         </div>
@@ -877,91 +877,5 @@ export default function HostPage() {
         <TvRules game={GAMES[card]} players={playerCount} held={paused} bar={!ground} onDone={endCard} />
       )}
     </main>
-  );
-}
-
-// ─── WormBlitz HUD ─────────────────────────────────────────────────────────
-function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: string; game: React.RefObject<WormsEngine | null> }) {
-  const theme = WORMS_THEMES[h.theme];
-  const team = h.teams[h.current];
-  const g = () => game.current;
-  if (h.phase === "lobby") {
-    const seated = h.humans.filter(x => x.seated);
-    return (
-      <div className="worms-overlay">
-        <div className="worms-modal">
-          <span className="worms-eyebrow">NEXUS ORIGINAL · TURN-BASED ARTILLERY</span>
-          <h2 className="worms-logo">Worm<span>Blitz</span></h2>
-          <div className="worms-themes">
-            {WORMS_THEMES.map((t, i) => (
-              <button key={t.id} className={i === h.theme ? "on" : ""} onClick={() => g()?.setTheme(i)} style={{ background: `linear-gradient(180deg, ${t.sky[0]}, ${t.sky[2]} 70%, ${t.water[1]} 70%)` }}>
-                <b>{t.name}</b><span>{t.blurb}</span>
-              </button>
-            ))}
-          </div>
-          <div className="worms-settings">
-            <div><span>MATCH</span><div><button className="wide" onClick={() => g()?.cycleLength()}>{h.length === "party" ? "PARTY" : "CLASSIC"}</button></div></div>
-            <div><span>WORMS / TEAM</span><div><button onClick={() => g()?.cycleWorms(-1)}>‹</button><b>{h.wormsPer}</b><button onClick={() => g()?.cycleWorms(1)}>›</button></div></div>
-            <div><span>TURN TIME</span><div><button onClick={() => g()?.cycleTime(-1)}>‹</button><b>{h.turnTime}s</b><button onClick={() => g()?.cycleTime(1)}>›</button></div></div>
-            <div><span>CPU TEAMS</span><div><button onClick={() => g()?.setCpus(h.cpus - 1)}>‹</button><b>{h.cpus}</b><button onClick={() => g()?.setCpus(h.cpus + 1)}>›</button></div></div>
-            <div><span>KEYBOARD TEAM</span><div><button className="wide" onClick={() => g()?.setKeyboard(!h.keyboard)}>{h.keyboard ? "ON" : "OFF"}</button></div></div>
-          </div>
-          <div className="worms-roster">
-            {seated.map(p => <div key={p.id} style={{ borderColor: p.color }}><i style={{ background: p.color }} /><b>{p.name}</b><em className={p.ready ? "ok" : ""}>{p.ready ? "READY" : "picking…"}</em></div>)}
-            {h.keyboard && <div style={{ borderColor: "#ffffff55" }}><i style={{ background: "#fff" }} /><b>Keyboard</b><em className="ok">HOST</em></div>}
-            {Array.from({ length: h.cpus }, (_, i) => <div key={i} style={{ borderColor: "#ffffff22" }}><i style={{ background: "#888" }} /><b>CPU {i + 1}</b><em>BOT</em></div>)}
-          </div>
-          {h.next.length > 0 && <p>Next battle: {h.next.join(", ")}</p>}
-          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse</p>
-          <button className="worms-go" disabled={h.teamCount < 2} onClick={() => g()?.startMatch()}>Deploy {h.teamCount} teams ↵</button>
-        </div>
-      </div>
-    );
-  }
-  const wind = Math.round(h.wind * 100);
-  const maxHp = Math.max(...h.teams.map(t => t.max));
-  const weapon = WEAPON[h.weapon];
-  const ammo = h.ammo[h.weapon];
-  return (
-    <>
-      <div className="worms-top">
-        <div><span className="worms-eyebrow">WORMBLITZ · ROUND {h.round}{h.suddenDeath ? " · SUDDEN DEATH" : ""}</span><h1>{theme.name}</h1></div>
-        {team && <div className="worms-turn" style={{ ["--tc" as string]: team.color }}>
-          <div className={`worms-timer ${h.timer <= 5 && !h.retreat ? "hot" : ""} ${h.retreat ? "retreat" : ""}`}><strong>{h.phase === "turn" || h.phase === "retreat" ? h.timer : "–"}</strong><span>{h.retreat ? "RUN!" : "SEC"}</span></div>
-          <div className="worms-who"><b>{team.name}</b><span>{h.wormName}</span></div>
-          <div className="worms-wind"><span>WIND</span><div className="worms-wind-bar"><i className={wind < 0 ? "l" : "r"} style={{ width: `${Math.abs(wind) / 2}%` }} /></div><em>{wind === 0 ? "calm" : `${Math.abs(wind)} ${wind < 0 ? "◀" : "▶"}`}</em></div>
-        </div>}
-        <div className="worms-room"><span>JOIN</span><strong>{roomCode}</strong></div>
-      </div>
-      <div className="worms-feed">{h.feed.map((f, i) => <div key={`${f.text}-${i}`} style={{ borderColor: f.color }}>{f.text}</div>)}</div>
-      <div className="worms-teams">
-        {h.teams.map(t => (
-          <div key={t.idx} className={`${t.idx === h.current ? "on" : ""} ${t.alive ? "" : "out"}`}>
-            <b style={{ color: t.color }}>{t.name}</b>
-            <div className="worms-hpbar"><i style={{ width: `${(t.hp / maxHp) * 100}%`, background: t.color }} /></div>
-            <em>{t.hp}</em>
-          </div>
-        ))}
-      </div>
-      {team && h.phase !== "gameover" && <div className="worms-arsenal" style={{ ["--tc" as string]: team.color }}>
-        <div className="worms-current"><span className="icon">{weapon.icon}</span><div><b>{weapon.name}</b><span>{ammo < 0 ? "∞" : `×${ammo}`}{weapon.fuse ? ` · ${h.fuse}s fuse` : ""}{h.weapon === "shotgun" && h.shotsLeft ? " · 1 shot left" : ""}{h.jet > 0 ? ` · fuel ${h.jet.toFixed(1)}` : ""}</span></div></div>
-        <div className="worms-tray">
-          {WEAPONS.map(w => <i key={w.id} title={w.name} className={`${w.id === h.weapon ? "on" : ""} ${h.ammo[w.id] === 0 || w.delay >= h.round ? "off" : ""}`}>{w.icon}{h.ammo[w.id] > 0 && <sub>{h.ammo[w.id]}</sub>}{w.delay >= h.round && <sub>R{w.delay + 1}</sub>}</i>)}
-        </div>
-        {team.kind === "keyboard" && <p className="worms-hint">{h.targeting ? "Arrows move the cursor · SPACE to confirm" : weapon.hint}</p>}
-      </div>}
-      {h.banner && h.phase !== "gameover" && <div className="worms-banner" key={h.banner} style={{ color: h.bannerColor }}><strong>{h.banner}</strong></div>}
-      {h.phase === "gameover" && <div className="worms-overlay">
-        <div className="worms-modal">
-          <span className="worms-eyebrow">BATTLE OVER</span>
-          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} ${h.teams[h.winner].kind === "cpu" ? "win" : "wins"}!` : "Mutual destruction!"}</h2>
-          <div className="worms-podium">
-            {[...h.teams].sort((a, b) => b.alive - a.alive || b.hp - a.hp || b.kills - a.kills).map(t => <div key={t.idx}><b style={{ color: t.color }}>{t.name}</b><span>{t.alive} alive · {t.kills} kill{t.kills === 1 ? "" : "s"} · {t.dealt} dmg</span></div>)}
-          </div>
-          {h.next.length > 0 && <p>The winner stays. Next in: {h.next.join(", ")}.</p>}
-          <button className="worms-go" disabled={!h.canRematch} onClick={() => g()?.toLobby()}>Back to the war room ↵</button>
-        </div>
-      </div>}
-    </>
   );
 }

@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
-import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, WormsAction, WormsKey, RhythmStatus } from "@/types/socket";
+import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, RhythmStatus } from "@/types/socket";
 import { BlocksPhone } from "@/components/blocks/blocks-phone";
 import { DotsPhone } from "@/components/dots/dots-phone";
 import { GhostPhone } from "@/components/ghost/ghost-phone";
-import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
+import { WormsPhone } from "@/components/worms-phone";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { GAMES } from "@/lib/games";
 import { DashController } from "@/components/dash-phone";
@@ -167,175 +167,6 @@ function emitPolar(roomCode: string, action: { kind: "ready" } | { kind: "class"
   getSocket().emit("polar_action", { roomCode, action });
 }
 
-// ─── WormBlitz Controller ───────────────────────────────────────────────────
-function HoldButton({ k, roomCode, className, children, style }: { k: WormsKey; roomCode: string; className?: string; children: React.ReactNode; style?: React.CSSProperties }) {
-  const [held, setHeld] = useState(false);
-  const send = (down: boolean) => { getSocket().emit("worms_input", { roomCode, action: { kind: "key", key: k, down } }); setHeld(down); };
-  return (
-    <button className={`${className ?? ""} ${held ? "held" : ""}`} style={style} onContextMenu={e => e.preventDefault()}
-      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); send(true); navigator.vibrate?.(10); }}
-      onPointerUp={() => held && send(false)} onPointerCancel={() => held && send(false)} onLostPointerCapture={() => held && send(false)}>
-      {children}
-    </button>
-  );
-}
-
-function WormsController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: WormsStatus | null; main: boolean }) {
-  const [sheet, setSheet] = useState(false);
-  const act = useCallback((action: WormsAction) => getSocket().emit("worms_input", { roomCode, action }), [roomCode]);
-  useEffect(() => {
-    const release = () => { for (const key of ["left", "right", "up", "down", "fire", "jump", "backflip"] as WormsKey[]) act({ kind: "key", key, down: false }); };
-    window.addEventListener("blur", release);
-    document.addEventListener("visibilitychange", release);
-    return () => { release(); window.removeEventListener("blur", release); document.removeEventListener("visibilitychange", release); };
-  }, [act]);
-
-  const color = status?.color ?? player.color;
-  const shell = (children: React.ReactNode) => (
-    <div className="worms-phone h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-5 px-4 select-none touch-none overscroll-none" style={{ ["--tc" as string]: color }}>{children}</div>
-  );
-  const header = (
-    <div className="worms-pill flex items-center gap-2 rounded-full border border-white/10 bg-black/30">
-      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
-      <span className="font-bold text-sm">{status?.teamName || player.name}</span>
-      {status && status.phase !== "lobby" && status.seated && <span className="text-[11px] font-mono text-white/60">{status.myHp} HP</span>}
-    </div>
-  );
-  const teamBars = status && (
-    <div className="w-full max-w-[360px] grid gap-1.5">
-      {status.teams.map(t => (
-        <div key={t.name} className="grid grid-cols-[90px_1fr_34px] items-center gap-2 text-[11px] font-bold" style={{ opacity: t.alive ? 1 : 0.35 }}>
-          <span className="truncate" style={{ color: t.color }}>{t.name}</span>
-          <div className="h-2 rounded bg-white/10 overflow-hidden"><div className="h-full rounded" style={{ width: `${Math.min(100, (t.hp / Math.max(1, t.max)) * 100)}%`, background: t.color }} /></div>
-          <span className="text-right font-mono">{t.hp}</span>
-        </div>
-      ))}
-    </div>
-  );
-
-  if (!status) return shell(<>{header}<p className="text-sm text-white/60">Digging in…</p><div /></>);
-
-  if (status.phase === "lobby") {
-    const row = (label: string, value: string, what: "theme" | "length" | "worms" | "time" | "cpus") => (
-      <div className="worms-row flex items-center justify-between w-full rounded-2xl bg-white/[0.05] border border-white/10">
-        <span className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70">{label}</span>
-        <div className="flex items-center gap-2">
-          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: -1 })}>‹</button>}
-          <b className="min-w-[110px] text-center text-sm">{value}</b>
-          {status.isHost && <button className="w-11 h-11 rounded-full bg-white/10" onClick={() => act({ kind: "lobby", what, dir: 1 })}>›</button>}
-        </div>
-      </div>
-    );
-    if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-5xl mb-3">🪱</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">All 4 teams are taken. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line.</p></div><div /></>);
-    if (main && status.isHost) {
-      const set = (id: "theme" | "length" | "worms" | "time" | "cpus", label: string, value: string) => ({ id, label, value, change: (dir: 1 | -1) => act({ kind: "lobby", what: id, dir }) });
-      return <SwipeSetup name="WormBlitz" head={<><i style={{ background: color }} />{player.name}</>} rows={[set("theme", "Map", status.theme), set("length", "Match", status.length === "party" ? "Party" : "Classic"), set("worms", "Worms", `${status.wormsPer} per team`), set("time", "Turn", `${status.turnTime} seconds`), set("cpus", "CPU teams", status.cpus ? String(status.cpus) : "none")]}>
-        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "Ready for war"}</button>
-      </SwipeSetup>;
-    }
-    return shell(<>
-      {header}
-      <div className="worms-lobby w-full max-w-[360px] flex flex-col items-center gap-2">
-        <p className="text-5xl worms-mascot">🪱</p>
-        <h1 className="text-3xl font-black" style={{ color: "#ffc4d8" }}>Worm<span style={{ color: "#ffd23f" }}>Blitz</span></h1>
-        <p className="text-[11px] text-white/60 mb-2">{status.isHost ? "You're the war chief — set up the battle." : "The main remote sets up the battle."}</p>
-        {row("MAP", status.theme, "theme")}
-        {row("MATCH", status.length === "party" ? "Party" : "Classic", "length")}
-        {row("WORMS", `${status.wormsPer} per team`, "worms")}
-        {row("TURN", `${status.turnTime} seconds`, "time")}
-        {row("CPU TEAMS", status.cpus ? String(status.cpus) : "none", "cpus")}
-      </div>
-      <button onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase tracking-wider" style={status.ready ? { background: "#7dffb0", color: "#062a16" } : { background: color, color: "#140a10" }}>
-        {status.ready ? "Ready ✓ (tap to cancel)" : "Ready for war"}
-      </button>
-    </>);
-  }
-
-  if (status.phase === "gameover") {
-    return shell(<>
-      {header}
-      <div className="text-center">
-        <p className="text-[11px] font-mono tracking-[0.2em] text-pink-200/70 mb-2">BATTLE OVER</p>
-        <h1 className="text-4xl font-black" style={{ color: status.isWinner ? "#ffd23f" : "#fff" }}>{status.isWinner ? "Victory! 🏆" : status.winner ? `${status.winner} won` : "Nobody survived"}</h1>
-      </div>
-      {teamBars}
-      <button disabled={!status.canRematch} onClick={() => act({ kind: "ready" })} className="worms-cta w-full max-w-[340px] rounded-2xl font-black text-lg uppercase disabled:opacity-40" style={{ background: "#ffd23f", color: "#3a1a00" }}>Back to lobby</button>
-    </>);
-  }
-
-  if (!status.seated) return shell(<>{header}<div className="text-center"><h2 className="text-2xl font-black">You play {status.soon ? "in the next battle" : "in 2 battles"}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. {status.playing ? `Up now: ${status.playing}.` : "Battle in progress."}</p></div>{teamBars}</>);
-
-  if (!status.myTurn) {
-    const myTeamAlive = status.teams.find(t => t.name === status.teamName)?.alive ?? 0;
-    return shell(<>
-      {header}
-      <div className="text-center">
-        {myTeamAlive === 0 ? <><p className="text-5xl mb-2">🪦</p><h2 className="text-2xl font-black">Your team is out</h2><p className="text-sm text-white/60 mt-1">Stick around for the finale.</p></>
-          : status.phase === "intro" ? <><p className="text-5xl mb-2">🪂</p><h2 className="text-2xl font-black">Worms dropping in…</h2><p className="text-sm text-white/60 mt-1">Find your team on the big screen.</p></>
-          : status.playing === status.teamName && (status.phase === "settle" || status.phase === "resolve") ? <><p className="text-5xl mb-2">💥</p><h2 className="text-2xl font-black">Waiting for the dust to settle…</h2><p className="text-sm text-white/60 mt-1">Let&apos;s see what that did.</p></>
-          : <><p className="text-[11px] font-mono tracking-[0.2em] text-white/60">NOW PLAYING</p><h2 className="text-3xl font-black mt-1" style={{ color: status.playingColor }}>{status.playing}</h2><p className="text-sm text-white/60 mt-2">Watch the big screen. Plan your revenge.</p></>}
-      </div>
-      {teamBars}
-    </>);
-  }
-
-  const w = WORM_WEAPON[status.weapon];
-  const ammo = status.ammo[status.weapon];
-  const wind = Math.round(status.wind * 100);
-  const starting = status.phase === "turnstart";
-  const fireLabel = starting ? "READY…" : status.sheep ? "BOOM" : status.targeting ? "MARK" : status.jet > 0 ? "STOP" : w.mode === "charge" || (status.weapon === "homing" && !status.targeting) ? "FIRE" : status.weapon === "skip" ? "SKIP" : "USE";
-  return shell(<div className="worms-play">
-    <div className="worms-center">
-    <div className="w-full max-w-[420px] flex items-center justify-between">
-      {header}
-      <div className="text-right">
-        <div className="text-3xl font-black tabular-nums" style={{ color: status.retreat ? "#ffb020" : status.timer <= 5 ? "#ff6a6a" : "#fff" }}>{status.timer}</div>
-        <div className="text-[11px] font-mono tracking-widest text-white/60">{status.retreat ? "RETREAT!" : `WIND ${wind === 0 ? "—" : `${wind < 0 ? "◀" : ""}${Math.abs(wind)}${wind > 0 ? "▶" : ""}`}`}</div>
-      </div>
-    </div>
-    <div className="w-full max-w-[420px] flex flex-col items-center gap-2">
-      <p className="text-[11px] font-mono tracking-[0.2em] text-white/60">{starting ? "GET READY" : "YOUR WORM"}</p>
-      <h2 className="text-2xl font-black -mt-1" style={{ color }}>{status.wormName}</h2>
-      <button disabled={status.retreat || status.charging} onClick={() => setSheet(true)} className="worms-card w-full flex items-center gap-3 rounded-2xl border-2 bg-white/[0.06] disabled:opacity-50" style={{ borderColor: color }}>
-        <span className="text-3xl">{w.icon}</span>
-        <span className="flex-1 text-left"><b className="block text-base">{w.name}</b><span className="text-[11px] text-white/60">{status.targeting ? "D-pad moves the cursor · MARK to confirm" : status.sheep ? "Tap BOOM to detonate the sheep!" : w.hint}</span></span>
-        <span className="font-mono text-sm text-white/70">{ammo < 0 ? "∞" : `×${ammo}`}</span>
-      </button>
-      {w.fuse && !status.retreat && <div className="worms-fuses">{[1, 2, 3, 4, 5].map(v => <button key={v} className={status.fuse === v ? "on" : ""} onClick={() => act({ kind: "fuse", value: v })}>{v}s</button>)}</div>}
-    </div>
-    </div>
-    <div className="worms-controls w-full max-w-[420px] flex items-end justify-between gap-3 pb-2">
-      <div className="worms-pad">
-        <div /><HoldButton k="up" roomCode={roomCode}>▲</HoldButton><div />
-        <HoldButton k="left" roomCode={roomCode}>◀</HoldButton>
-        <HoldButton k="backflip" roomCode={roomCode} className="!text-[11px]">FLIP</HoldButton>
-        <HoldButton k="right" roomCode={roomCode}>▶</HoldButton>
-        <div /><HoldButton k="down" roomCode={roomCode}>▼</HoldButton><div />
-      </div>
-      <div className="flex flex-col items-center gap-3">
-        <HoldButton k="jump" roomCode={roomCode} className="worms-act w-[88px] h-[52px] !text-sm">JUMP</HoldButton>
-        <HoldButton k="fire" roomCode={roomCode} className="worms-fire" style={{ opacity: starting ? 0.55 : 1, background: `conic-gradient(#ff5a2a ${status.power * 360}deg, #ffd23f 0)`, boxShadow: `0 6px 0 #8a4a00, 0 0 ${10 + status.power * 40}px #ffb020aa` }}>
-          <span className="absolute inset-[8px] rounded-full flex items-center justify-center" style={{ background: status.charging ? "#fff2c0" : "#ffe48a" }}>{fireLabel}</span>
-        </HoldButton>
-      </div>
-    </div>
-    {sheet && !status.retreat && <div className="worms-sheet" onClick={() => setSheet(false)}>
-      <div onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between" style={{ marginBottom: 12 }}><b className="text-lg">Arsenal</b><button className="text-white/60 text-sm" onClick={() => setSheet(false)}>Close ✕</button></div>
-        <div className="worms-grid">
-          {WORM_WEAPONS.map(x => {
-            const n = status.ammo[x.id], locked = status.locked.includes(x.id);
-            return <button key={x.id} disabled={n === 0 || locked} className={x.id === status.weapon ? "on" : ""} onClick={() => { act({ kind: "weapon", id: x.id }); setSheet(false); }}>
-              <b>{x.icon}</b><span>{x.name}</span><em>{locked ? `R${x.delay + 1}` : n < 0 ? "∞" : `×${n}`}</em>
-            </button>;
-          })}
-        </div>
-      </div>
-    </div>}
-  </div>);
-}
-
-
 // ─── Controller Router ──────────────────────────────────────────────────────
 function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
@@ -422,7 +253,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
   }
 
   if (gameName === "WormBlitz") {
-    return <WormsController player={player} roomCode={roomCode} status={wormsStatus} main={!lead} />;
+    return <WormsPhone player={player} roomCode={roomCode} status={wormsStatus} main={!lead} />;
   }
 
   if (gameName === "Snake") {

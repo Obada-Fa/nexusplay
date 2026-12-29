@@ -18,6 +18,11 @@ import { heads, WORDS } from '../src/lib/rhythm/render.ts';
 import { Show } from '../src/lib/rhythm/show.ts';
 import { aboutSong, keeping, mostPerName, tabTitle } from '../src/lib/rhythm/words.ts';
 
+import { calm, edgeOf, free, near, opensTurn, plain, stack, STRIP } from '../src/lib/worms/look.ts';
+import { PICTURES } from '../src/lib/worms/pictures.ts';
+import { distances } from '../src/lib/worms/land.ts';
+import { THEMES } from '../src/lib/worms/terrain.ts';
+import { WEAPONS } from '../src/lib/worms/weapons.ts';
 import { BODY, below, field, INSET, LAWN, list, named } from '../src/lib/slither/look.ts';
 // The engine has a constructor that node can't read as it is.
 const { SlitherEngine, createSnake } = await import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(readFileSync(new URL('../src/lib/slither/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`);
@@ -27,17 +32,17 @@ const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => 
 /** A font in which every letter is half as wide as it is high. */
 const width = (text, size) => [...text].length * size / 2;
 
-test('four games have a ground of their own; Ghost House, Dot World and the rest keep the bar and their look', () => {
-  assert.deepEqual(Object.keys(GROUNDS).sort(), ['dash', 'pong', 'rhythm', 'snake']);
+test('five games have a ground of their own; Ghost House, Dot World and the rest keep the bar and their look', () => {
+  assert.deepEqual(Object.keys(GROUNDS).sort(), ['dash', 'pong', 'rhythm', 'snake', 'worms']);
   for (const id of Object.keys(GROUNDS)) assert.ok(GAMES.some(g => g.id === id), id);
-  for (const id of ['ghost', 'dots', 'polarbash', 'worms', 'tower', 'blocks', null, undefined]) assert.equal(groundOf(id), undefined, String(id));
+  for (const id of ['ghost', 'dots', 'polarbash', 'tower', 'blocks', null, undefined]) assert.equal(groundOf(id), undefined, String(id));
   assert.equal(GROUNDS.pong, GROUNDS.dash, 'PongArena and DashZone share the yellow'); assert.notEqual(GROUNDS.rhythm, GROUNDS.dash);
 });
 test('dark text is readable on every ground and every player colour, and the canvas has the colours of look.css', () => {
   const css = readFileSync(new URL('../src/look/look.css', import.meta.url), 'utf8'), server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   for (const [name, color] of Object.entries({ tab: TAB, hot: HOT, off: OFF, paper: PAPER, ink: INK })) assert.match(css, new RegExp(`--np-${name}: ${color};`));
   const players = [...server.match(/PLAYER_COLORS = \[([^\]]+)\]/)[1].matchAll(/#[0-9A-F]{6}/gi)].map(m => m[0]); assert.equal(players.length, 8);
-  for (const color of [...Object.values(GROUNDS), LAWN, ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
+  for (const color of [...Object.values(GROUNDS), LAWN, ...THEMES.flatMap(t => [t.sky, '#' + t.soilA.map(n => n.toString(16).padStart(2, '0')).join('')]), ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
 });
 test('a name gets smaller down to 48, then it is cut off; whole letters only', () => {
   assert.deepEqual(fitted('Mia', 200, 64, width), { text: 'Mia', size: 64 });
@@ -169,6 +174,28 @@ test('SlitherPlay: a name stands where the body is not, stays on the lawn and do
   for (const now of [true, false]) { assert.equal(below(now, 0.1, 400, 130, 800), now); assert.equal(below(now, -Math.PI / 2, 50, 130, 800), true); assert.equal(below(now, Math.PI / 2, 780, 130, 800), false); }
   assert.ok(named(4, { shield: 0 })); assert.ok(!named(5, { shield: 0 })); assert.ok(named(8, { shield: 1 }));
 });
+test('WormBlitz: nobody sees less of the battle than before, at every screen', () => {
+  // Before: 950 units across, at most 2.2 pixels each, on a canvas under a bar of 79 pixels at 1920 x 1080.
+  for (const [W, H] of SCREENS.filter(([w]) => w <= 1920)) { const k = Math.min(W / 1920, H / 1080), z = near(W / k) * k, before = Math.min(2.2, (W - 32) / 950); assert.ok(W / z >= (W - 32) / before - 1, `${W} x ${H}, across`); assert.ok((H - STRIP * k) / z >= (H - 111 * k) / before * (W === 1920 ? 0.998 : 0.985), `${W} x ${H}, down`); }
+});
+test('WormBlitz: the health of worms that stand together never covers itself', () => {
+  const crowd = Array.from({ length: 16 }, (_, i) => ({ x: 500 + (i % 4) * 30, y: 600 + (i % 3) * 20, w: 110, h: 58 })), at = stack(crowd);
+  assert.equal(at.length, 16); at.forEach((l, i) => { assert.equal(l.x, crowd[i].x); assert.ok(l.y <= crowd[i].y); assert.ok(free(l, at.filter(o => o !== l)), String(i)); });
+});
+test('WormBlitz: whatever is outside the picture is pointed at from its edge, and nothing that can be seen', () => {
+  const box = { left: 24, right: 1896, top: 206, bottom: 918 }, at = (x, y) => edgeOf(x, y, 1920, 942, box);
+  assert.equal(at(5, 5), null); assert.equal(at(1919, 941), null); assert.deepEqual(at(-300, 500), { side: 'left', x: 24, y: 500 }); assert.deepEqual(at(2500, -100), { side: 'right', x: 1896, y: 206 });
+  assert.deepEqual(at(900, -40), { side: 'top', x: 900, y: 206 }); assert.deepEqual(at(900, 1000), { side: 'bottom', x: 900, y: 918 });
+});
+test("WormBlitz: the engine's words in the console's voice, and a picture for every weapon", () => {
+  assert.equal(calm("LET'S GET READY TO RUMBLE!"), "Let's get ready to rumble!"); assert.equal(calm('The Crumbs got a Mine!'), 'The Crumbs got a Mine!'); assert.equal(calm('-48'), '-48');
+  assert.equal(plain('✈️ Air Strike'), 'Air Strike'); assert.equal(plain('48'), '48'); assert.ok(opensTurn('Mia — Fizz', 'Mia', 'Fizz')); assert.ok(!opensTurn('SUDDEN DEATH!', 'Mia', 'Fizz'));
+  for (const w of WEAPONS) assert.ok(PICTURES[w.id].length > 0, w.id);
+});
+test('WormBlitz: the distance to an edge is exact, also around corners', () => {
+  const W = 40, H = 30, is = new Uint8Array(W * H); for (const [x, y] of [[5, 5], [20, 12], [21, 12], [22, 12], [33, 25]]) is[y * W + x] = 1;
+  const d = distances(is, W, H, 6); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let best = 6; for (let i = 0; i < is.length; i++) if (is[i]) best = Math.min(best, Math.hypot(i % W - x, Math.floor(i / W) - y)); assert.ok(Math.abs(d[y * W + x] - best) < 1e-5, `${x}, ${y}`); }
+});
 test('server: only the main remote changes the look, only in PongArena, and not while the game is paused', async () => {
   const PORT = 3161, roomCode = '4321', server = spawn(process.execPath, ['server.js'], { env: { ...process.env, SOCKET_PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] }), all = [];
   const once = (s, name) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(`Timeout ${name}`)), 3000); s.once(name, d => { clearTimeout(t); resolve(d); }); });
@@ -189,8 +216,8 @@ test('server: only the main remote changes the look, only in PongArena, and not 
 });
 test("the phones of the games in the console's look are the player's colour, with nothing of the old dark look left", () => {
   const read = name => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
-  for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx', 'slither-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
-  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'slither-results.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
+  for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx', 'slither-phone.tsx', 'worms-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: (status\?\.color \?\? )?player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
+  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'slither-results.module.css', 'worms-phone.module.css', 'worms-tv.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
   // SlitherPlay: only the main remote can end the game, so only it has the button.
   assert.match(read('slither-phone.tsx'), /\{main && <button className=\{styles\.lobby\} onClick=\{\(\) => getSocket\(\)\.emit\("gallery_back"/);
   // DashZone: the whole phone jumps, the moment a finger comes down.
