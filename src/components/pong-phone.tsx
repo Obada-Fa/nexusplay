@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import type { Player, PongStatus } from "@/types/socket";
-import styles from "./pong-phone.module.css";
+import styles from "./paint-phone.module.css";
 
 const gamesText = (n: number) => n <= 1 ? "You play in the next game" : `You play in ${n} games`;
 

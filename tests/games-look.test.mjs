@@ -150,3 +150,10 @@ test('server: only the main remote changes the look, only in PongArena, and not 
     assert.deepEqual(others, [], 'no phone hears of it');
   } finally { for (const s of all) s.disconnect(); server.kill(); }
 });
+test("the phones of the games in the console's look are the player's colour, with nothing of the old dark look left", () => {
+  const read = name => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
+  for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
+  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
+  // DashZone: the whole phone jumps, the moment a finger comes down.
+  assert.match(read('dash-phone.tsx'), /styles\.jump\}`\} \{\.\.\.paint\} onPointerDown=\{jump\}/);
+});

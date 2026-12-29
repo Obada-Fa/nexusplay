@@ -588,15 +588,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
   if (gameName === "ArrowJam") return <RhythmController player={player} roomCode={roomCode} status={rhythmStatus} lead={lead} />;
 
   // ── DashZone ──────────────────────────────────────────────────────────
-  if (gameName === "DashZone") {
-    return (
-      <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 select-none touch-none overscroll-none bg-[#06060e]">
-        {header}
-        <DashController player={player} roomCode={roomCode} status={dashStatus} />
-        <div />
-      </div>
-    );
-  }
+  if (gameName === "DashZone") return <DashController player={player} roomCode={roomCode} status={dashStatus} />;
 
   // ── PolarBash ─────────────────────────────────────────────────────────
   if (gameName === "PolarBash") {

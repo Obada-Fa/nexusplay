@@ -1,4 +1,4 @@
-/* PongArena's phone in the look of the console (look/look.css): the whole phone in the player's colour, like the paddle on the TV. */
+/* The phones of PongArena and DashZone in the look of the console (look/look.css): the whole phone in the player's colour, like the paddle or the cube on the TV. */
 .pad, .page { height: 100%; width: 100%; box-sizing: border-box; color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: 20px; line-height: 1.2; text-align: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pad :is(p, h2, ol), .page :is(p, h2, ol) { margin: 0; padding: 0; list-style: none; font-weight: 800; }
 .pad { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 20px; overflow: hidden; touch-action: none; overscroll-behavior: none; }
@@ -9,6 +9,10 @@
 .press { flex: none; height: 31%; min-height: 0; display: grid; place-items: center; border: 6px solid var(--np-ink); background: var(--np-paper); color: var(--np-ink); touch-action: none; }
 .press svg { width: 96px; height: 96px; fill: currentColor; pointer-events: none; }
 .press[data-held="true"] { background: var(--np-ink); color: var(--np-paper); }
+/* DashZone: all of the phone jumps; the box shows it. */
+.press > span { display: grid; gap: 6px; pointer-events: none; } .press b { font-size: 72px; line-height: 1; font-weight: 800; } .jump .press { height: 58%; }
+.press[data-out="true"]:not([data-held="true"]) { background: none; }
+.title { font-size: 24px; }
 
 /* In the bar: a frame, so that it reads as a button and not as a title. */
 .look { padding: 6px 12px; border: 3px solid currentColor; line-height: 1.1; }
@@ -19,16 +23,17 @@
 .page h2 { font-size: 40px; line-height: 1.1; }
 .huge { font-size: 96px; line-height: 1; font-variant-numeric: tabular-nums; }
 .line { display: grid; gap: 2px; width: min(100%, 340px); text-align: left; background: var(--np-paper); border: 5px solid var(--np-ink); }
-.line li { padding: 6px 14px; } .line li[aria-current] { background: var(--np-ink); color: var(--np-paper); }
+.line li { padding: 6px 14px; } .line li[data-row] { display: flex; align-items: center; gap: 12px; } .line li[data-row] i { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 3px solid var(--np-ink); border-radius: 50%; } .line li[data-row] span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line li[aria-current] { background: var(--np-ink); color: var(--np-paper); }
 .again { width: min(100%, 340px); min-height: 76px; border: 6px solid var(--np-ink); background: var(--np-paper); font-size: 26px; font-weight: 800; }
 .again:disabled { background: var(--np-off); }
 
-@media (max-height: 620px) { .score { font-size: 52px; } .name { font-size: 22px; } .info { gap: 1px; font-size: 18px; } .pad { gap: 10px; padding-bottom: 12px; } }
+@media (max-height: 620px) { .wins { gap: 12px; } .wins h2 { font-size: 32px; } .wins .again { order: 1; min-height: 60px; } .wins .line { order: 2; } .wins .line li { padding: 2px 12px; } .score { font-size: 52px; } .name { font-size: 22px; } .info { gap: 1px; font-size: 18px; } .pad { gap: 10px; padding-bottom: 12px; } }
 /* Room for four long names; your own is beside your paddle on the TV. */
 @media (max-height: 340px), (orientation: portrait) and (max-height: 620px) { .name { display: none; } }
 @media (orientation: landscape) {
   .pad { display: grid; grid-template-columns: 1fr minmax(0, 27%) 1fr; gap: 16px; padding: 4px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .press { height: auto; } .up { order: -1; } .info { gap: 6px; }
+  .jump { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); } .press, .jump .press { height: auto; } .up { order: -1; } .info { gap: 6px; }
   .page { gap: 10px; } .huge { font-size: 72px; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -36,3 +41,9 @@
   .page h2 { font-size: 32px; } .wide { flex-basis: 100%; }
   .line li { padding: 2px 12px; } .line { width: 280px; }
 }
+/* DashZone's winners: up to eight names, and Rematch in sight without scrolling. */
+@media (orientation: landscape) {
+  .page.wins { display: grid; grid-template: "who list" auto "rounds list" auto "again list" auto / 1fr 1fr; align-content: safe center; justify-items: center; column-gap: 28px; }
+  .wins h2 { grid-area: who; align-self: end; } .wins p { grid-area: rounds; } .wins .again { grid-area: again; align-self: start; } .wins .line { grid-area: list; align-self: center; width: 100%; max-width: 340px; }
+}
+@media (orientation: landscape) and (max-height: 340px) { .page.wins { padding: 0 20px 10px; } .wins .line { font-size: 18px; } .wins .line li { padding: 0 12px; } }
