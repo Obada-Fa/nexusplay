@@ -63,10 +63,10 @@ export class WormsRenderer {
     this.water(ctx, g, theme.water[1], time, -ox / z, (w - ox) / z);
     ctx.restore();
 
-    this.labels(ctx, g, ox, oy, z, w, low, current);
+    const labels = this.labels(ctx, g, ox, oy, z, w, low, current);
     // Aim and power lie over the labels: whoever shoots upwards has to see them.
     ctx.save(); ctx.translate(ox, oy); ctx.scale(z, z); ctx.lineJoin = ctx.lineCap = "round"; this.aim(ctx, g, time); ctx.restore();
-    this.beyond(ctx, g, ox, oy, z, w, low, time);
+    this.beyond(ctx, g, ox, oy, z, w, low, time, labels);
     this.strip(ctx, g, w, h, low);
     this.top(ctx, g, w, time);
     this.news(ctx, g, w, low);
@@ -275,14 +275,15 @@ export class WormsRenderer {
       ctx.beginPath(); ctx.moveTo(x - 17, y - 66); ctx.lineTo(x + 17, y - 66); ctx.lineTo(x + 17, y - 34); ctx.lineTo(x + 36, y - 34); ctx.lineTo(x, y); ctx.lineTo(x - 36, y - 34); ctx.lineTo(x - 17, y - 34); ctx.closePath(); ctx.lineJoin = "round"; this.inked(ctx, t.color, SIGN);
     }
     for (const f of g.fx) if (f.kind === "text" && f.text) { const s = Math.min(1, (1 - f.life / f.max) * 8 + 0.6), size = Math.round(Math.max(48, f.size * z * 1.1) * s); this.halo(ctx, calm(plain(f.text)), ox + f.x * z, oy + f.y * z - 40, size, f.color, INK); }
+    return at;
   }
 
   /** What isn't in the picture gets a pointer at its edge: worms with their health, crates and shots. */
-  private beyond(ctx: Ctx, g: WormsEngine, ox: number, oy: number, z: number, w: number, h: number, time: number) {
+  private beyond(ctx: Ctx, g: WormsEngine, ox: number, oy: number, z: number, w: number, h: number, time: number, labels: Label[]) {
     if (g.phase === "intro") return;
     const box = { left: 24, right: w - 24, top: 296, bottom: h - 24 - (this.choosing(g) ? TRAY - 50 : 0) };
-    // The sign about the water stands at the bottom.
-    const taken: Label[] = g.suddenDeath ? [{ x: 180, y: h - 80, w: 380, h: 130 }] : [];
+    // Not over the health of a worm that can be seen, nor over the sign about the water.
+    const taken: Label[] = [...labels]; if (g.suddenDeath) taken.push({ x: 180, y: h - 80, w: 380, h: 130 });
     const point = (x: number, y: number, wide: number, tall: number, fill: string, inside: (x: number, y: number) => void) => {
       const e = edgeOf(ox + x * z, oy + y * z, w, h, box); if (!e) return;
       const flat = e.side === "left" || e.side === "right", s = e.side === "left" || e.side === "top" ? 1 : -1, l: Label = { x: flat ? e.x + s * (wide / 2 + 20) : Math.max(wide / 2 + 30, Math.min(w - wide / 2 - 30, e.x)), y: flat ? Math.max(box.top + tall, Math.min(box.bottom - tall, e.y)) : e.y + s * (tall / 2 + 20), w: wide, h: tall };
