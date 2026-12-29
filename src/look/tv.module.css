@@ -87,7 +87,6 @@
 
 /* Over a game in the console's look: nothing but the mark and the room code, and a card while there is something to say. */
 .corner { position: fixed; inset: calc(10 * var(--np-u)) calc(50 * var(--np-u)) auto; z-index: 101; display: flex; align-items: flex-start; gap: calc(40 * var(--np-u)); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: calc(56 * var(--np-u)); line-height: 1; white-space: nowrap; pointer-events: none; }
-.corner[data-tone="paper"] { color: var(--np-paper); }
 .corner button { font: inherit; color: inherit; line-height: 1; cursor: pointer; pointer-events: auto; }
 .corner button:focus-visible { outline: calc(6 * var(--np-u)) solid currentColor; outline-offset: calc(6 * var(--np-u)); }
 .sign { display: flex; align-items: center; gap: calc(24 * var(--np-u)); height: calc(72 * var(--np-u)); letter-spacing: .03em; }

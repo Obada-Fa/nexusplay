@@ -14,6 +14,7 @@ import { boxCourt, countdown, courtWidth, paddleBox, scoreRoom, verdict, wideCou
 import { phoneStatus } from '../src/lib/pong/phone.ts';
 import { otherLook, savedLook } from '../src/lib/pong/look.ts';
 import { heads, WORDS } from '../src/lib/rhythm/render.ts';
+import { aboutSong, keeping, mostPerName, tabTitle } from '../src/lib/rhythm/words.ts';
 
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -44,6 +45,31 @@ test('ArrowJam: names beside the scores if every one fits, or else all of them a
   const long = heads(['Mia', 'Charlotte Sophie'], 480, width); assert.ok(long.scoreY - long.nameY >= 64); assert.ok(long.top > four.top); assert.equal(long.name, 412);
   assert.ok(four.name + width('100,000', 64) <= 412, 'room for the highest score there is');
   assert.equal(Object.keys(WORDS).length, 5);
+});
+
+test('ArrowJam, song list: a title fits the tab at 48 or more, whatever people call their songs', () => {
+  const one = text => width(text, 1), of = title => tabTitle(title, 680, 220, 110, one);
+  assert.deepEqual(of('Neon Steps'), ['Neon Steps']); assert.equal(of('A Title in Two Lines, Not Three').length, 2);
+  for (const title of ['The Quite Extraordinary Long Title of a Song Somebody Added From Their Own Phone', 'x'.repeat(80), '\u{1F469}\u200d\u{1F467}'.repeat(80), 'a b '.repeat(40)]) {
+    const lines = of(title); assert.equal(lines.length, 3); for (const line of lines) assert.ok(line && one(line) * 48 <= 680, line); assert.equal(lines[2].endsWith('…'), lines.join('').replaceAll(' ', '') !== title.replaceAll(' ', ''), title); assert.doesNotMatch(lines.join(''), /\u200d…/);
+  }
+  assert.deepEqual(of('The Quite Extraordinary Long Title of a Song Somebody Added From Their Own Phone').slice(0, 2), ['The Quite Extraordinary Long', 'Title of a Song Somebody']);
+});
+test('ArrowJam, song list: the line about a song is taken apart, whatever state it is in', () => {
+  assert.deepEqual(aboutSong('Night drive · 120 beats a minute · 1:20'), { time: '1:20', lines: ['Night drive', '120 beats a minute'] });
+  assert.deepEqual(aboutSong('96 beats a minute · 14:05 · weak beat, arrows may be off'), { time: '14:05', lines: ['96 beats a minute', 'Weak beat, arrows may be off'] });
+  assert.deepEqual(aboutSong('Making the arrows… 40%'), { time: '', lines: ['Making the arrows… 40%'] }); assert.deepEqual(aboutSong(''), { time: '', lines: [] });
+});
+test('ArrowJam: names on one line share the room, and a short one is never cut', () => {
+  assert.equal(mostPerName([100, 100], 300), Infinity); assert.equal(mostPerName([], 300), Infinity);
+  const most = mostPerName([400, 40, 380, 390], 1000); assert.ok(most >= 40); assert.equal(most, 320); assert.ok([400, 40, 380, 390].reduce((n, w) => n + Math.min(w, most), 0) <= 1000);
+});
+test("ArrowJam says what happens to people's own songs, and warns before some are lost", () => {
+  const mine = { count: 3, space: '25 MB', loose: 0, why: 'The disk is full. Remove some songs', promised: true };
+  assert.equal(keeping({ ...mine, count: 0 }), ''); assert.equal(keeping(mine), 'Your music: 3 songs, 25 MB in this browser.'); assert.equal(keeping(mine, true), '');
+  assert.match(keeping({ ...mine, promised: false }), /Keep your own copies/);
+  assert.equal(keeping({ ...mine, loose: 2 }), 'Your music: 3 songs. 2 of them will be gone when this page closes. The disk is full. Remove some songs.'); assert.equal(keeping({ ...mine, loose: 2 }, true), '2 songs will be gone when this page closes');
+  assert.match(keeping({ ...mine, loose: 3 }), /All of them will/); assert.match(keeping({ ...mine, count: 1, loose: 1, why: 'Is it a private window?' }), /1 song\. It will be gone .* window\?$/);
 });
 
 test('DashZone: for two to eight players the lanes fit, no cube covers another, and everybody sees at least as far ahead as before', () => {

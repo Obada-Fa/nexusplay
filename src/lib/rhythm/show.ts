@@ -1,4 +1,5 @@
 import type { RhythmAction, RhythmKey, RhythmScreen, RhythmStatus } from "@/types/socket";
+import { GROUNDS } from "../../look/grounds.ts";
 import { ClockSync, calibrate } from "./clock.ts";
 import { Deck, RATE } from "./deck.ts";
 import { RhythmEngine, RULES, Track, type RhythmPlayer } from "./engine.ts";
@@ -12,7 +13,7 @@ export interface Item { id: string; label: string; hint: string; off?: boolean }
 export interface Row { id: string; name: string; color: string; level: Level; score: number; accuracy: number; best: number; place: number; record: boolean; next: "stays" | "line" | "gone" }
 export interface Column { id: string; name: string; color: string; level: Level; track: Track; away: boolean; gone: boolean }
 export interface Snapshot {
-  screen: RhythmScreen; items: Item[]; side: Item[]; col: number; row: number; song: string; songNote: string; part: number; note: string; needSound: boolean; held: boolean;
+  screen: RhythmScreen; items: Item[]; side: Item[]; col: number; row: number; /** The song the side list is about. */ songRow: number; song: string; part: number; note: string; needSound: boolean; held: boolean;
   setup: { stage: "intro" | "run" | "done"; ok: boolean; tv: number; beat: number; swiped: { name: string; color: string; count: number }[]; picture: number };
   fix: { bpm: number; shift: number; taps: number }; rows: Row[]; seats: RhythmPlayer[]; line: RhythmPlayer[]; people: number; songs: number; mine: Mine; removing: { title: string; count: number; space: string } | null;
 }
@@ -243,7 +244,7 @@ export class Show {
   private beat() {
     const { period, listen, swipe } = SETUP, length = (listen + swipe + 1) * period;
     this.beats = Array.from({ length: listen + swipe }, (_, i) => i * period);
-    this.columns = [{ id: "", name: "", color: "#ffe66d", level: 1, away: false, gone: false, track: new Track({ format: 1, level: 1, notes: this.beats.slice(listen).map(t => ({ t, dir: "up" as const })) }) }];
+    this.columns = [{ id: "", name: "", color: GROUNDS.rhythm, level: 1, away: false, gone: false, track: new Track({ format: 1, level: 1, notes: this.beats.slice(listen).map(t => ({ t, dir: "up" as const })) }) }];
     const buffer = this.deck.context().createBuffer(1, Math.ceil(length / 1000 * RATE), RATE), d = buffer.getChannelData(0);
     for (let b = 0; b < listen + swipe; b++) for (let i = 0, o = Math.round(b * period / 1000 * RATE); i < RATE * 0.12; i++) d[o + i] = 0.7 * Math.sin(2 * Math.PI * (b < listen ? 660 : b % 4 ? 880 : 1175) * i / RATE) * Math.exp(-i / RATE * 40) * Math.min(1, i / 30);
     this.deck.load(buffer, 0, length); this.deck.run(0, 1200);
@@ -265,7 +266,7 @@ export class Show {
   private async demo(at: number) {
     const turn = this.busy, { buffer, from, length, charts, beats } = await this.library.ready(this.song);
     if (turn !== this.busy || this.screen !== "fix") return;
-    this.beats = beats; this.columns = [{ id: "", name: "Do the arrows match?", color: "#ff5fa2", level: 1, track: new Track(charts[1]), away: false, gone: false }];
+    this.beats = beats; this.columns = [{ id: "", name: "", color: GROUNDS.rhythm, level: 1, track: new Track(charts[1]), away: false, gone: false }];
     this.deck.load(buffer, from, length); this.deck.run(at < length - 5000 ? at : 0, 400);
   }
   private fix(id: string) {
@@ -336,7 +337,7 @@ export class Show {
   snapshot(): Snapshot {
     const who = (id: string) => this.people.get(id), list = (ids: string[]) => ids.flatMap(id => who(id) ?? []), s = this.library.saved, chosen = this.screen === "songs" ? this.chosen : this.song;
     return {
-      screen: this.screen, items: this.items(), side: this.side(), col: this.col, row: this.row, song: chosen.title, songNote: chosen.note, part: this.song.part, note: this.note, needSound: this.needSound, held: this.held,
+      screen: this.screen, items: this.items(), side: this.side(), col: this.col, row: this.row, songRow: this.library.songs.indexOf(chosen), song: chosen.title, part: this.song.part, note: this.note, needSound: this.needSound, held: this.held,
       setup: { stage: this.stage, ok: this.setupOk, tv: s.tv, picture: s.picture, beat: this.stage === "run" && this.deck.playing ? Math.floor(this.deck.at(performance.now()) / SETUP.period) : -1, swiped: list([...this.lineup.seats, ...this.lineup.line]).map(p => ({ name: p.name, color: p.color, count: this.errors[p.id]?.length ?? 0 })) },
       fix: { bpm: this.screen === "fix" ? Math.round(this.library.fixed(this.song).grid.bpm) : 0, shift: this.song.fix.shift, taps: this.taps.length },
       rows: this.rows, seats: list(this.lineup.seats), line: list(this.lineup.line), people: this.people.size, songs: this.library.songs.length,

@@ -1,29 +1,33 @@
-.wait, .menu { height: 100%; width: 100%; color: #fff; background: #0b0e1f; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
-.wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; } .wait h2 { font-size: 30px; font-weight: 900; }
-.menu { display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; gap: 14px; padding: 14px 20px 20px; touch-action: manipulation; overflow: auto; }
-.top { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; text-align: center; } .top h2 { font-size: 24px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
-.queue { font-size: 16px; font-weight: 700; color: #ffe66d; } .about { font-size: 13px; color: #ffffffb0; }
-.result strong { display: block; font-size: 44px; line-height: 1.1; font-weight: 900; color: #ffe66d; } .result span { font-size: 15px; color: #ffffffd0; }
-.levels { border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .levels legend { font-size: 13px; color: #ffffffb0; margin: 0 auto 6px; }
-.levels button { min-height: 54px; border-radius: 14px; font-size: 17px; font-weight: 800; background: #ffffff14; border: 2px solid #ffffff26; } .levels button[aria-pressed="true"] { background: #ff5fa2; border-color: #ffc2da; color: #1c0712; }
+/* ArrowJam's phone in the look of the console (look/look.css): the whole phone in the player's colour, like the stripe on the TV. */
+.wait, .menu { height: 100%; width: 100%; box-sizing: border-box; color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: 20px; line-height: 1.2; text-align: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+.menu :is(h2, p), .wait :is(h2, p) { margin: 0; font-weight: 800; }
+.wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; } .wait h2 { font-size: 40px; }
+.menu { display: flex; flex-direction: column; justify-content: safe center; align-items: center; padding: 14px 20px 20px; touch-action: manipulation; overflow: auto; }
+.top { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 22px; } .top h2 { font-size: 36px; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
+.queue { text-wrap: balance; } .about { font-size: 18px; text-wrap: balance; }
+.result { display: grid; gap: 6px; } .result strong { font-size: 88px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.levels { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .levels legend { padding: 0; margin: 0 auto 8px; }
+.levels button { min-height: 60px; padding: 0; border: 5px solid var(--np-ink); background: var(--np-paper); color: var(--np-ink); font: inherit; } .levels button[aria-pressed="true"] { background: var(--np-ink); color: var(--np-paper); }
+.levels button:focus-visible { outline: 3px solid var(--np-ink); outline-offset: 3px; }
 /* The main remote: title and level stay small, the swipe area gets the rest of the screen. */
-.menu.leading { justify-content: flex-start; gap: 8px; padding: 8px 8px 10px; touch-action: none; overflow: hidden; }
-.leading .top { flex-shrink: 0; gap: 6px; } .leading .top h2 { font-size: 18px; } .leading .queue { font-size: 14px; } .leading .about { font-size: 12px; }
-.leading .result strong { display: inline; font-size: 26px; margin-right: 10px; } .leading .result span { font-size: 14px; }
-.leading .levels legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .leading .levels button { min-height: 44px; font-size: 15px; }
-.swipe { flex: 1; min-height: 0; align-self: stretch; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 44px 48px; text-align: center; touch-action: none; cursor: grab; border-radius: 22px; border: 2px solid #ff5fa280; background: radial-gradient(circle at 50% 50%, #2a1b4a, #12132b 75%); }
-.swipe:focus-visible { outline: 3px solid #ffe66d; outline-offset: -5px; }
+.menu.leading { justify-content: flex-start; gap: 14px; padding: 0 20px 20px; touch-action: none; overflow: hidden; }
+.leading .top { flex-shrink: 0; gap: 12px; } .leading .top h2 { font-size: 26px; } .leading .queue { font-size: 18px; } .leading .about { display: none; }
+.leading .result { display: block; } .leading .result strong { font-size: 36px; margin-right: 12px; } .leading .result span { font-size: 18px; }
+.leading .levels legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .leading .levels button { min-height: 50px; border-width: 4px; font-size: 18px; }
+.swipe { flex: 1; min-height: 0; align-self: stretch; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 54px 52px; touch-action: none; cursor: grab; background: var(--np-paper); border: 6px solid var(--np-ink); }
+.swipe:focus { outline: none; } .swipe:focus-visible { outline: 3px solid var(--np-ink); outline-offset: -14px; }
 .swipe > :not(.unseen) { pointer-events: none; }
-.edge { position: absolute; display: grid; color: #ffffff80; font-style: normal; }
-.edge-up { top: 10px; left: calc(50% - 14px); } .edge-down { bottom: 10px; left: calc(50% - 14px); } .edge-left { left: 10px; top: calc(50% - 14px); } .edge-right { right: 10px; top: calc(50% - 14px); }
-.focus { position: relative; z-index: 1; max-width: 100%; text-shadow: 0 2px 10px #0b0e1f, 0 0 4px #0b0e1f; }
-.focus b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-size: 32px; line-height: 1.15; font-weight: 900; }
-.focus span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin-top: 6px; font-size: 16px; color: #ffffffd0; }
-.how { position: relative; z-index: 1; } .how strong { display: block; font-size: 17px; font-weight: 800; color: #ffc2da; } .how span { display: block; font-size: 13px; color: #ffffffb0; }
-.flash { position: absolute; inset: 0; display: grid; place-items: center; animation: flash .5s ease-out forwards; } .flash b { font-size: 110px; font-weight: 900; }
-@keyframes flash { from { opacity: .65; transform: scale(1.12); } to { opacity: 0; transform: scale(1); } }
+.edge { position: absolute; display: grid; font-style: normal; } .edge svg { width: 32px; height: 32px; fill: currentColor; }
+.edge-up { top: 12px; left: calc(50% - 16px); } .edge-down { bottom: 12px; left: calc(50% - 16px); } .edge-left { left: 12px; top: calc(50% - 16px); } .edge-right { right: 12px; top: calc(50% - 16px); }
+.focus { max-width: 100%; }
+.focus b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; font-size: 34px; line-height: 1.1; font-weight: 800; }
+.focus span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; margin-top: 8px; }
+.how { text-wrap: balance; } .how strong { display: block; font-size: 18px; font-weight: 800; } .how span { display: block; font-size: 16px; }
+/* What was swiped, for a moment instead of the words. */
+.flash { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--np-paper); animation: flash .26s steps(1, end) forwards; } .flash svg { width: 150px; fill: var(--np-ink); } .flash b { font-size: 100px; line-height: 1; font-weight: 800; }
+@keyframes flash { to { visibility: hidden; } }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* While playing: the whole phone in the player's colour, in the look of the console (look/look.css). --s: the space there is. */
+/* While playing. --s: the space there is. */
 .pad { --s: min(100vw, (100dvh - 65px) * .62); height: 100%; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 20px calc(var(--s) * .08); overflow: hidden; text-align: center; color: var(--np-ink); font-family: var(--np-font); font-weight: 800; line-height: 1.1; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pad * { pointer-events: none; } .pad p { margin: 0; }
 .score { max-width: 100%; display: grid; gap: 4px; } .score b { font-size: 26px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .score strong { font-size: calc(var(--s) * .175); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -31,10 +35,12 @@
 .mark, .idle { display: block; height: calc(var(--s) * .72); fill: var(--np-paper); stroke: var(--np-ink); stroke-width: 5; stroke-linejoin: round; } .idle { fill: none; }
 .mark { animation: pop .16s ease-out; } @keyframes pop { from { transform: scale(1.12); } to { transform: scale(1); } }
 .words { display: grid; gap: 6px; } .verdict { font-size: calc(var(--s) * .125); min-height: 1.1em; } .eyes { font-size: 24px; min-height: 1.1em; text-wrap: balance; }
+@media (max-width: 370px) { .levels { gap: 6px; } .levels button { font-size: 18px; } }
+@media (max-height: 620px) { .top { gap: 14px; } .top h2 { font-size: 30px; } .result strong { font-size: 64px; } .leading .top { gap: 8px; } .leading .top h2 { font-size: 22px; } .swipe { gap: 12px; padding: 44px 46px; } .how strong { font-size: 16px; white-space: nowrap; margin: 0 -24px; } .how span { display: none; } .focus b { font-size: 28px; -webkit-line-clamp: 3; } .focus span { font-size: 18px; -webkit-line-clamp: 2; } }
 @media (orientation: landscape) and (max-height: 480px) {
-  .menu { flex-direction: row; align-items: safe center; gap: 24px; padding: 8px 20px; } .top { gap: 8px; } .levels button { min-height: 46px; }
-  .menu.leading { gap: 10px; padding: 6px 8px; } .leading .top { width: 236px; align-self: safe center; max-height: 100%; overflow-y: auto; touch-action: pan-y; } .leading .top h2 { font-size: 17px; } .leading .about { display: none; } .leading .result strong { display: block; margin: 0; } .leading .levels { gap: 5px; } .leading .levels button { font-size: 13px; }
-  .swipe { gap: 8px; padding: 34px 48px; } .focus b { font-size: 26px; -webkit-line-clamp: 2; } .focus span { font-size: 14px; margin-top: 2px; -webkit-line-clamp: 1; } .how strong { font-size: 15px; }
+  .menu { padding: 4px max(20px, env(safe-area-inset-left)) 14px; } .top { gap: 12px; max-width: 560px; } .levels button { min-height: 50px; } .levels legend { margin-bottom: 4px; }
+  .menu.leading { flex-direction: row; align-items: stretch; gap: 16px; padding: 4px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); } .leading .top { width: 38%; max-width: 290px; align-self: safe center; max-height: 100%; overflow-y: auto; touch-action: pan-y; } .leading .result strong { display: block; margin: 0; } .leading .levels { gap: 6px; } .leading .levels button { font-size: 16px; }
+  .swipe { gap: 8px; padding: 44px 52px; } .focus b { font-size: 26px; -webkit-line-clamp: 2; } .focus span { margin-top: 2px; }
   .pad { --s: min(38vw, (100dvh - 65px) * 1.1); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 max(16px, env(safe-area-inset-left)); } .eyes { font-size: 20px; } .score b { font-size: 22px; }
 }
-@media (prefers-reduced-motion: reduce) { .mark { animation: none; } .flash { animation: flash .5s steps(1, end) forwards; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mark { animation: none; } }

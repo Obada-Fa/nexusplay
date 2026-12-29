@@ -5,8 +5,6 @@ import type { Column } from "./show.ts";
 import { DIRS, type Dir } from "./types.ts";
 
 // The TV picture, in units of 1920×1080. It fills every screen: on another shape the stripes get wider or longer.
-/** The menus on the phone mark a direction with these. While playing, every arrow is white. */
-export const DIR_COLOR: Record<Dir, string> = { left: "#ff5fa2", down: "#3fb6ff", up: "#5fe07a", right: "#ffb02e" };
 export const WORDS: Record<Verdict, string> = { PERFECT: "Perfect", GREAT: "Great", GOOD: "Good", MISS: "Miss", "WRONG WAY": "Wrong way" };
 const TURN: Record<Dir, number> = { up: 0, right: 1, down: 2, left: 3 }, TOP = 96;
 /** ms from the top to the line. */
@@ -48,7 +46,7 @@ export function draw(canvas: HTMLCanvasElement, v: View) {
     if (p.id) {
       write(g, p.name, left + head.edge, head.nameY, 64, { room: head.name });
       write(g, tr.score.toLocaleString("en-US"), left + (head.one ? stripe - head.edge : head.edge), head.scoreY, 64, { align: head.one ? "right" : "left" });
-    } else if (p.name) write(g, p.name, cx, 120, 72, { align: "center" });
+    }
     if (off) {
       write(g, p.gone ? "Left the game" : "Phone gone", cx, H / 2, 72, { align: "center", room: stripe - 60 });
       if (!p.gone) write(g, "Nothing is lost", cx, H / 2 + 70, 48, { align: "center", room: stripe - 60 });

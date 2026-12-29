@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import { ordinal } from "@/lib/format";
 import { ClockSync } from "@/lib/rhythm/clock";
-import { ARROW_PATH, DIR_COLOR, WORDS } from "@/lib/rhythm/render";
+import { ARROW_PATH, WORDS } from "@/lib/rhythm/render";
 import type { Verdict } from "@/lib/rhythm/engine";
 import { SwipeDetector } from "@/lib/rhythm/swipe";
 import { KEY_OF, useStayOnPage, useSwipeFingers } from "@/components/swipe-area";
@@ -14,7 +14,8 @@ import type { Dir, Player, RhythmAction, RhythmKey, RhythmLevel, RhythmStatus } 
 import styles from "./rhythm-phone.module.css";
 
 const TURN: Record<Dir, number> = { up: 0, right: 90, down: 180, left: 270 }, ABOUT = ["At most one arrow a beat", "Every half beat", "Fast, now and then two thumbs"], MINE = "nexus:arrowjam-me";
-const Arrow = ({ dir, size }: { dir: Dir; size: number }) => <svg viewBox="0 0 24 24" width={size} height={size} style={{ transform: `rotate(${TURN[dir]}deg)` }} aria-hidden><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" /></svg>;
+/** The same thick arrow as on the TV. */
+const Arrow = ({ dir, className }: { dir: Dir; className?: string }) => <svg viewBox="-60 -58 120 116" className={className} aria-hidden><path d={ARROW_PATH} transform={`rotate(${TURN[dir]})`} /></svg>;
 const mine = (): { level: RhythmLevel; shift: number } => {
   try { const m = JSON.parse(localStorage.getItem(MINE) ?? ""); return { level: [0, 1, 2].includes(m?.level) ? m.level : 0, shift: Number.isFinite(m?.shift) ? m.shift : 0 }; } catch { return { level: 0, shift: 0 }; }
 };
@@ -33,15 +34,17 @@ export function RhythmController({ player, roomCode, status, lead }: { player: P
   }, [level, shift]);
   useStayOnPage();
 
-  if (!status) return <div className={styles.wait}><h2>ArrowJam</h2><p>Waiting for the TV…</p></div>;
+  // `data-paint`: the bar above gets the colour as well (look/phone.module.css), so the whole phone is the player's stripe on the TV.
+  const paint = { "data-paint": true, style: { background: player.color } };
+  if (!status) return <div className={styles.wait} {...paint}><h2>ArrowJam</h2><p>Waiting for the TV…</p></div>;
   const s = status;
   if ((s.screen === "play" && s.playing) || (s.screen === "setup" && (s.live || !s.lead))) return <Pad player={player} roomCode={roomCode} status={s} setup={s.screen === "setup"} />;
 
   const place = s.queue ? <p className={styles.queue}>{s.screen === "play" ? s.queue === 1 ? "You're next: you play the next song" : `${ordinal(s.queue)} in line` : `You wait this one out. ${ordinal(s.queue)} in line`}</p> : s.screen === "play" ? <p className={styles.queue}>You play the next song</p> : null;
   const remote = s.lead && s.screen !== "play";
-  return <div className={remote ? `${styles.menu} ${styles.leading}` : styles.menu}>
+  return <div className={remote ? `${styles.menu} ${styles.leading}` : styles.menu} {...paint}>
     <div className={styles.top}>
-      {s.screen === "results" && s.place > 0 ? <div className={styles.result}><strong>{s.players > 1 ? ordinal(s.place) : s.score.toLocaleString("en-US")}</strong><span>{s.players > 1 ? `${s.score.toLocaleString("en-US")} points · ` : ""}{Math.round(s.accuracy * 100)}% · {s.best} in a row</span></div>
+      {s.screen === "results" && s.place > 0 ? <div className={styles.result}><strong>{s.players > 1 ? ordinal(s.place) : s.score.toLocaleString("en-US")}</strong><span>{s.players > 1 ? `${s.score.toLocaleString("en-US")} points, ` : ""}{Math.round(s.accuracy * 100)}%, {s.best} in a row</span></div>
         : <h2>{s.screen === "play" ? s.song : s.screen === "loading" ? "Get ready…" : s.lead && s.screen === "remove" ? "Remove from the TV?" : s.lead ? "Choose a song" : `${lead ?? "The main remote"} picks the song`}</h2>}
       {place}
       <fieldset className={styles.levels}><legend>Your level</legend>{LEVELS.map((name, i) => <button key={name} aria-pressed={s.level === i} onClick={() => act({ kind: "level", value: i as RhythmLevel })}>{name}</button>)}</fieldset>
@@ -64,10 +67,10 @@ function SwipeRemote({ screen, focus, hint, press }: { screen: string; focus: st
 
   return <div ref={area} className={styles.swipe} tabIndex={0} role="application" aria-label="TV remote. Swipe or use the arrow keys to move, tap or press Enter for OK."
     onKeyDown={e => { const key = KEY_OF[e.key]; if (!key || (key === "ok" && (e.repeat || e.target !== e.currentTarget))) return; e.preventDefault(); send(key); }}>
-    {DIRS.map(dir => <i key={dir} className={`${styles.edge} ${styles[`edge-${dir}`]}`} aria-hidden><Arrow dir={dir} size={28} /></i>)}
-    {mark && <div key={mark.n} className={styles.flash} style={{ color: mark.key === "ok" ? "#ff5fa2" : DIR_COLOR[mark.key] }} aria-hidden>{mark.key === "ok" ? <b>OK</b> : <Arrow dir={mark.key} size={150} />}</div>}
+    {DIRS.map(dir => <i key={dir} className={`${styles.edge} ${styles[`edge-${dir}`]}`} aria-hidden><Arrow dir={dir} /></i>)}
+    {mark && <div key={mark.n} className={styles.flash} aria-hidden>{mark.key === "ok" ? <b>OK</b> : <Arrow dir={mark.key} />}</div>}
     <div className={styles.focus} aria-live="polite"><b>{focus}</b><span>{hint}</span></div>
-    <p className={styles.how} aria-hidden><strong>Swipe to move · Tap for OK</strong><span>Keep your finger down to go on</span></p>
+    <p className={styles.how} aria-hidden><strong>Swipe to move, tap for OK</strong><span>Keep your finger down to go on</span></p>
     {/* For screen readers, which keep swipes for themselves. */}
     <div className={styles.unseen}>{NAMES.map(([key, name]) => <button key={key} tabIndex={-1} onClick={() => send(key)}>{name}</button>)}</div>
   </div>;
@@ -106,11 +109,9 @@ function Pad({ player, roomCode, status, setup }: { player: Player; roomCode: st
   const { verdict, beats } = status, bad = verdict === "MISS" || verdict === "WRONG WAY";
   useEffect(() => { if (beats && bad) navigator.vibrate?.([18, 40, 18]); }, [beats, bad]);
 
-  const big = (dir: Dir, idle = false) => <svg viewBox="-60 -58 120 116" className={idle ? styles.idle : styles.mark} aria-hidden><path d={ARROW_PATH} transform={`rotate(${TURN[dir]})`} /></svg>;
-  // `data-paint`: the bar above gets the colour as well (look/phone.module.css), so the whole phone is the player's stripe on the TV.
   return <div ref={area} className={styles.pad} data-paint style={{ background: player.color }}>
     <div className={styles.score}><b>{setup ? player.name : `${player.name}, ${LEVELS[status.level]}`}</b>{!setup && <strong>{status.score.toLocaleString("en-US")}</strong>}</div>
-    <div className={styles.middle}>{status.countdown ? <em>{status.countdown}</em> : mark ? <Fragment key={mark.n}>{big(mark.dir)}</Fragment> : big("up", true)}</div>
+    <div className={styles.middle}>{status.countdown ? <em>{status.countdown}</em> : mark ? <Fragment key={mark.n}><Arrow dir={mark.dir} className={styles.mark} /></Fragment> : <Arrow dir="up" className={styles.idle} />}</div>
     <div className={styles.words}>
       <p className={styles.verdict}>{setup ? status.setUp ? "Thanks!" : !status.live ? "Get ready" : `${beats} of 8` : verdict ? WORDS[verdict as Verdict] : "Swipe anywhere"}</p>
       <p className={styles.eyes}>{setup ? status.live ? "Listen to four beats, then swipe up on every beat" : status.setUp ? "The song starts from the main remote" : "The TV will play a beat to swipe along with" : status.combo > 1 ? `${status.combo} in a row` : "Eyes on the TV"}</p>
