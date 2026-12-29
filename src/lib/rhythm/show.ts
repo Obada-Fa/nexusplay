@@ -105,6 +105,8 @@ export class Show {
   }
   private last = 0;
   point(col: number, row: number) { this.col = col; this.row = row; this.last = col ? this.last : row; this.changed(); }
+  /** A mouse click on this screen: one click chooses a song and plays it; one that is `off` is only chosen. */
+  click(col: number, row: number) { this.point(col, row); this.key("ok", true); }
   current(): Item | undefined { return (this.col ? this.side() : this.items())[this.row]; }
   /** The song the side column is about. */
   private get chosen() { return this.library.songs[this.col ? this.last : this.row] ?? this.library.songs[0]; }

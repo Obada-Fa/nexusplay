@@ -14,6 +14,7 @@ import { boxCourt, countdown, courtWidth, paddleBox, scoreRoom, verdict, wideCou
 import { phoneStatus } from '../src/lib/pong/phone.ts';
 import { otherLook, savedLook } from '../src/lib/pong/look.ts';
 import { heads, WORDS } from '../src/lib/rhythm/render.ts';
+import { Show } from '../src/lib/rhythm/show.ts';
 import { aboutSong, keeping, mostPerName, tabTitle } from '../src/lib/rhythm/words.ts';
 
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -63,6 +64,13 @@ test('ArrowJam, song list: the line about a song is taken apart, whatever state 
 test('ArrowJam: names on one line share the room, and a short one is never cut', () => {
   assert.equal(mostPerName([100, 100], 300), Infinity); assert.equal(mostPerName([], 300), Infinity);
   const most = mostPerName([400, 40, 380, 390], 1000); assert.ok(most >= 40); assert.equal(most, 320); assert.ok([400, 40, 380, 390].reduce((n, w) => n + Math.min(w, most), 0) <= 1000);
+});
+test('ArrowJam, song list: one mouse click plays any song, also while the side list is open; a key only moves, and a song that is off stays silent', () => {
+  const show = new Show(), played = []; show.wake = async () => {}; show.play = song => { played.push(song.title); }; const titles = show.items().map(i => i.label); assert.ok(titles.length > 2);
+  show.click(0, 2); assert.deepEqual(played, [titles[2]]); assert.equal(show.row, 2);
+  show.key('up', false); assert.equal(show.row, 1); assert.equal(played.length, 1);
+  show.key('right', false); assert.equal(show.col, 1); show.click(0, 0); assert.deepEqual(played, [titles[2], titles[0]]); assert.equal(show.col, 0);
+  show.library.songs[1].state = 'bad'; show.click(0, 1); assert.equal(show.row, 1); assert.equal(played.length, 2); show.library.songs[1].state = 'ready';
 });
 test("ArrowJam says what happens to people's own songs, and warns before some are lost", () => {
   const mine = { count: 3, space: '25 MB', loose: 0, why: 'The disk is full. Remove some songs', promised: true };

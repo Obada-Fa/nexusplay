@@ -101,7 +101,7 @@ export function RhythmHost({ players, away, session, epoch, onRest, onFinish }: 
     {s && s.screen !== "play" && <div className={styles.view}>
       {(s.screen === "songs" || s.screen === "loading") && <div className={styles.all}
         onWheel={e => { if (s.screen === "songs" && !s.col && e.timeStamp - wheel.current > 90 && Math.abs(e.deltaY) > 3) { wheel.current = e.timeStamp; show()?.key(e.deltaY > 0 ? "down" : "up", true); } }}>
-        <Songs s={s} onPoint={(col, row) => show()?.point(col, row)} onPlay={() => show()?.key("ok", true)} />
+        <Songs s={s} onPoint={(col, row) => show()?.point(col, row)} onClick={row => show()?.click(0, row)} />
         {s.screen === "songs" && s.col === 1 && <div className={styles.drawer}>{menu(s.side, 1)}</div>}
       </div>}
 
@@ -151,14 +151,14 @@ function Menu({ items, row, onPoint, onPress }: { items: Item[]; row: number; on
 
 /** The record lies here, for the list and while a song gets ready. */
 const DISC = { x: 1040, y: 440, r: 220, tab: 260, text: 110, room: 680 }, ROWS = [-2, -1, 1, 2], AT: Record<number, number> = { [-2]: 155, [-1]: 245, 1: 635, 2: 725 };
-/** The list turns through the tab; the chosen song is the record. */
-function Songs({ s, onPoint, onPlay }: { s: Snapshot; onPoint: (col: number, row: number) => void; onPlay: () => void }) {
+/** The list turns through the tab; the chosen song is the record. A click on any song plays it. */
+function Songs({ s, onPoint, onClick }: { s: Snapshot; onPoint: (col: number, row: number) => void; onClick: (row: number) => void }) {
   const width = useTextWidth(), loading = s.screen === "loading", open = s.col === 1, at = open ? s.songRow : s.row, song = loading ? undefined : s.items[at];
   const { time, lines } = aboutSong(loading ? s.part < 1 ? "Making the arrows…" : "Getting ready…" : song?.hint ?? "");
   return <>
     {!loading && <ul aria-label="Songs">{ROWS.map(by => s.items[at + by] && <li key={s.items[at + by].id} className={styles.song} style={{ top: u(AT[by]) }}>
-      <button dir="auto" data-off={s.items[at + by].off} onClick={e => { e.currentTarget.blur(); onPoint(0, at + by); }}>{s.items[at + by].label}</button></li>)}</ul>}
-    <button className={styles.chosen} style={{ top: u(DISC.y - DISC.r - 10) }} disabled={loading} aria-disabled={song?.off} onClick={e => { e.currentTarget.blur(); if (open) onPoint(0, at); else if (!song?.off) onPlay(); }}>
+      <button dir="auto" data-off={s.items[at + by].off} onClick={e => { e.currentTarget.blur(); onClick(at + by); }}>{s.items[at + by].label}</button></li>)}</ul>}
+    <button className={styles.chosen} style={{ top: u(DISC.y - DISC.r - 10) }} disabled={loading} aria-disabled={song?.off} onClick={e => { e.currentTarget.blur(); onClick(at); }}>
       <Dock x={DISC.x} r={DISC.r} tab={DISC.tab} text={DISC.text} tone={song?.off ? "off" : "hot"} label={tabTitle(s.song, DISC.room, DISC.tab - 40, DISC.text, width)}>
         <svg viewBox="-110 -110 220 220" width="100%" className={styles.record} aria-hidden><circle r="110" />{[97, 83, 69].map(r => <circle key={r} r={r} data-groove />)}<circle r="54" data-label data-off={song?.off} /></svg>
         <span className={styles.symbol}><GameSymbol id="rhythm" /></span>
