@@ -19,7 +19,7 @@
 @keyframes sign { 0%, 42% { fill: var(--np-paper); } 50%, 92% { fill: var(--np-ink); } 100% { fill: var(--np-paper); } }
 .between { animation: between 2.4s ease-in-out infinite; }
 @keyframes between { 0%, 42%, 100% { transform: none; } 52%, 92% { transform: translate(0, 84px); } }
-.box rect { animation: boxed 1.3s linear infinite; } .box text { animation: word 1.3s linear infinite; }
+.box :is(rect, circle) { animation: boxed 1.3s linear infinite; } .box text { animation: word 1.3s linear infinite; }
 @keyframes boxed { 0%, 42%, 60%, 100% { fill: var(--np-paper); } 45%, 57% { fill: var(--np-ink); } }
 @keyframes word { 0%, 42%, 60%, 100% { fill: var(--np-ink); } 45%, 57% { fill: var(--np-paper); } }
 .ways { animation: ways 3.6s ease-in-out infinite; }

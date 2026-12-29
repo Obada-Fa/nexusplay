@@ -23,7 +23,11 @@ function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: strin
 }
 
 const PADS: Record<string, () => React.ReactNode> = {
-  snake: () => <><Stick /><Round label="⚡" size={34} /></>,
+  // As the phone shows it: stick and button, the button dark while it is held.
+  snake: () => <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
+    <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
+    <g className={styles.box}><circle cx="296" cy="104" r="42" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize="24" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Boost</text></g>
+    <Thumb x={300} y={124} from="right" className={styles.tap} /></>,
   polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
   worms: () => <>
     {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
@@ -54,11 +58,12 @@ const PADS: Record<string, () => React.ReactNode> = {
 /** What your thumbs do on the phone, drawn and moving. */
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
   // Like the phone in the hand: the games in the look of the console have it upright, in the colour of the first player.
-  const upright = groundOf(game) !== undefined;
+  // SlitherPlay needs both thumbs: there it lies on its side.
+  const ours = groundOf(game) !== undefined, upright = ours && game !== "snake";
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
-    <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill={upright ? "var(--np-ink)" : "#0c0a14"} stroke="var(--np-ink)" strokeWidth="6" />
-    <rect x={upright ? 144 : 22} y={upright ? 16 : 20} width={upright ? 112 : 356} height={upright ? 204 : 168} rx={upright ? 16 : 20} fill={upright ? "#ff5a5f" : "color-mix(in srgb, var(--gc) 16%, #0a0912)"} />
+    <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill={ours ? "var(--np-ink)" : "#0c0a14"} stroke="var(--np-ink)" strokeWidth="6" />
+    <rect x={upright ? 144 : 22} y={upright ? 16 : 20} width={upright ? 112 : 356} height={upright ? 204 : 168} rx={upright ? 16 : 20} fill={ours ? "#ff5a5f" : "color-mix(in srgb, var(--gc) 16%, #0a0912)"} />
     <g clipPath="url(#thumbs)">{PADS[game]?.()}</g>
   </svg>;
 }

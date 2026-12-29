@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { JoinCard } from "@/components/join-card";
 import { RhythmHost } from "@/components/rhythm-host";
+import { SlitherResults, type SlitherRow } from "@/components/slither-results";
 import { TowerHost } from "@/components/tower-host";
 import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
@@ -97,7 +98,6 @@ export default function HostPage() {
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
   // Gallery state
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -131,7 +131,7 @@ export default function HostPage() {
   const slitherRef = useRef<SlitherEngine | null>(null);
   const accumulatorRef = useRef(0);
   const hudTimeRef = useRef(0);
-  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, again: 0, feed: [] as string[] });
+  const [snakeHud, setSnakeHud] = useState<{ phase: string; again: number; rows: SlitherRow[] }>({ phase: "waiting", again: 0, rows: [] });
   const lastTimeRef = useRef<number>(0);
 
   const pongRef = useRef<PongEngine | null>(null);
@@ -461,9 +461,9 @@ export default function HostPage() {
     renderSlither(ctx, game, canvas.width / dpr, canvas.height / dpr, timestamp / 1000);
     if (timestamp - hudTimeRef.current > 100) {
       hudTimeRef.current = timestamp;
-      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), again: Math.ceil(game.pause), feed: game.feed.map(f => f.text) });
-      const ranking = game.rankings();
-      setLeaderboard(ranking.map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
+      const ranking = game.rankings(), { phase } = game, again = Math.ceil(game.pause);
+      // Only the results are a page; everything else is on the canvas.
+      setSnakeHud(old => phase !== "finished" && old.phase === phase ? old : { phase, again, rows: phase === "finished" ? ranking.map(s => ({ id: s.player.id, name: s.player.name, color: s.player.color, score: s.bank, kills: s.kills })) : [] });
       ranking.forEach((s, i) => getSocket().emit("slither_status", {
         playerId: s.player.id, phase: game.phase, remaining: Math.ceil(game.remaining), score: s.bank,
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
@@ -480,6 +480,7 @@ export default function HostPage() {
     game.onDeath = s => getSocket().emit("player_died", { playerId: s.player.id, score: s.bank });
     game.onSound = sound.play;
     game.reset(); slitherRef.current = game;
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { slitherGame: game });
     lastTimeRef.current = 0; accumulatorRef.current = 0;
     animFrameRef.current = requestAnimationFrame(gameLoop);
     const visibility = () => {
@@ -794,6 +795,7 @@ export default function HostPage() {
               className={ground ? "w-full h-full" : "w-full h-full rounded-2xl"}
               style={{ background: ground ?? "#0a0a14" }}
             />
+            {activeGame === "snake" && snakeHud.phase === "finished" && <SlitherResults rows={snakeHud.rows} again={snakeHud.again} onAgain={slitherAgain} />}
           </div>}
 
           {/* Game HUD overlay */}
@@ -869,28 +871,6 @@ export default function HostPage() {
 
           {activeGame === "worms" && wormsHud && <WormsHudView h={wormsHud} roomCode={roomCode} game={wormsRef} />}
 
-          {activeGame === "snake" && (
-            <>
-              <div className="slither-top">
-                <div><span className="slither-eyebrow">NEXUS ORIGINAL / 01</span><h1>slither<span>play.</span></h1></div>
-                <div className="slither-clock"><span>{snakeHud.phase === "finished" ? "ROUND COMPLETE" : "MOST POINTS WINS"}</span><strong>{Math.floor(snakeHud.remaining / 60)}:{String(snakeHud.remaining % 60).padStart(2, "0")}</strong></div>
-                <div className="slither-room"><span>JOIN THE ARENA</span><strong>{roomCode}</strong></div>
-              </div>
-              <div className="slither-scores">
-                {leaderboard.map((entry, i) => <div key={entry.id} className="slither-score"><b style={{ color: entry.color }}>{String(i + 1).padStart(2, "0")}</b><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.score}</strong></div>)}
-              </div>
-              <div className="slither-feed">{snakeHud.feed.map((text, i) => <div key={`${text}-${i}`}>{text}</div>)}</div>
-              <div className="slither-help">EAT TO GROW <span>→</span> CUT OFF RIVALS <span>→</span> HOLD BOOST TO ESCAPE <span>·</span> +100 PER ELIMINATION</div>
-              {(snakeHud.phase === "countdown" || snakeHud.phase === "waiting" || snakeHud.phase === "finished") && <div className="slither-overlay">
-                <div className="slither-modal">
-                  <span className="slither-eyebrow">{snakeHud.phase === "finished" ? "THE GARDEN HAS A CHAMPION" : "SMALL ARENA. BIG RIVALRIES."}</span>
-                  <h2>{snakeHud.phase === "countdown" ? snakeHud.countdown : snakeHud.phase === "waiting" ? "Your crew. Your arena." : `${leaderboard[0]?.name ?? "Nobody"} wins!`}</h2>
-                  <p>{snakeHud.phase === "finished" ? "Collected points survive every crash. Ready for a rematch?" : snakeHud.phase === "waiting" ? `Join room ${roomCode} on your phone. Best with 2–4 friends, room for 8.` : "Eat glowing orbs. Avoid the edge and other snakes. You can cross your own tail."}</p>
-                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button disabled={snakeHud.again > 0} onClick={slitherAgain}>{snakeHud.again ? `Play another round in ${snakeHud.again}` : "Play another round ↵"}</button></>}
-                </div>
-              </div>}
-            </>
-          )}
           </div>
         </div>
       ) : card !== null && (

@@ -119,11 +119,11 @@ players scan its QR code or open `/join` on the same network. Select SlitherPlay
 and press Enter (or START on a phone). Keep the host tab visible while playing.
 
 - Designed for 2–4 players; the room accepts up to 8, with a larger arena for 5–8.
-- Three-minute rounds. Eat orbs for points and length; cut off another snake for
+- Three-minute rounds. Eat crumbs and apples for points and length; cut off another snake for
   100 points. Head-on collisions eliminate both players. Your own tail is safe.
-- Steer with the phone joystick; hold the lightning button to boost. Boost burns
+- Steer with the phone joystick; hold Boost to go faster. Boost burns
   earned length, but banked points survive boosts and deaths.
-- After a crash, respawn from your phone after a short cooldown. A dotted shield
+- After a crash, respawn from your phone after a short cooldown. A dashed ring
   provides 2.5 seconds of protection. Highest points wins; eliminations and then
   current length break ties. Start a rematch from any phone or with Enter on the host.
 - Desktop controllers also support WASD/arrow keys and Space/Shift to boost.
@@ -133,7 +133,7 @@ and press Enter (or START on a phone). Keep the host tab visible while playing.
   is still seated, but a running match stops.
 
 The Slither simulation uses a fixed 60 Hz step, spatial collision buckets, capped
-body/particle/orb counts, a cached arena background, and 10 Hz phone HUD updates.
+body/particle/orb counts, and 10 Hz phone HUD updates.
 It runs on the host; phones send controls through the local Socket.io relay.
 
 Verify Slither gameplay and the eight-player network flow with:

@@ -10,10 +10,10 @@ import { GhostPhone } from "@/components/ghost/ghost-phone";
 import { WEAPONS as WORM_WEAPONS, WEAPON as WORM_WEAPON } from "@/lib/worms/weapons";
 import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { GAMES } from "@/lib/games";
-import { ordinal } from "@/lib/format";
 import { DashController } from "@/components/dash-phone";
 import { RhythmController } from "@/components/rhythm-phone";
 import { LookButton, PaddleController } from "@/components/pong-phone";
+import { SlitherPhone } from "@/components/slither-phone";
 import { TowerPhone, TowerStart } from "@/components/tower-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import { NoServer, useUnreachable } from "@/components/no-server";
@@ -30,120 +30,6 @@ import swipeStyles from "@/components/swipe-area.module.css";
 import type { VolumeAction } from "@/lib/sound/level";
 import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
-
-// ─── Joystick Controller (Snake) ────────────────────────────────────────────
-function JoystickController({ roomCode }: { roomCode: string }) {
-  const [actionFlash, setActionFlash] = useState(false);
-  const joystickRef = useRef<HTMLDivElement>(null);
-  const joystickKnobRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const keys = new Set<string>();
-    const update = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      if (!["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift"].includes(key)) return;
-      event.preventDefault();
-      if (event.type === "keydown") keys.add(key); else keys.delete(key);
-      const x = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft"));
-      const y = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup"));
-      if (x || y) getSocket().emit("steer", { roomCode, angle: Math.atan2(y, x) });
-      if (key === " " || key === "shift") {
-        const boost = keys.has(" ") || keys.has("shift");
-        getSocket().emit(boost ? "boost_start" : "boost_end", { roomCode });
-        setActionFlash(boost);
-      }
-    };
-    const clear = () => keys.clear();
-    window.addEventListener("keydown", update); window.addEventListener("keyup", update); window.addEventListener("blur", clear);
-    return () => { window.removeEventListener("keydown", update); window.removeEventListener("keyup", update); window.removeEventListener("blur", clear); };
-  }, [roomCode]);
-  useEffect(() => {
-    const release = () => { getSocket().emit("boost_end", { roomCode }); setActionFlash(false); };
-    window.addEventListener("blur", release);
-    document.addEventListener("visibilitychange", release);
-    return () => {
-      getSocket().emit("boost_end", { roomCode });
-      window.removeEventListener("blur", release);
-      document.removeEventListener("visibilitychange", release);
-    };
-  }, [roomCode]);
-
-  const handleJoystickMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joystickRef.current || !joystickKnobRef.current) return;
-    if (e.type === "pointerdown") {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    const rect = joystickRef.current.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const dx = e.clientX - centerX;
-    const dy = e.clientY - centerY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const maxDist = rect.width / 2 - 24;
-    const clampedDist = Math.min(distance, maxDist);
-    const angle = Math.atan2(dy, dx);
-    const knobX = Math.cos(angle) * clampedDist;
-    const knobY = Math.sin(angle) * clampedDist;
-    joystickKnobRef.current.style.transform = `translate(${knobX}px, ${knobY}px)`;
-    if (distance > 8) getSocket().emit("steer", { roomCode, angle });
-  }, [roomCode]);
-
-  const handleJoystickEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    if (joystickKnobRef.current) {
-      joystickKnobRef.current.style.transform = `translate(0px, 0px)`;
-    }
-  }, []);
-
-  const handleBoostStart = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    getSocket().emit("boost_start", { roomCode });
-    setActionFlash(true);
-  }, [roomCode]);
-
-  const handleBoostEnd = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    getSocket().emit("boost_end", { roomCode });
-    setActionFlash(false);
-  }, [roomCode]);
-
-  return (
-    <div className="w-full flex-1 flex items-end justify-between px-6 pb-8 snake-ctl select-none touch-none landscape:absolute landscape:inset-0 landscape:items-center landscape:px-10 landscape:pb-0 landscape:pointer-events-none">
-      {/* Joystick */}
-      <div
-        className="relative rounded-full border-2 border-white/[0.08] bg-white/[0.03] flex items-center justify-center shrink-0 shadow-[inset_0_0_30px_rgba(0,0,0,0.3)] landscape:pointer-events-auto"
-        style={{ width: "clamp(140px, min(46vw, 48vh), 210px)", aspectRatio: "1" }}
-        ref={joystickRef}
-        onPointerDown={handleJoystickMove}
-        onPointerMove={(e) => { if (e.buttons > 0) handleJoystickMove(e); }}
-        onPointerUp={handleJoystickEnd}
-        onPointerCancel={handleJoystickEnd}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <div
-          ref={joystickKnobRef}
-          className="w-12 h-12 rounded-full bg-gradient-to-b from-white/30 to-white/10 border-2 border-white/20 shadow-lg pointer-events-none transition-transform duration-75"
-        />
-      </div>
-
-      {/* Boost button */}
-      <button
-        aria-label="Hold to boost"
-        onPointerDown={handleBoostStart}
-        onPointerUp={handleBoostEnd}
-        onPointerCancel={handleBoostEnd}
-        onContextMenu={(e) => e.preventDefault()}
-        className={`w-24 h-24 shrink-0 rounded-full text-3xl font-black border-2 transition-all duration-75 landscape:pointer-events-auto
-          ${actionFlash
-            ? "bg-amber-400 border-amber-200 text-black scale-90 shadow-[0_0_40px_rgba(251,191,36,0.8)]"
-            : "bg-gradient-to-b from-violet-600 to-violet-800 border-violet-500/30 text-white/90 shadow-[0_0_20px_rgba(139,92,246,0.3)]"
-          }`}
-      >
-        ⚡
-      </button>
-    </div>
-  );
-}
 
 // ─── PolarBash Controller (Polar Push) ──────────────────────────────────────
 function PolarController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: PolarStatus | null; main: boolean }) {
@@ -514,70 +400,10 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     };
   }, []);
 
-  const handleRespawn = () => {
-    getSocket().emit("respawn_request", { roomCode });
-    if (gameName !== "SlitherPlay") { setDead(false); setFinalScore(0); }
-  };
-
-  const handleBackToGallery = () => {
-    getSocket().emit("gallery_back", { roomCode });
-  };
-
-  const place = snakeStatus && snakeStatus.players > 1 ? `${ordinal(snakeStatus.place)} of ${snakeStatus.players}` : "";
-  // ── Round over and crash screens (snake only) ──────────────────────────
-  if (gameActive && gameName === "SlitherPlay" && snakeStatus?.phase === "finished") {
-    return <div className="h-[100dvh] snake-phone flex flex-col items-center justify-center gap-6 landscape:gap-3 text-center px-6 [&>*]:shrink-0">
-      <span className="slither-eyebrow">ROUND COMPLETE</span><h1 className="text-4xl font-black text-emerald-200">{snakeStatus.place === 1 && place ? `You win, ${player.name}!` : `Nice run, ${player.name}.`}</h1>
-      <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus.score}</strong></div><div><span>ELIMINATIONS</span><strong>{snakeStatus.kills}</strong></div></div>
-      <p className="text-sm text-white/60">{place ? `You finished ${place}.` : "Check the big screen for the results."}</p>
-      <button disabled={snakeStatus.again > 0} onClick={handleRespawn} className="w-full max-w-[340px] py-5 rounded-2xl landscape:py-3 font-black text-lg uppercase bg-emerald-300 text-[#09221b] disabled:opacity-40">{snakeStatus.again ? `Play again in ${snakeStatus.again}` : "Play again"}</button>
-    </div>;
-  }
-  if (dead) {
-    return (
-      <div className="snake-phone h-[100dvh] flex flex-col items-center justify-center py-10 landscape:py-3 px-6 text-white gap-8 landscape:gap-5">
-        <div className="text-center">
-          <h1 className="text-4xl font-black text-amber-200 mb-3">You crashed!</h1>
-          <p className="text-lg text-white/80">
-            You keep your <b className="text-white">{finalScore}</b> points{place && <> and you&apos;re <b className="text-white">{place}</b></>}.
-          </p>
-          <p className="text-sm text-white/60 mt-1">Your snake starts short again. The round goes on.</p>
-        </div>
-        <div className="flex flex-col gap-3 w-full max-w-[240px]">
-          <button
-            disabled={gameName === "SlitherPlay" && (!snakeStatus || snakeStatus.cooldown > 0)}
-            onClick={handleRespawn}
-            className="py-4 rounded-2xl font-bold text-sm uppercase tracking-wider bg-emerald-300 text-[#09221b] console-btn-press disabled:opacity-40"
-          >
-            {gameName === "SlitherPlay" && snakeStatus?.cooldown ? `Back in ${snakeStatus.cooldown}…` : "Back into the arena ↗"}
-          </button>
-          {!lead && <button
-            onClick={handleBackToGallery}
-            className="py-3 rounded-2xl font-medium text-xs uppercase tracking-wider bg-white/[0.03] border border-white/[0.06] text-white/60 hover:text-white/70 hover:border-white/20 console-btn-press"
-          >
-            ← Lobby
-          </button>}
-        </div>
-      </div>
-    );
-  }
-
   // ── Gallery remote ────────────────────────────────────────────────────
   if (!gameActive) {
     return <PhoneMenu player={player} roomCode={roomCode} index={galleryIndex} holder={lead} interrupted={interrupted} />;
   }
-
-  // ── Shared header for all game controllers ────────────────────────────
-  const header = (
-    <div className="flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-4 py-2">
-      <span
-        className="w-3 h-3 rounded-full flex-shrink-0"
-        style={{ backgroundColor: player.color, boxShadow: `0 0 10px ${player.color}` }}
-      />
-      <span className="text-white/80 font-bold text-sm">{player.name}</span>
-      <span className="text-white/60 text-[11px] font-mono ml-1 tracking-wider">R{roomCode}</span>
-    </div>
-  );
 
   // ── Pong ──────────────────────────────────────────────────────────────
   if (gameName === "PongArena") {
@@ -610,19 +436,8 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     return <GhostPhone player={player} roomCode={roomCode} main={!lead} />;
   }
 
-  // Live telemetry is sent only to this player's phone.
-  return (
-    <div className="snake-phone relative h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 landscape:py-3 landscape:justify-start landscape:gap-2 select-none touch-none overscroll-none">
-      {header}
-      <div className="text-center mt-6 landscape:mt-0">
-        <div className="snake-phone-stats"><div><span>POINTS</span><strong>{snakeStatus?.score ?? 0}</strong></div>{place && <div><span>PLACE</span><strong>{snakeStatus!.place}<small>/{snakeStatus!.players}</small></strong></div>}<div><span>TIME LEFT</span><strong>{Math.floor((snakeStatus?.remaining ?? 180) / 60)}:{String((snakeStatus?.remaining ?? 180) % 60).padStart(2, "0")}</strong></div><div><span>KILLS</span><strong>{snakeStatus?.kills ?? 0}</strong></div></div>
-        <div className="snake-phone-meter"><i style={{ width: `${snakeStatus?.boost ?? 0}%` }} /></div>
-        <p className="text-[11px] text-emerald-100/80">{snakeStatus?.phase === "countdown" ? "Get ready. Look at the big screen!" : (snakeStatus?.boost ?? 0) < 2 ? "Eat orbs to fuel your boost" : "Boost burns length. Your points are safe."}</p>
-      </div>
-      <JoystickController roomCode={roomCode} />
-      <p className="text-[11px] tracking-widest text-white/60 pb-2 landscape:absolute landscape:bottom-1 landscape:left-0 landscape:right-0 landscape:text-center landscape:pb-0">STEER WITH YOUR LEFT THUMB · HOLD ⚡ TO BOOST</p>
-    </div>
-  );
+  // ── SlitherPlay ───────────────────────────────────────────────────────
+  return <SlitherPhone player={player} roomCode={roomCode} status={snakeStatus} dead={dead} points={finalScore} main={!lead} />;
 }
 
 // ─── Join Form ──────────────────────────────────────────────────────────────

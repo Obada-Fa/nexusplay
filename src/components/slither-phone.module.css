@@ -1,0 +1,27 @@
+/* SlitherPlay's phone while playing, in the look of the console (look/look.css). Stick and button lie and measure as they always did; what stands above them never moves them. */
+.pad.pad { position: relative; display: block; padding: 0; }
+.controls { position: absolute; inset: auto 40px 80.5px; display: flex; align-items: flex-end; justify-content: space-between; }
+.stick, .boost, .knob { box-sizing: border-box; flex: none; border-radius: 50%; touch-action: none; }
+.stick { width: clamp(140px, min(46vw, 48vh), 210px); aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 6px solid var(--np-ink); background: var(--np-paper); }
+.knob { width: 48px; height: 48px; background: var(--np-ink); pointer-events: none; transition: transform 75ms cubic-bezier(.4, 0, .2, 1); }
+.boost { width: 96px; height: 96px; padding: 0; border: 6px solid var(--np-ink); background: var(--np-paper); color: var(--np-ink); font: inherit; font-size: 22px; }
+.boost[data-held="true"] { background: var(--np-ink); color: var(--np-paper); }
+
+.info { position: absolute; inset: 0 24px calc(80.5px + clamp(140px, min(46vw, 48vh), 210px) + 12px); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 6px; overflow: hidden; }
+.info > * { flex: none; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
+.meter { box-sizing: border-box; width: min(100%, 240px); height: 30px; margin-top: 8px; padding: 4px; border: 5px solid var(--np-ink); background: var(--np-paper); }
+.meter i { display: block; height: 100%; background: var(--np-ink); transition: width .1s linear; }
+.hint { font-size: 17px; }
+.lobby { min-height: 56px; padding: 0 24px; border: 4px solid var(--np-ink); background: none; font-size: 20px; font-weight: 800; }
+
+/* Narrow phones: the words that used to stand here took two lines. */
+@media (orientation: portrait) and (max-width: 369px) { .controls { bottom: 97px; } .info { bottom: calc(97px + clamp(140px, min(46vw, 48vh), 210px) + 8px); gap: 3px; } }
+@media (orientation: portrait) and (max-height: 620px) { .hint { display: none; } }
+/* Sideways: a thumb on each side, the words between them. */
+@media (orientation: landscape) {
+  .controls { inset: 0 40px; align-items: center; pointer-events: none; } .stick, .boost { pointer-events: auto; }
+  .info { inset: 0 152px 0 calc(56px + clamp(140px, min(46vw, 48vh), 210px)); }
+}
+@media (orientation: landscape) and (max-height: 340px) { .hint { display: none; } }
+/* Crashed, on a small phone sideways: both buttons beside each other, in sight without scrolling. */
+@media (orientation: landscape) and (max-height: 480px) { .dead button { width: auto; min-height: 60px; padding: 0 22px; font-size: 20px; } }
