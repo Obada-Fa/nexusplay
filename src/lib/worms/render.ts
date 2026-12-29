@@ -32,6 +32,8 @@ export class WormsRenderer {
   /** The middle of the picture and how many pixels one of the engine's units is; the sound uses it too. */
   cam = { x: W / 2, y: H / 2, z: 0.5 };
   private last = 0;
+  /** The line of news on show, and since when. */
+  private told: { of: WormsEngine["feed"][number] | null; since: number } = { of: null, since: 0 };
 
   render(ctx: Ctx, g: WormsEngine, vw: number, vh: number, time: number) {
     const dt = this.last ? Math.min(0.05, time - this.last) : 0; this.last = time;
@@ -57,10 +59,13 @@ export class WormsRenderer {
     for (const c of g.crates) this.crate(ctx, c, time);
     for (const pass of [0, 1, 2]) { ctx.fillStyle = [INK, HOT, TAB][pass]; ctx.beginPath(); for (const f of g.flames) { const r = 5 + Math.sin(time * 30 + f.x); disc(ctx, f.x, f.y - 3 + pass, r - [0, 1.5, 3][pass]); } ctx.fill(); }
     const current = ["turnstart", "turn", "retreat"].includes(g.phase) ? g.activeId : -1;
-    for (const v of g.worms) if (v.state !== "dead") this.worm(ctx, g, v, v.id === current, time);
+    for (const v of g.worms) if (v.state !== "dead" && v.state !== "drowning") this.worm(ctx, g, v, v.id === current, time);
     for (const p of g.projs) this.shot(ctx, p, time);
     this.effects(ctx, g.fx);
     this.water(ctx, g, theme.water[1], time, -ox / z, (w - ox) / z);
+    // The water is one flat colour, so whoever sinks is drawn pale on top of it, with their bubbles.
+    ctx.globalAlpha = 0.6; for (const v of g.worms) if (v.state === "drowning") this.worm(ctx, g, v, false, time); ctx.globalAlpha = 1;
+    for (const f of g.fx) if (f.kind === "bubble" && f.y > g.waterY) { ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, TAU); this.inked(ctx, PAPER, 1); }
     ctx.restore();
 
     const labels = this.labels(ctx, g, ox, oy, z, w, low, current);
@@ -81,6 +86,9 @@ export class WormsRenderer {
       const p = live.includes(g.lastProj!) ? g.lastProj! : live[live.length - 1];
       return { x: p.x + p.vx * 0.15, y: p.y + p.vy * 0.1, k: 6, wide: false };
     }
+    // Whoever goes under is seen doing it, also when the rising water takes them far from whoever just played.
+    const sinks = g.phase === "turn" || g.phase === "turnstart" ? undefined : g.worms.find(w => w.state === "drowning");
+    if (sinks) return { x: sinks.x, y: g.waterY - 30, k: 6, wide: false };
     if (g.focusCrate) return { x: g.focusCrate.x, y: Math.max(200, g.focusCrate.y), k: 3, wide: false };
     if (g.targeting && g.phase === "turn") return { x: g.cursor.x, y: g.cursor.y, k: 5, wide: false };
     if (g.phase === "settle" || g.phase === "resolve") {
@@ -251,8 +259,8 @@ export class WormsRenderer {
     const seen = g.worms.filter(v => v.state === "ok" || v.state === "dying").filter(v => { const x = ox + v.x * z, y = oy + v.y * z; return x > 0 && x < w && y > 0 && y < h; }).sort((a, b) => Number(b.id === current) - Number(a.id === current) || a.id - b.id);
     const hp = seen.map(v => String(Math.max(0, Math.ceil(v.shown))));
     // Behind the tab, or right under the top of the picture, the label hangs below its worm.
-    const hidden = (v: Worm) => { const y = oy + (v.y - 14) * z - PLATE; return v.id !== current && y < (ox + v.x * z < 720 ? 200 : 8); };
-    const taken: Label[] = [], at = stack(seen.map((v, i): Label => { const wide = fit(ctx, hp[i], FIGURES).wide + 26; const own = v.id === current ? 50 : 0, under = hidden(v); if (under) return { x: ox + v.x * z, y: Math.max(236, oy + (v.y + 11) * z + PLATE / 2), w: wide, h: PLATE }; return { x: ox + v.x * z, y: oy + (v.y - 14) * z - (PLATE + own) / 2 - 5, w: Math.max(wide, own && fit(ctx, v.name, 48).wide + 12), h: PLATE + own }; }));
+    const hidden = (v: Worm) => { const y = oy + (v.y - 14) * z - PLATE; return v.id !== current && y < (ox + v.x * z < this.signs ? 200 : 8); };
+    const taken: Label[] = [], at = stack(seen.map((v, i): Label => { const wide = fit(ctx, hp[i], FIGURES).wide + 26, x = Math.max(wide / 2 + 8, Math.min(w - wide / 2 - 8, ox + v.x * z)); const own = v.id === current ? 50 : 0, under = hidden(v); if (under) return { x, y: Math.max(236, oy + (v.y + 11) * z + PLATE / 2), w: wide, h: PLATE }; return { x, y: oy + (v.y - 14) * z - (PLATE + own) / 2 - 5, w: Math.max(wide, own && fit(ctx, v.name, 48).wide + 12), h: PLATE + own }; }));
     // Whoever's turn it is always has their name, so its place is kept free.
     seen.forEach((v, i) => { if (v.id === current) { taken.push({ ...at[i] }); at[i].y += 25; at[i].h = PLATE; } });
     taken.push(...at, ...seen.map(v => ({ x: ox + v.x * z, y: oy + v.y * z, w: 20 * z, h: 22 * z })));
@@ -274,8 +282,14 @@ export class WormsRenderer {
       const y = first.y - 34 - Math.abs(Math.sin(g.time * 5)) * 16, x = first.x;
       ctx.beginPath(); ctx.moveTo(x - 17, y - 66); ctx.lineTo(x + 17, y - 66); ctx.lineTo(x + 17, y - 34); ctx.lineTo(x + 36, y - 34); ctx.lineTo(x, y); ctx.lineTo(x - 36, y - 34); ctx.lineTo(x - 17, y - 34); ctx.closePath(); ctx.lineJoin = "round"; this.inked(ctx, t.color, SIGN);
     }
-    for (const f of g.fx) if (f.kind === "text" && f.text) { const s = Math.min(1, (1 - f.life / f.max) * 8 + 0.6), size = Math.round(Math.max(48, f.size * z * 1.1) * s); this.halo(ctx, calm(plain(f.text)), ox + f.x * z, oy + f.y * z - 40, size, f.color, INK); }
-    return at;
+    // Damage rises from behind the health it is taken from, and never lies on it nor on other damage.
+    const plates = seen.flatMap((v, i) => names[i] ? [at[i], names[i]!] : [at[i]]);
+    for (const f of g.fx) if (f.kind === "text" && f.text) {
+      const s = Math.min(1, (1 - f.life / f.max) * 8 + 0.6), full = Math.round(Math.max(48, f.size * z * 1.1)), text = calm(plain(f.text)), l: Label = { x: ox + f.x * z, y: oy + f.y * z - 57, w: fit(ctx, text, full).wide + 10, h: full * 0.86 };
+      for (let i = 0; i < 40 && !free(l, plates); i++) l.y -= 8;
+      plates.push(l); this.halo(ctx, text, l.x, l.y + full * 0.35, Math.round(full * s), f.color, INK);
+    }
+    return [...at, ...names.filter(l => l !== null)];
   }
 
   /** What isn't in the picture gets a pointer at its edge: worms with their health, crates and shots. */
@@ -284,13 +298,16 @@ export class WormsRenderer {
     const box = { left: 24, right: w - 24, top: 296, bottom: h - 24 - (this.choosing(g) ? TRAY - 50 : 0) };
     // Not over the health of a worm that can be seen, nor over the sign about the water.
     const taken: Label[] = [...labels]; if (g.suddenDeath) taken.push({ x: 180, y: h - 80, w: 380, h: 130 });
+    const news = this.latest(g); if (news) taken.push({ x: this.newsAt(g, w), y: h - (this.choosing(g) ? TRAY + 84 : 0) - 58, w: fit(ctx, plain(news.text), 48, w - (g.suddenDeath ? 500 : 160) - 48).wide + 60, h: 76 });
     const point = (x: number, y: number, wide: number, tall: number, fill: string, inside: (x: number, y: number) => void) => {
       const e = edgeOf(ox + x * z, oy + y * z, w, h, box); if (!e) return;
       const flat = e.side === "left" || e.side === "right", s = e.side === "left" || e.side === "top" ? 1 : -1, l: Label = { x: flat ? e.x + s * (wide / 2 + 20) : Math.max(wide / 2 + 30, Math.min(w - wide / 2 - 30, e.x)), y: flat ? Math.max(box.top + tall, Math.min(box.bottom - tall, e.y)) : e.y + s * (tall / 2 + 20), w: wide, h: tall };
       // Those that would cover each other line up along the edge.
+      // Its arrow needs room as well.
+      const whole = (): Label => flat ? { ...l, x: l.x - s * 18, w: l.w + 36 } : { ...l, y: l.y - s * 18, h: l.h + 36 };
       const x0 = l.x, y0 = l.y, room = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
-      for (let i = 1; i < 160 && !free(l, taken); i++) { const by = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 10; if (flat) l.y = room(y0 + by, box.top + tall, box.bottom - tall); else l.x = room(x0 + by, wide / 2 + 30, w - wide / 2 - 30); }
-      taken.push(l); this.arrow(ctx, e.side, flat ? e.x : l.x, flat ? l.y : e.y, fill); sign(ctx, l.x - wide / 2, l.y - tall / 2, wide, tall, fill); inside(l.x, l.y);
+      for (let i = 1; i < 300 && !free(whole(), taken); i++) { const by = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 10; if (flat) l.y = room(y0 + by, box.top + tall, box.bottom - tall); else l.x = room(x0 + by, wide / 2 + 30, w - wide / 2 - 30); }
+      taken.push(whole()); this.arrow(ctx, e.side, flat ? e.x : l.x, flat ? l.y : e.y, fill); sign(ctx, l.x - wide / 2, l.y - tall / 2, wide, tall, fill); inside(l.x, l.y);
     };
     for (const p of g.projs) if (p.t >= 0) point(p.x, p.y, 58, 58, Math.sin(time * 14) > 0 ? HOT : PAPER, (x, y) => { ctx.fillStyle = INK; ctx.beginPath(); disc(ctx, x, y, 13); ctx.fill(); });
     for (const c of g.crates) point(c.x, c.y, 66, 66, PAPER, (x, y) => { ctx.save(); ctx.translate(x, y); ctx.scale(2.5, 2.5); this.box(ctx, c); ctx.restore(); });
@@ -344,20 +361,30 @@ export class WormsRenderer {
       ctx.beginPath(); ctx.arc(cx, 111, r, 0, TAU); this.inked(ctx, g.phase === "turnstart" ? PAPER : HOT, 10); say(ctx, String(left), cx, 111 + 36, 100, { align: "center", color: g.phase === "turnstart" ? INK : PAPER }); x = cx + 120;
       if (run) { this.halo(ctx, "Run!", x + 70, 136, 72); x += 190; }
     }
-    if (!counts) return;
+    this.signs = 720; if (!counts) return;
     const wind = Math.round(Math.abs(g.wind) * 100), arrows = wind ? 1 + Math.floor((wind - 1) / 34) : 0, y = small ? 250 : 111;
     if (small) x = 60; else x = Math.max(x, w / 2 - 200);
     this.halo(ctx, wind ? `Wind ${wind}` : "No wind", x + fit(ctx, wind ? `Wind ${wind}` : "No wind", 56).wide / 2, y + 20, 56); x += fit(ctx, `Wind ${wind}`, 56).wide + 24;
     for (let i = 0; i < arrows; i++) {
       const s = Math.sign(g.wind), ax = x + 36 + i * 80; ctx.beginPath(); for (const [px, py] of [[-32, -17], [2, -17], [2, -36], [36, 0], [2, 36], [2, 17], [-32, 17]]) ctx.lineTo(ax + px * s, y + py); ctx.closePath(); ctx.lineJoin = "round"; this.inked(ctx, PAPER, 8);
     }
+    if (!small) this.signs = x + arrows * 80;
   }
+  /** How far the signs at the top reach: no health is written behind them. */
+  private signs = 720;
 
   private line(ctx: Ctx, text: string, x: number, y: number, room: number, fill: string, size = 48) { const f = fit(ctx, text, size, room - 48), tall = f.size * 1.32; sign(ctx, x - f.wide / 2 - 24, y - tall / 2, f.wide + 48, tall, fill); write(ctx, f.text, x, y + f.size * 0.35, f.size, { align: "center" }); }
+  private newsAt(g: WormsEngine, w: number) { return g.suddenDeath ? w / 2 + 180 : w / 2; }
+  /** One line of news at a time. With more to tell each has its moment, so the last one isn't told when it is over. */
+  private latest(g: WormsEngine) {
+    const now = g.feed.indexOf(this.told.of!), next = now < 0 ? g.feed.at(-1) : now > 0 && g.time - this.told.since > 1.6 ? g.feed[now - 1] : undefined;
+    if (next) this.told = { of: next, since: g.time }; else if (now < 0) this.told.of = null;
+    return this.told.of;
+  }
   private news(ctx: Ctx, g: WormsEngine, w: number, low: number) {
     const t = g.activeTeam, keys = this.choosing(g), bottom = low - (keys ? TRAY + 84 : 0) - 58;
     if (g.suddenDeath) { ctx.fillStyle = INK; ctx.fillRect(-10, bottom - 40, 378, 80); ctx.fillStyle = HOT; ctx.fillRect(-10, bottom - 32, 370, 64); say(ctx, "Water rises", 40, bottom + 17, 52, { color: PAPER }); }
-    const f = g.feed.at(-1); if (f) this.line(ctx, plain(f.text), g.suddenDeath ? w / 2 + 180 : w / 2, bottom, w - (g.suddenDeath ? 500 : 160), PAPER);
+    const f = this.latest(g); if (f) this.line(ctx, plain(f.text), this.newsAt(g, w), bottom, w - (g.suddenDeath ? 500 : 160), PAPER);
     if (g.bannerT > 0 && g.banner && !(t && opensTurn(g.banner, t.name, g.active?.name ?? ""))) this.line(ctx, calm(g.banner), w / 2, 300, w - 160, g.bannerColor.length === 7 ? g.bannerColor : PAPER, 104);
   }
 
