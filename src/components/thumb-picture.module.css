@@ -8,8 +8,6 @@
 @keyframes pressed { 0%, 38%, 64%, 100% { filter: none; } 45%, 55% { filter: brightness(1.6); } }
 .hold { animation: hold 2.6s ease-in-out infinite; }
 @keyframes hold { 0%, 8%, 88%, 100% { transform: translate(9px, 16px); } 18%, 78% { transform: none; } }
-.held { animation: held 2.6s ease-in-out infinite; }
-@keyframes held { 0%, 14%, 82%, 100% { filter: none; } 18%, 78% { filter: brightness(1.35); } }
 .fill { animation: fill 2.6s linear infinite; }
 @keyframes fill { 0%, 18% { stroke-dashoffset: 100; opacity: 1; } 78% { stroke-dashoffset: 0; opacity: 1; } 84%, 100% { stroke-dashoffset: 0; opacity: 0; } }
 /* The button under the thumb is dark, like on the phone. */

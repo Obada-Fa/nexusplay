@@ -37,60 +37,6 @@ body {
   transform: scale(0.93);
 }
 
-/* ─── PolarBash (Polar Push) ─────────────────────────────────────────────── */
-.polar-top { position:absolute; inset:24px 32px auto; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; z-index:20; text-shadow:0 2px 10px #0008; }
-.polar-eyebrow { font:13px monospace; letter-spacing:2px; color:#a8d8f5; }
-.polar-top h1 { font-size:30px; font-weight:900; letter-spacing:-1px; color:#f2fbff; }
-.polar-clock { text-align:center; }.polar-clock span,.polar-room span { display:block; font:13px monospace; letter-spacing:2px; color:#a8d8f5; }
-.polar-clock strong { font-size:34px; font-weight:900; font-variant-numeric:tabular-nums; color:#fff; }
-.polar-clock.sudden strong,.polar-clock.sudden span { color:#ff8a65; animation:polar-pulse .6s infinite alternate; }
-.polar-room { text-align:right; }.polar-room strong { font:24px monospace; letter-spacing:6px; color:#fff; }
-.polar-feed { position:absolute; top:100px; right:34px; z-index:20; pointer-events:none; text-align:right; font-size:13px; font-weight:700; }
-.polar-feed div { margin-bottom:5px; padding:6px 10px; border-right:3px solid; background:#06213acc; border-radius:6px; color:#e8f6ff; }
-.polar-cards { position:absolute; left:50%; bottom:20px; transform:translateX(-50%); display:flex; gap:10px; z-index:20; pointer-events:none; }
-.polar-card { position:relative; width:170px; padding:9px 11px; border-radius:12px; border:2px solid; background:#071d33dd; backdrop-filter:blur(8px); transition:opacity .3s, transform .3s; }
-.polar-card.out { opacity:.45; transform:translateY(6px); }
-.polar-card-head { display:flex; align-items:center; gap:6px; font-size:13px; }.polar-card-head i { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
-.polar-card-head b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.polar-card-head em { margin-left:auto; font:13px monospace; color:#a8d8f5; font-style:normal; }
-.polar-card-cls { font-size:13px; color:#a8d8f5; margin:2px 0 4px; }
-.polar-trophies { display:flex; gap:3px; font-size:14px; }.polar-trophies span { filter:grayscale(1) brightness(.4); }.polar-trophies span.won { filter:none; }
-.polar-stamina { height:5px; margin-top:6px; border-radius:9px; background:#ffffff18; overflow:hidden; }.polar-stamina i { display:block; height:100%; transition:width .1s linear; }
-.polar-splash { position:absolute; top:-12px; right:8px; padding:2px 8px; border-radius:6px; background:#2a8fd6; font:900 13px system-ui; color:#fff; transform:rotate(6deg); }
-.polar-overlay { position:absolute; inset:90px 0 120px; display:flex; align-items:center; justify-content:center; z-index:25; }
-.polar-modal { max-width:640px; margin:20px; padding:30px; text-align:center; border-radius:24px; border:1px solid #bfe8ff40; background:#0a2a47ee; box-shadow:0 25px 100px #0009; backdrop-filter:blur(14px); }
-.polar-modal h2 { font-size:44px; font-weight:900; letter-spacing:-1.5px; margin:10px 0; }
-.polar-modal p { color:#b7d9ee; font-size:13px; line-height:1.7; margin-top:16px; }
-.polar-stages { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:16px; }
-.polar-stages button { text-align:left; padding:12px 14px; border-radius:14px; border:2px solid #ffffff14; background:#ffffff08; color:#fff; cursor:pointer; transition:all .15s; }
-.polar-stages button b { display:block; font-size:15px; }.polar-stages button span { font-size:13px; color:#a8d8f5; }
-.polar-stages button.on { border-color:#7fe3ff; background:#7fe3ff22; box-shadow:0 0 24px #7fe3ff33; }
-.polar-go { margin-top:18px; border:0; padding:14px 30px; border-radius:99px; background:#7fe3ff; color:#04243d; font-weight:900; cursor:pointer; }
-.polar-go:disabled { opacity:.4; cursor:default; }.polar-go:not(:disabled):hover { background:#c2f2ff; }
-.polar-podium { display:grid; gap:6px; margin-top:12px; }.polar-podium div { display:flex; justify-content:space-between; gap:24px; font-size:14px; }.polar-podium span { color:#cfe9fb; }
-.polar-banner { position:absolute; top:42%; left:50%; transform:translate(-50%,-50%); z-index:25; text-align:center; pointer-events:none; animation:polar-pop .35s ease-out; text-shadow:0 4px 24px #000a; }
-.polar-banner span { display:block; font:13px monospace; letter-spacing:4px; color:#a8d8f5; }
-.polar-banner strong { display:block; font-size:64px; font-weight:900; letter-spacing:-2px; color:#fff; -webkit-text-stroke:2px #0a2a47; }
-.polar-banner.big strong { font-size:140px; }.polar-banner.go strong { color:#ffd23f; }
-@keyframes polar-pop { from { transform:translate(-50%,-50%) scale(1.6); opacity:0; } to { transform:translate(-50%,-50%) scale(1); opacity:1; } }
-@keyframes polar-pulse { to { opacity:.5; } }
-.polar-phone { background:radial-gradient(ellipse at 50% 30%,#14507e 0%,#071d33 70%); }
-.polar-classes { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; max-width:340px; }
-.polar-classes button { padding:12px; border-radius:14px; border:2px solid #ffffff18; background:#ffffff0a; color:#fff; text-align:left; }
-.polar-classes button.on { border-color:var(--pc); background:color-mix(in srgb, var(--pc) 22%, transparent); }
-.polar-classes b { display:block; font-size:14px; }.polar-classes span { font-size:10px; color:#a8d8f5; }
-@media(max-width:900px) { .polar-card { width:130px; padding:7px; }.polar-top h1 { font-size:22px; }.polar-banner strong { font-size:40px; }.polar-banner.big strong { font-size:90px; }.polar-stages { grid-template-columns:1fr; } }
-
-
-/* Phone controller */
-
-/* ── Phone controllers: landscape-first layouts ── */
-@media (orientation:landscape) and (max-height:540px) {
-  .polar-ctl { padding:0 40px 8px; }
-  .polar-classes { grid-template-columns:repeat(4,1fr); max-width:620px; }
-  .polar-classes button { padding:8px; }
-}
-
-
 /* ── Shared screen: overlay layer, scaled as one by the host page ── */
 .tv-hud { position:absolute; inset:0; z-index:20; pointer-events:none; }
 .tv-hud button { pointer-events:auto; }
@@ -98,8 +44,4 @@ body {
 .join-card { position:fixed; right:22px; bottom:22px; z-index:101; width:176px; padding:0 0 8px; display:grid; justify-items:center; text-align:center; background:var(--np-paper); border:4px solid var(--np-ink); color:var(--np-ink); font:800 14px/1.2 var(--np-font); }
 .join-card img { width:168px; height:168px; }
 .join-card strong { font-size:32px; line-height:1; letter-spacing:.04em; }
-.tv-hud .polar-cards { zoom:.8; }
-@media (orientation:landscape) and (max-height:540px) { .polar-classes button { padding:6px 8px; } .polar-classes span { line-height:1.25; display:block; } }
-/* Very low screens (small phones, home indicator): the class names stay, READY stays whole. */
-@media (orientation:landscape) and (max-height:330px) { .polar-classes span { display:none; } }
 .fps-readout { position:fixed; left:50%; top:12px; transform:translateX(-50%); white-space:nowrap; z-index:70; padding:4px 10px; border-radius:6px; background:#000c; color:#7dffb0; font:12px monospace; font-variant-numeric:tabular-nums; pointer-events:none; }

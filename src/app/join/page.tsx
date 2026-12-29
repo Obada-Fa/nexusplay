@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
 import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, RhythmStatus } from "@/types/socket";
@@ -8,11 +8,11 @@ import { BlocksPhone } from "@/components/blocks/blocks-phone";
 import { DotsPhone } from "@/components/dots/dots-phone";
 import { GhostPhone } from "@/components/ghost/ghost-phone";
 import { WormsPhone } from "@/components/worms-phone";
-import { CLASSES as POLAR_CLASSES, STAGES as POLAR_STAGES, RULES as POLAR_RULES } from "@/lib/polar/engine";
 import { GAMES } from "@/lib/games";
 import { DashController } from "@/components/dash-phone";
 import { RhythmController } from "@/components/rhythm-phone";
 import { LookButton, PaddleController } from "@/components/pong-phone";
+import { PolarPhone } from "@/components/polar-phone";
 import { SlitherPhone } from "@/components/slither-phone";
 import { TowerPhone, TowerStart } from "@/components/tower-phone";
 import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
@@ -24,148 +24,9 @@ import { PhoneMenu } from "@/look/phone-menu";
 import { PhonePause } from "@/look/phone-pause";
 import { PhoneRules } from "@/look/phone-rules";
 import look from "@/look/phone.module.css";
-import { SwipeSetup } from "@/components/swipe-setup";
-import { latest, wrap, type Sent } from "@/lib/swipe-menu";
-import swipeStyles from "@/components/swipe-area.module.css";
 import type { VolumeAction } from "@/lib/sound/level";
 import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
 import { Suspense } from "react";
-
-// ─── PolarBash Controller (Polar Push) ──────────────────────────────────────
-function PolarController({ player, roomCode, status, main }: { player: Player; roomCode: string; status: PolarStatus | null; main: boolean }) {
-  const picked = useRef<Sent | null>(null);
-  const stickRef = useRef<HTMLDivElement>(null);
-  const knobRef = useRef<HTMLDivElement>(null);
-  const [pressed, setPressed] = useState(false);
-  const act = (action: Parameters<typeof emitPolar>[1]) => emitPolar(roomCode, action);
-
-  useEffect(() => {
-    const release = () => getSocket().emit("steer", { roomCode, angle: null });
-    window.addEventListener("blur", release);
-    return () => { release(); window.removeEventListener("blur", release); };
-  }, [roomCode]);
-
-  const move = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!stickRef.current || !knobRef.current) return;
-    if (e.type === "pointerdown") e.currentTarget.setPointerCapture(e.pointerId);
-    else if (e.buttons === 0) return;
-    const r = stickRef.current.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const d = Math.hypot(dx, dy), max = r.width / 2 - 30, a = Math.atan2(dy, dx), k = Math.min(d, max);
-    knobRef.current.style.transform = `translate(${Math.cos(a) * k}px, ${Math.sin(a) * k}px)`;
-    getSocket().volatile.emit("steer", { roomCode, angle: d > 12 ? a : null });
-  }, [roomCode]);
-  const end = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    if (knobRef.current) knobRef.current.style.transform = "translate(0px, 0px)";
-    getSocket().emit("steer", { roomCode, angle: null });
-  }, [roomCode]);
-  const dash = (e: React.PointerEvent) => {
-    e.preventDefault();
-    getSocket().emit("boost_start", { roomCode });
-    setPressed(true);
-    navigator.vibrate?.(25);
-  };
-
-  const color = status?.color ?? player.color;
-  const header = (
-    <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/20 px-4 py-2">
-      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${color}` }} />
-      <span className="text-white/90 font-bold text-sm">{player.name}</span>
-      <span className="text-[13px]">{Array.from({ length: POLAR_RULES.winsNeeded }, (_, i) => <span key={i} style={{ filter: i < (status?.wins ?? 0) ? "none" : "grayscale(1) brightness(.4)" }}>🏆</span>)}</span>
-    </div>
-  );
-  const shell = (children: React.ReactNode) => (
-    <div className="polar-phone h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-between py-6 px-4 landscape:py-2 select-none touch-none overscroll-none text-white">{children}</div>
-  );
-
-  if (!status) return shell(<>{header}<p className="text-sm text-white/60">Connecting to the ice…</p><div /></>);
-  if (!status.seated) return shell(<>{header}<div className="text-center"><p className="text-4xl mb-3">🐻‍❄️</p><h2 className="text-2xl font-black">You play {status.soon ? "in the next match" : "in 2 matches"}</h2><p className="text-sm text-white/60 mt-2">All 4 bears are taken{status.phase === "lobby" ? "" : `, round ${status.round} is on`}. The winner stays, the others make room for whoever is waiting. You are number {status.queue} in line, and if someone leaves the first in line gets their bear at once.</p></div><div /></>);
-
-  if (status.phase === "lobby") {
-    const stageIdx = POLAR_STAGES.findIndex(st => st.name === status.stage);
-    if (main && status.lead) {
-      const cls = POLAR_CLASSES.find(c => c.id === status.cls) ?? POLAR_CLASSES[0];
-      const pick = (dir: 1 | -1) => {
-        if (status.ready) return;
-        const ids: string[] = POLAR_CLASSES.map(c => c.id), value = ids[wrap(ids.indexOf(latest(picked.current, status.cls, performance.now())), dir, ids.length)];
-        picked.current = { value, at: performance.now() };
-        act({ kind: "class", value });
-      };
-      return <SwipeSetup name="PolarBash" head={<><i style={{ background: color }} />{player.name}</>} rows={[
-        { id: "stage", label: "Stage", value: status.stage, note: `Stage ${stageIdx + 1} of ${POLAR_STAGES.length}`, change: dir => act({ kind: "stage", dir }) },
-        { id: "bear", label: "Your bear", value: cls.name, note: status.ready ? "Cancel Ready to change your bear" : polarAbout(cls.id), change: pick },
-      ]}>
-        <button className={swipeStyles.ready} aria-pressed={status.ready} onClick={() => act({ kind: "ready" })}>{status.ready ? "Ready (tap to cancel)" : "I'm ready"}</button>
-      </SwipeSetup>;
-    }
-    return shell(<>
-      {header}
-      <div className="w-full flex flex-col items-center gap-4 landscape:gap-1">
-        <div className="flex items-center gap-3">
-          <button aria-label="Previous stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: -1 })}>‹</button>
-          <div className="text-center min-w-[150px]"><p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">STAGE {stageIdx + 1}/4</p><p className="font-black text-lg">{status.stage}</p></div>
-          <button aria-label="Next stage" style={{ visibility: status.lead ? "visible" : "hidden" }} className="w-12 h-12 rounded-full bg-white/10 text-lg" onClick={() => act({ kind: "stage", dir: 1 })}>›</button>
-        </div>
-        {!status.lead && <p className="text-xs text-white/60 -mt-2 landscape:hidden">The main remote picks the stage</p>}
-        <div className="polar-classes" style={{ ["--pc" as string]: color }}>
-          {POLAR_CLASSES.map(c => (
-            <button key={c.id} className={status.cls === c.id ? "on" : ""} disabled={status.ready} onClick={() => act({ kind: "class", value: c.id })}>
-              <b>{c.icon} {c.name}</b>
-              <span>{polarAbout(c.id)}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <button onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 landscape:py-2.5 shrink-0 rounded-2xl font-black text-lg uppercase tracking-wider transition-all" style={status.ready ? { background: "#7dffb0", color: "#04243d" } : { background: color, color: "#04243d" }}>
-        {status.ready ? "Ready ✓ (tap to cancel)" : "I'm ready"}
-      </button>
-    </>);
-  }
-
-  if (status.phase === "matchover") {
-    return shell(<>
-      {header}
-      <div className="text-center">
-        <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70 mb-2">MATCH OVER</p>
-        <h1 className="text-4xl font-black" style={{ color: status.isChampion ? "#ffd23f" : "#fff" }}>{status.isChampion ? "You're King of the Ice! 👑" : `${status.champion} wins`}</h1>
-        <p className="text-white/60 mt-3">You won {status.wins} round{status.wins === 1 ? "" : "s"}.</p>
-      </div>
-      <button disabled={!status.canRematch} onClick={() => act({ kind: "ready" })} className="w-full max-w-[340px] py-5 rounded-2xl font-black text-lg uppercase bg-sky-300 text-[#04243d] disabled:opacity-40">Rematch</button>
-    </>);
-  }
-
-  const canDash = status.alive && status.stamina >= POLAR_RULES.dashCost && status.phase === "playing";
-  const banner = status.phase === "intro" ? `Round ${status.round}` : status.phase === "countdown" ? String(status.countdown)
-    : status.phase === "roundover" ? (status.roundWinner ? `${status.roundWinner} wins the round` : "Draw!") : !status.alive ? "SPLASH! 💦" : null;
-  return shell(<>
-    {header}
-    <div className="text-center min-h-[70px] landscape:min-h-[40px]">
-      {banner ? <h2 className="text-3xl font-black">{banner}</h2> : <p className="text-[11px] font-mono tracking-[0.2em] text-sky-200/70">{status.stage.toUpperCase()} · ROUND {status.round} · {status.clock}s</p>}
-      {!status.alive && status.phase === "playing" && <p className="text-sm text-white/60 mt-1">You fell in. Next round starts soon.</p>}
-      {status.power && status.alive && <p className="text-sm font-black text-amber-300 mt-1">🐟 POWER FISH! Mega push!</p>}
-    </div>
-    <div className="polar-ctl w-full max-w-[420px] landscape:max-w-none flex-1 flex items-end landscape:items-center justify-between gap-4 pb-6 landscape:pb-2">
-      <div ref={stickRef} onPointerDown={move} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onContextMenu={e => e.preventDefault()}
-        className="relative rounded-full border-2 border-white/15 bg-white/[0.05] flex items-center justify-center shrink-0 shadow-[inset_0_0_30px_rgba(0,0,0,0.35)]" style={{ width: 156, height: 156 }}>
-        <div ref={knobRef} className="w-16 h-16 rounded-full border-2 border-white/30 pointer-events-none transition-transform duration-75" style={{ background: `radial-gradient(circle at 35% 30%, #fff, ${color})` }} />
-      </div>
-      <button onPointerDown={dash} onPointerUp={() => setPressed(false)} onPointerCancel={() => setPressed(false)} onContextMenu={e => e.preventDefault()}
-        className="relative w-28 h-28 shrink-0 rounded-full font-black text-lg transition-transform duration-75"
-        style={{ transform: pressed ? "scale(0.9)" : "none", opacity: canDash ? 1 : 0.5, color: "#04243d",
-          background: `conic-gradient(${status.power ? "#ffd76a" : "#7fe3ff"} ${status.stamina * 3.6}deg, #ffffff22 0)` }}>
-        <span className="absolute inset-[7px] rounded-full flex items-center justify-center" style={{ background: canDash ? "#e8f8ff" : "#8aa3b8" }}>DASH</span>
-      </button>
-    </div>
-    <p className="text-[11px] tracking-widest text-white/60">MOVE WITH THE STICK · DASH TO RAM · DON&apos;T FALL IN</p>
-  </>);
-}
-
-const polarAbout = (id: string) => id === "allround" ? "Balanced push and speed" : id === "heavy" ? "Huge push, slow, hard to move" : id === "speedy" ? "Fast, quick stamina, light push" : "Shrugs off hits fastest";
-
-function emitPolar(roomCode: string, action: { kind: "ready" } | { kind: "class"; value: string } | { kind: "stage"; dir: 1 | -1 }) {
-  getSocket().emit("polar_action", { roomCode, action });
-}
 
 // ─── Controller Router ──────────────────────────────────────────────────────
 function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
@@ -249,7 +110,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   // ── PolarBash ─────────────────────────────────────────────────────────
   if (gameName === "PolarBash") {
-    return <PolarController player={player} roomCode={roomCode} status={polarStatus} main={!lead} />;
+    return <PolarPhone player={player} roomCode={roomCode} status={polarStatus} main={!lead} />;
   }
 
   if (gameName === "WormBlitz") {

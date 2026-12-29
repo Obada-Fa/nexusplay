@@ -38,9 +38,10 @@ import { phoneStatus } from "@/lib/pong/phone";
 import { otherLook, savedLook, saveLook, type PongLook } from "@/lib/pong/look";
 import { DashEngine } from "@/lib/dash/engine";
 import { courseWidth, renderDash } from "@/lib/dash/render";
-import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/engine";
+import { PolarEngine } from "@/lib/polar/engine";
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
+import { polarSnapshot, PolarTv, type PolarHud } from "@/components/polar-tv";
 import { WormsEngine, RULES as WORMS_RULES, type Key as WormsKey, type WormsSnapshot } from "@/lib/worms/engine";
 import { WormsTv } from "@/components/worms-tv";
 import { WormsRenderer } from "@/lib/worms/render";
@@ -62,21 +63,6 @@ const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING
 const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
-
-type PolarHud = {
-  phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
-  bears: { slot: number; name: string; color: string; cls: string; wins: number; stamina: number; alive: boolean; cpu: boolean; ready: boolean; power: boolean; knocks: number }[];
-  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number; waiting: string[];
-};
-
-function polarSnapshot(g: PolarEngine): PolarHud {
-  return {
-    phase: g.phase, stage: g.stage, round: g.round, clock: Math.ceil(g.clock), timer: Math.ceil(g.timer), suddenDeath: g.suddenDeath,
-    bears: g.bears.map(b => ({ slot: b.slot, name: b.name, color: b.color, cls: b.cls, wins: b.wins, stamina: Math.round(b.stamina), alive: b.alive, cpu: !b.playerId, ready: b.ready, power: b.power > 0, knocks: b.knocks })),
-    roundWinner: g.roundWinner, champion: g.champion, feed: g.feed.map(f => ({ text: f.text, color: f.color })),
-    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length, waiting: g.upNext.map(p => p.name),
-  };
-}
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function HostPage() {
@@ -565,7 +551,7 @@ export default function HostPage() {
         settle(finishRef.current.once(POLAR_BASH, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000, hudScale());
+        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000);
         if (ts - hudAt > 100) {
           hudAt = ts;
           setPolarHud(polarSnapshot(game));
@@ -797,6 +783,7 @@ export default function HostPage() {
             />
             {activeGame === "snake" && snakeHud.phase === "finished" && <SlitherResults rows={snakeHud.rows} again={snakeHud.again} onAgain={slitherAgain} />}
             {activeGame === "worms" && wormsHud && <WormsTv h={wormsHud} roomCode={roomCode} game={wormsRef} />}
+            {activeGame === "polarbash" && polarHud && <PolarTv h={polarHud} roomCode={roomCode} game={polarRef} />}
           </div>}
 
           {/* Game HUD overlay */}
@@ -811,66 +798,6 @@ export default function HostPage() {
               </button>
             </div>
           </div>}
-
-          {activeGame === "polarbash" && polarHud && (() => {
-            const h = polarHud, stage = STAGES[h.stage];
-            const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
-            const champ = h.champion !== null ? h.bears[h.champion] : null;
-            return (
-              <>
-                <div className="polar-top">
-                  <div><span className="polar-eyebrow">NEXUS CLASSIC / POLAR PUSH</span><h1>{stage.name}</h1></div>
-                  {h.phase !== "lobby" && <div className={`polar-clock ${h.suddenDeath ? "sudden" : ""}`}>
-                    <span>{h.suddenDeath ? "SUDDEN DEATH" : `ROUND ${h.round}`}</span>
-                    <strong>{h.suddenDeath ? "MELT!" : `${Math.floor(h.clock / 60)}:${String(h.clock % 60).padStart(2, "0")}`}</strong>
-                  </div>}
-                  <div className="polar-room"><span>JOIN</span><strong>{roomCode}</strong></div>
-                </div>
-                <div className="polar-feed">{h.feed.map((f, i) => <div key={`${f.text}-${i}`} style={{ borderColor: f.color }}>{f.text}</div>)}</div>
-                <div className="polar-cards">
-                  {h.bears.map(b => {
-                    const c = CLASSES.find(k => k.id === b.cls)!;
-                    return (
-                      <div key={b.slot} className={`polar-card ${b.alive || h.phase === "lobby" ? "" : "out"}`} style={{ borderColor: b.color }}>
-                        <div className="polar-card-head"><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.cpu ? "CPU" : `P${b.slot + 1}`}</em></div>
-                        <div className="polar-card-cls">{c.icon} {c.name}</div>
-                        <div className="polar-trophies">{Array.from({ length: POLAR_RULES.winsNeeded }, (_, i) => <span key={i} className={i < b.wins ? "won" : ""}>🏆</span>)}</div>
-                        {h.phase !== "lobby" && <div className="polar-stamina"><i style={{ width: `${b.stamina}%`, background: b.power ? "#ffd76a" : b.stamina >= POLAR_RULES.dashCost ? "#7fe3ff" : "#5b7a95" }} /></div>}
-                        {!b.alive && h.phase !== "lobby" && <div className="polar-splash">SPLASH!</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-                {h.phase === "lobby" && <div className="polar-overlay">
-                  <div className="polar-modal">
-                    <span className="polar-eyebrow">PICK A STAGE · RIDE A BEAR · PUSH THEM IN</span>
-                    <div className="polar-stages">
-                      {STAGES.map((st, i) => <button key={st.id} className={i === h.stage ? "on" : ""} onClick={() => polarRef.current?.setStage(i)}><b>{st.name}</b><span>{st.blurb}</span></button>)}
-                    </div>
-                    <p>{h.humans ? `Pick your bear on your phone, then press READY.${h.humans < 4 ? ` ${4 - h.humans} CPU bear${h.humans === 3 ? " fills" : "s fill"} the rest.` : ""}` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.{h.waiting.length > 0 && ` Next match: ${h.waiting.join(", ")}.`}</p>
-                    <button className="polar-go" onClick={() => polarRef.current?.startMatch()}>{h.humans && h.bears.filter(b => !b.cpu).every(b => b.ready) ? "Starting…" : "Start now ↵"}</button>
-                  </div>
-                </div>}
-                {h.phase === "intro" && <div className="polar-banner"><span>ROUND {h.round}</span><strong>{stage.name}</strong></div>}
-                {h.phase === "countdown" && <div className="polar-banner big" key={h.timer}><strong>{h.timer}</strong></div>}
-                {h.phase === "playing" && h.clock > POLAR_RULES.roundTime - 1 && <div className="polar-banner big go"><strong>PUSH!</strong></div>}
-                {h.phase === "roundover" && <div className="polar-banner"><span>ROUND {h.round}</span><strong style={{ color: winner?.color }}>{winner ? `${winner.name} wins!` : "Draw!"}</strong></div>}
-                {h.phase === "matchover" && champ && <div className="polar-overlay">
-                  <div className="polar-modal">
-                    <span className="polar-eyebrow">KING OF THE ICE</span>
-                    <h2 style={{ color: champ.color }}>{champ.name} wins!</h2>
-                    <div className="polar-podium">
-                      {[...h.bears].sort((a, b) => b.wins - a.wins || b.knocks - a.knocks).map(b => <div key={b.slot}><b style={{ color: b.color }}>{b.name}</b><span>{b.wins} 🏆 · {b.knocks} push{b.knocks === 1 ? "" : "es"}</span></div>)}
-                    </div>
-                    {h.waiting.length > 0 && <p>The winner stays. Next in: {h.waiting.join(", ")}.</p>}
-                    <button className="polar-go" disabled={!h.canRematch} onClick={() => polarRef.current?.toLobby()}>Rematch ↵</button>
-                  </div>
-                </div>}
-              </>
-            );
-          })()}
-
-
           </div>
         </div>
       ) : card !== null && (

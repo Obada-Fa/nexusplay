@@ -9,26 +9,23 @@ function Thumb({ x, y, from, className }: { x: number; y: number; from: "left" |
     <path d="M-10 0 v-3 a10 10 0 0 1 20 0 v3 q-10 7 -20 0z" fill="#fff" opacity=".75" />
   </g></g>;
 }
-const Label = ({ x, y, size, children }: { x: number; y: number; size: number; children: string }) => <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="900" fill="#fff">{children}</text>;
 const ARROW = "M0 -26 L24 0 H10 V26 H-10 V0 H-24z", UP = "M0 -15 L17 12 H-17z";
 
 function Stick() {
   return <><circle cx="104" cy="104" r="50" fill="#ffffff14" stroke="#ffffff50" strokeWidth="3" />
     <g className={styles.steer}><circle cx="104" cy="104" r="20" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={104} y={108} from="left" className="" /></g></>;
 }
-function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: string; size: number; slow?: boolean; fill?: string }) {
-  return <><g className={slow ? styles.held : styles.pressed}><circle cx="296" cy="104" r="40" fill={fill} stroke="#fff" strokeWidth="3" /><Label x={296} y={96} size={size}>{label}</Label></g>
-    {slow && <circle cx="296" cy="104" r="48" fill="none" stroke="#ffd23f" strokeWidth="7" pathLength="100" strokeDasharray="100" transform="rotate(-90 296 104)" className={styles.fill} />}
-    <Thumb x={300} y={124} from="right" className={slow ? styles.hold : styles.tap} /></>;
+/** Stick and button as the phone shows them, the button dark while it is held. */
+function Pair({ label, size }: { label: string; size: number }) {
+  return <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
+    <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
+    <g className={styles.box}><circle cx="296" cy="104" r="42" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{label}</text></g>
+    <Thumb x={300} y={124} from="right" className={styles.tap} /></>;
 }
 
 const PADS: Record<string, () => React.ReactNode> = {
-  // As the phone shows it: stick and button, the button dark while it is held.
-  snake: () => <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
-    <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
-    <g className={styles.box}><circle cx="296" cy="104" r="42" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize="24" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Boost</text></g>
-    <Thumb x={300} y={124} from="right" className={styles.tap} /></>,
-  polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
+  snake: () => <Pair label="Boost" size={24} />,
+  polarbash: () => <Pair label="Ram" size={30} />,
   // As the phone shows it: the cross on the left, Fire on the right, which fills up while it is held.
   worms: () => <>
     {([[104, 60, 0], [60, 104, -90], [148, 104, 90], [104, 148, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.75)`} fill="var(--np-ink)" /></g>)}
@@ -61,8 +58,8 @@ const PADS: Record<string, () => React.ReactNode> = {
 /** What your thumbs do on the phone, drawn and moving. */
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
   // Like the phone in the hand: the games in the look of the console have it upright, in the colour of the first player.
-  // SlitherPlay and WormBlitz need both thumbs: there it lies on its side.
-  const ours = groundOf(game) !== undefined, upright = ours && game !== "snake" && game !== "worms";
+  // SlitherPlay, PolarBash and WormBlitz need both thumbs: there it lies on its side.
+  const ours = groundOf(game) !== undefined, upright = ours && !["snake", "polarbash", "worms"].includes(game);
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
     <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill={ours ? "var(--np-ink)" : "#0c0a14"} stroke="var(--np-ink)" strokeWidth="6" />

@@ -1,284 +1,233 @@
-import { HALF, RULES, PolarEngine, type Bear } from "./engine";
-import { drawBearModel, drawBearShadow, type BearPose } from "./bear";
+import { fitted, pips, widthOf, write } from "../../look/canvas.ts";
+import { face, GROUNDS, HOT, INK, OFF, PAPER, TAB } from "../../look/grounds.ts";
+import type { Label } from "../worms/look.ts";
+import { drawBearModel, type BearPose } from "./bear";
+import { HALF, RULES, type Bear, type Fx, type PolarEngine } from "./engine";
+import { CHAMPION, COUNT, EDGE, floe, ICE, news, PITCH, RISE, roomFor, seat, SEATS, SIDE, SINK, swimmers, THICK, THIN } from "./look.ts";
 
-const TAU = Math.PI * 2;
-const K = 0.6;      // camera pitch: world y is squashed to fake a 3/4 view
-const DEPTH = 34;   // ice slab thickness in world units
+type Ctx = CanvasRenderingContext2D;
+/** From the engine's place on the ice to the picture. */
+type Spot = (x: number, y: number, up?: number) => readonly [number, number];
+const TAU = Math.PI * 2, LINE = 10, N = RULES.tiles, T = RULES.tile;
 
-interface View { s: number; cx: number; cy: number }
+/** Measuring letters is slow, so what fits is measured once a second (the font may arrive late). */
+const fits = new Map<string, { text: string; size: number; wide: number }>(); let measured = -1;
+function fit(ctx: Ctx, text: string, size: number, room = 1e4) {
+  const key = `${size} ${room} ${text}`; let f = fits.get(key);
+  if (!f) { const cut = fitted(text, room, size, (t, s) => widthOf(ctx, t, s)); fits.set(key, f = { ...cut, wide: widthOf(ctx, cut.text, cut.size) }); }
+  return f;
+}
+/** Dark letters with a pale rim, so they can be read over bears and over the edge of the ice. */
+function halo(ctx: Ctx, text: string, x: number, y: number, size: number) {
+  ctx.font = face(size); ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.lineWidth = 12; ctx.strokeStyle = ICE; ctx.strokeText(text, x, y); ctx.fillStyle = INK; ctx.fillText(text, x, y);
+}
+function inked(ctx: Ctx, fill: string, line = LINE) { ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = line; ctx.strokeStyle = INK; ctx.stroke(); }
 
-export function renderPolar(ctx: CanvasRenderingContext2D, g: PolarEngine, W: number, H: number, t: number, hud = 1) {
-  // The HUD grows with the screen: keep the ice below the clock (85 px) and above the player cards (96 px).
-  const top = 85 * hud, cards = 96 * hud, slab = HALF * K + DEPTH + 14;
-  const s = Math.min(W / (HALF * 2 * 1.32), (H - 150) / (HALF * 2 * K + DEPTH + 110), (H - top - cards) / (HALF * K + slab + 26));
-  const shake = g.shake * 9;
-  const v: View = { s, cx: W / 2 + (Math.random() - 0.5) * shake, cy: Math.min(H / 2 + 20, H - cards - slab * s) + (Math.random() - 0.5) * shake };
-  drawSea(ctx, W, H, t, v);
-  const z = (x: number, y: number) => -(g.tiltX * x + g.tiltY * y) * 0.045;
-  const P = (x: number, y: number, h = 0) => [v.cx + x * s, v.cy + y * s * K - (h + z(x, y)) * s] as const;
-
-  // Underwater glow of the floe.
+export function renderPolar(ctx: Ctx, g: PolarEngine, W: number, H: number, t: number) {
+  const u = Math.min(W / 1920, H / 1080), w = W / u, h = H / u;
+  if (Math.floor(t) !== measured) { measured = Math.floor(t); fits.clear(); }
   ctx.save();
-  ctx.fillStyle = "#7fd4ff22";
-  ctx.beginPath(); ctx.ellipse(v.cx, v.cy + 30 * s, HALF * s * 1.25, HALF * s * K * 1.25, 0, 0, TAU); ctx.fill();
+  ctx.scale(u, u);
+  ctx.fillStyle = GROUNDS.polarbash; ctx.fillRect(0, 0, w, h);
+  if (g.phase === "lobby") seats(ctx, g, h, t); // Names and settings around them: components/polar-tv.tsx.
+  else if (g.phase === "matchover") champion(ctx, g, h, t);
+  else { sea(ctx, g, w, h, t); signs(ctx, g, w, h); }
   ctx.restore();
-
-  const falling = g.bears.filter(b => !b.alive);
-  // Bears that fell off the back edge are hidden behind the slab.
-  for (const b of falling) if (b.y < -HALF + 10) drawFalling(ctx, g, b, P, s, t);
-
-  drawFloe(ctx, g, P, s, t);
-  drawPrints(ctx, g, P, s, t);
-
-  for (const f of g.fish) {
-    const [x, y] = P(f.x, f.y, 6 + Math.sin(f.bob) * 4);
-    if (f.life < 2 && Math.floor(t * 8) % 2) continue;
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = "#00000030"; ctx.beginPath(); ctx.ellipse(0, 10 * s, 16 * s, 6 * s, 0, 0, TAU); ctx.fill();
-    ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = 18;
-    ctx.rotate(Math.sin(f.bob * 0.7) * 0.25);
-    ctx.fillStyle = "#ffb43a";
-    ctx.beginPath(); ctx.ellipse(0, 0, 15 * s, 8 * s, 0, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(12 * s, 0); ctx.lineTo(22 * s, -8 * s); ctx.lineTo(22 * s, 8 * s); ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#ffe7a6"; ctx.beginPath(); ctx.ellipse(-3 * s, -2 * s, 8 * s, 3 * s, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = "#1d2433"; ctx.beginPath(); ctx.arc(-9 * s, -2 * s, 1.8 * s, 0, TAU); ctx.fill();
-    ctx.restore();
-  }
-
-  if (g.beam.on && g.phase === "playing") drawBeam(ctx, g, P, s, t);
-
-  for (const p of g.fx) if (p.kind === "ring") {
-    const [x, y] = P(p.x, p.y);
-    const k = 1 - p.life / p.max;
-    ctx.strokeStyle = p.color; ctx.globalAlpha = (1 - k) * 0.8; ctx.lineWidth = 3 * s;
-    ctx.beginPath(); ctx.ellipse(x, y, (16 + k * 60) * s, (16 + k * 60) * s * K, 0, 0, TAU); ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-
-  const front = [...g.bears.filter(b => b.alive), ...falling.filter(b => b.y >= -HALF + 10)].sort((a, b) => a.y - b.y);
-  for (const b of front) {
-    if (b.alive) drawBear(ctx, g, b, P, s, t);
-    else drawFalling(ctx, g, b, P, s, t);
-  }
-
-  for (const p of g.fx) {
-    if (p.kind === "ring") continue;
-    const [x, y] = P(p.x, p.y, p.z);
-    ctx.globalAlpha = Math.min(1, p.life / p.max * 1.6) * (p.kind === "snow" && p.max > 5 ? 0.7 : 1);
-    ctx.fillStyle = p.color;
-    if (p.kind === "chip") ctx.fillRect(x - p.size * s, y - p.size * s, p.size * 2 * s, p.size * 1.4 * s);
-    else { ctx.beginPath(); ctx.arc(x, y, p.size * s, 0, TAU); ctx.fill(); }
-  }
-  ctx.globalAlpha = 1;
-}
-
-function drawSea(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, v: View) {
-  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.3);
-  sky.addColorStop(0, "#0a2340"); sky.addColorStop(1, "#11426b");
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  const sea = ctx.createLinearGradient(0, H * 0.12, 0, H);
-  sea.addColorStop(0, "#0f4c7c"); sea.addColorStop(0.5, "#0a3a66"); sea.addColorStop(1, "#06254a");
-  ctx.fillStyle = sea; ctx.fillRect(0, H * 0.12, W, H);
-  // Distant icebergs on the horizon.
-  ctx.fillStyle = "#cfe9fb";
-  for (let i = 0; i < 7; i++) {
-    const x = ((i * 233 + 80) % (W + 200)) - 100, w = 50 + (i * 37) % 90, h = 14 + (i * 13) % 26, y = H * 0.12;
-    ctx.globalAlpha = 0.35 + (i % 3) * 0.12;
-    ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.4, y - h); ctx.lineTo(x + w * 0.1, y - h * 0.7); ctx.lineTo(x + w * 0.5, y - h * 1.1); ctx.lineTo(x + w, y); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  // Moving wave glints.
-  ctx.strokeStyle = "#8fd6ff26"; ctx.lineWidth = 2;
-  for (let row = 0; row < 22; row++) {
-    const y = H * 0.14 + row * (H / 22);
-    const sc = 0.4 + row / 22;
-    ctx.beginPath();
-    for (let x = -20; x < W + 20; x += 14) {
-      const yy = y + Math.sin(x * 0.018 / sc + t * 1.4 + row) * 4 * sc;
-      if (Math.sin(x * 0.007 + row * 2.1 + t * 0.6) > 0.35) ctx.lineTo(x, yy); else ctx.moveTo(x, yy);
-    }
-    ctx.stroke();
-  }
-  // Floating ice chunks drifting around the floe.
-  for (let i = 0; i < 9; i++) {
-    const a = i * 0.7 + t * 0.03 * (i % 2 ? 1 : -1);
-    const r = HALF * (1.25 + (i % 3) * 0.12);
-    const x = v.cx + Math.cos(a) * r * v.s * 1.15, y = v.cy + Math.sin(a) * r * v.s * K + Math.sin(t + i) * 2;
-    const w = (14 + (i * 7) % 16) * v.s;
-    ctx.fillStyle = "#9cc9e6"; ctx.beginPath(); ctx.ellipse(x, y + 4 * v.s, w, w * 0.45, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = "#eef8ff"; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.45, 0, 0, TAU); ctx.fill();
-  }
-}
-
-type Proj = (x: number, y: number, h?: number) => readonly [number, number];
-
-function drawFloe(ctx: CanvasRenderingContext2D, g: PolarEngine, P: Proj, s: number, t: number) {
-  const n = RULES.tiles, T = RULES.tile;
-  const alive = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < n && ty < n && g.tiles[ty * n + tx].alive;
-  for (let ty = 0; ty < n; ty++) {
-    for (let tx = 0; tx < n; tx++) {
-      const tile = g.tiles[ty * n + tx];
-      if (!tile.alive) continue;
-      const x0 = -HALF + tx * T, y0 = -HALF + ty * T, x1 = x0 + T, y1 = y0 + T;
-      const jig = tile.crack > 0 ? (Math.random() - 0.5) * 2.5 * s : 0;
-      const sink = tile.crack > 0 ? (1.1 - tile.crack) * 6 : 0;
-      const q = [P(x0, y0, -sink), P(x1, y0, -sink), P(x1, y1, -sink), P(x0, y1, -sink)].map(([a, b]) => [a + jig, b] as const);
-      // Front face, visible when the tile in front of it is gone or it is the edge.
-      if (!alive(tx, ty + 1)) {
-        const d = DEPTH * s;
-        const grd = ctx.createLinearGradient(0, q[3][1], 0, q[3][1] + d);
-        grd.addColorStop(0, "#9fd3f0"); grd.addColorStop(0.5, "#5aa7d6"); grd.addColorStop(1, "#2f6f9e");
-        ctx.fillStyle = grd;
-        ctx.beginPath(); ctx.moveTo(q[3][0], q[3][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[2][0], q[2][1] + d); ctx.lineTo(q[3][0], q[3][1] + d); ctx.fill();
-        ctx.strokeStyle = "#ffffff40"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(q[3][0], q[3][1] + d * 0.45); ctx.lineTo(q[2][0], q[2][1] + d * 0.5); ctx.stroke();
-      }
-      // Side faces for holes so melted gaps read as deep.
-      for (const [nx, a, b] of [[-1, 0, 3], [1, 1, 2]] as const) {
-        if (alive(tx + nx, ty)) continue;
-        const d = DEPTH * s;
-        ctx.fillStyle = "#4b93c4";
-        ctx.beginPath(); ctx.moveTo(q[a][0], q[a][1]); ctx.lineTo(q[b][0], q[b][1]); ctx.lineTo(q[b][0], q[b][1] + d); ctx.lineTo(q[a][0], q[a][1] + d); ctx.fill();
-      }
-      const light = 0.5 + 0.5 * Math.sin((tx * 3 + ty * 5) * 1.3);
-      const top = ctx.createLinearGradient(q[0][0], q[0][1], q[2][0], q[2][1]);
-      top.addColorStop(0, tile.crack > 0 ? "#cfe4f5" : "#f4fbff");
-      top.addColorStop(1, tile.crack > 0 ? "#9cc2e0" : light > 0.5 ? "#d7ecfa" : "#cbe5f7");
-      ctx.fillStyle = top;
-      ctx.beginPath(); q.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#aacde61c"; ctx.lineWidth = 1; ctx.stroke();
-      if (tile.crack > 0) {
-        ctx.strokeStyle = `rgba(40,90,140,${0.4 + (1.1 - tile.crack) * 0.5})`; ctx.lineWidth = 1.5 * s;
-        const [cx, cy] = P(x0 + T / 2, y0 + T / 2, -sink);
-        ctx.beginPath();
-        for (let k = 0; k < 5; k++) {
-          const a = k * 1.3 + tx;
-          ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * T * 0.45 * s, cy + Math.sin(a) * T * 0.45 * s * K);
-        }
-        ctx.stroke();
-      }
-    }
-  }
-  // Snow drifts and sparkle on the surface.
-  for (let i = 0; i < 18; i++) {
-    const x = ((i * 97) % (HALF * 2)) - HALF + 20, y = ((i * 151) % (HALF * 2)) - HALF + 20;
-    if (!g.solid(x, y)) continue;
-    const [px, py] = P(x, y);
-    const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
-    ctx.fillStyle = `rgba(255,255,255,${tw * 0.9})`;
-    ctx.beginPath(); ctx.arc(px, py, 1.6 * s, 0, TAU); ctx.fill();
-  }
-}
-
-function drawBeam(ctx: CanvasRenderingContext2D, g: PolarEngine, P: Proj, s: number, t: number) {
-  const [x, y] = P(g.beam.x, g.beam.y);
-  const grd = ctx.createLinearGradient(x, 0, x, y);
-  grd.addColorStop(0, "#d46bff00"); grd.addColorStop(1, "#ff6bd6cc");
-  ctx.fillStyle = grd;
-  const w = (12 + Math.sin(t * 20) * 2) * s;
-  ctx.beginPath(); ctx.moveTo(x - w * 0.4, 0); ctx.lineTo(x + w * 0.4, 0); ctx.lineTo(x + w, y); ctx.lineTo(x - w, y); ctx.fill();
-  ctx.save();
-  ctx.shadowColor = "#ff5ad1"; ctx.shadowBlur = 30;
-  ctx.fillStyle = "#ffb3ec";
-  ctx.beginPath(); ctx.ellipse(x, y, 26 * s, 26 * s * K, 0, 0, TAU); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = "#ffffffaa"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 34 * s * K, 0, g.beam.a, g.beam.a + 4); ctx.stroke();
 }
 
 function pose(g: PolarEngine, b: Bear, t: number): BearPose {
-  const won = (g.phase === "roundover" && g.roundWinner === b.slot) || (g.phase === "matchover" && g.champion === b.slot);
   return {
     face: b.face, speed: Math.hypot(b.vx, b.vy), gait: b.walk * 1.4,
     dash: Math.min(1, (b.dashT / RULES.dashTime) * 1.5), stun: Math.min(1, b.stun / RULES.hitStun),
-    fall: b.alive ? 0 : b.fallT, celebrate: won && b.alive, power: b.power > 0, color: b.color, slot: b.slot, t,
+    fall: b.alive ? 0 : b.fallT, celebrate: g.phase === "roundover" && g.roundWinner === b.slot && b.alive, power: b.power > 0, color: b.color, slot: b.slot, t,
   };
 }
+const still = { face: Math.PI / 2, speed: 0, gait: 0, dash: 0, stun: 0, fall: 0, celebrate: false, power: false };
 
-function drawFalling(ctx: CanvasRenderingContext2D, g: PolarEngine, b: Bear, P: Proj, s: number, t: number) {
-  if (b.fallT > 1.6) return;
-  const [x, y] = P(b.x, b.y);
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, 1 - Math.max(0, b.fallT - 1) / 0.6);
-  drawBearModel(ctx, x, y, s, pose(g, b, t));
+/** Before a match every bear stands on its box. Whoever is ready jumps for joy. */
+function seats(ctx: Ctx, g: PolarEngine, h: number, t: number) {
+  for (const b of g.bears) drawBearModel(ctx, seat(b.slot), h / 2 - 540 + SEATS.floor, SEATS.k, { ...still, celebrate: b.ready, color: b.color, slot: b.slot, t });
+}
+function champion(ctx: Ctx, g: PolarEngine, h: number, t: number) {
+  const b = g.champion === null ? null : g.bears[g.champion]; if (!b) return;
+  const y = h / 2 - 540 + CHAMPION.floor;
+  ctx.beginPath(); ctx.ellipse(CHAMPION.x, y, 170, 170 * PITCH * 0.6, 0, 0, TAU); inked(ctx, b.color);
+  drawBearModel(ctx, CHAMPION.x, y, CHAMPION.k, { ...still, celebrate: true, color: b.color, slot: b.slot, t });
+}
+
+function sea(ctx: Ctx, g: PolarEngine, w: number, h: number, t: number) {
+  const f = floe(w, h), { k } = f, shake = g.shake * 9;
+  const cx = f.x + (Math.random() - 0.5) * shake, cy = f.y + (Math.random() - 0.5) * shake;
+  const at: Spot = (x, y, up = 0) => [cx + x * k, cy + y * k * PITCH - (up - (g.tiltX * x + g.tiltY * y) * 0.045) * k];
+  const sinking = g.bears.filter(b => !b.alive && b.fallT < SINK), back = (b: Bear) => b.y < -HALF + 10;
+  const fall = (b: Bear) => { const [x, y] = at(b.x, b.y); drawBearModel(ctx, x, y, k, pose(g, b, t)); };
+  // Whoever falls off the far side is behind the ice.
+  for (const b of sinking) if (back(b)) fall(b);
+  ice(ctx, g, at, k);
+  onIce(ctx, g, f);
+  const up = g.bears.filter(b => b.alive);
+  for (const b of up) disc(ctx, b, at, k, t);
+  for (const p of g.fish) if (p.life > 2 || Math.floor(t * 8) % 2) fish(ctx, ...at(p.x, p.y), k, Math.sin(p.bob * 0.7) * 0.25);
+  if (g.beam.on && g.phase === "playing") sun(ctx, ...at(g.beam.x, g.beam.y), k, g.beam.a);
+  for (const p of g.fx) if (p.kind === "ring") {
+    const [x, y] = at(p.x, p.y), grown = 1 - p.life / p.max, r = (16 + grown * 60) * k;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * PITCH, 0, 0, TAU); ctx.lineWidth = 12 * (1 - grown); ctx.strokeStyle = PAPER; ctx.stroke();
+  }
+  for (const b of [...up, ...sinking.filter(b => !back(b))].sort((a, b) => a.y - b.y)) {
+    if (!b.alive) { fall(b); continue; }
+    const [x, y] = at(b.x, b.y); drawBearModel(ctx, x, y, k, pose(g, b, t));
+    if (b.stun > 0.05) stars(ctx, x, y - 62 * k, k, t);
+  }
+  bits(ctx, g.fx, at, k);
+  for (const [slot, p] of swimmers(g.bears, w, h)) { const b = g.bears[slot]; if (b.fallT > SINK) swimmer(ctx, b, p.x, p.y, k, t); }
+  names(ctx, g, up, at, k);
+}
+
+/**
+ * The ice is exactly the squares that carry a bear: one shape with its outline inside, and its side wherever there is
+ * water in front. Squares about to break are darker, and their cracks grow.
+ */
+function ice(ctx: Ctx, g: PolarEngine, at: Spot, k: number) {
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && g.tiles[y * N + x].alive;
+  const point = (x: number, y: number) => at(x * T - HALF, y * T - HALF), go = (p: readonly [number, number], first: boolean) => first ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]);
+  // Next to each other they are drawn as one, so that there are no seams.
+  const runs = (is: (x: number, y: number) => boolean, each: (y: number, from: number, to: number) => void) => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (is(x, y)) { const from = x; while (x < N && is(x, y)) x++; each(y, from, x); }
+  };
+  ctx.lineJoin = ctx.lineCap = "round"; ctx.lineWidth = LINE; ctx.strokeStyle = INK;
+  const deep = THICK * k, half = LINE / 2;
+  ctx.beginPath();
+  runs((x, y) => on(x, y) && !on(x, y + 1), (y, from, to) => {
+    const [ax, ay] = point(from, y + 1), [bx, by] = point(to, y + 1);
+    ctx.moveTo(ax + half, ay - half); ctx.lineTo(ax + half, ay + deep - half); ctx.lineTo(bx - half, by + deep - half); ctx.lineTo(bx - half, by - half); ctx.closePath();
+  });
+  ctx.fillStyle = SIDE; ctx.fill(); ctx.stroke();
+
+  const top = new Path2D();
+  runs(on, (y, from, to) => { [point(from, y), point(to, y), point(to, y + 1), point(from, y + 1)].forEach(([a, b], i) => i ? top.lineTo(a, b) : top.moveTo(a, b)); top.closePath(); });
+  ctx.fillStyle = ICE; ctx.fill(top);
+  ctx.save(); ctx.clip(top);
+  const thin = g.tiles.flatMap((tile, i) => tile.alive && tile.crack > 0 ? [i] : []);
+  if (thin.length) {
+    ctx.beginPath(); for (const i of thin) { const x = i % N, y = Math.floor(i / N); [point(x, y), point(x + 1, y), point(x + 1, y + 1), point(x, y + 1)].forEach((p, j) => go(p, !j)); ctx.closePath(); }
+    ctx.fillStyle = THIN; ctx.fill();
+    ctx.beginPath();
+    for (const i of thin) {
+      const x = i % N + 0.5, y = Math.floor(i / N) + 0.5, grown = 0.45 + 0.55 * Math.min(1, 1.1 - g.tiles[i].crack);
+      for (let j = 0; j < 4; j++) { const a = j * TAU / 4 + 0.5 + i * 1.3, r = 0.5 * grown; go(point(x, y), true); go(point(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55), false); go(point(x + Math.cos(a + 0.35) * r, y + Math.sin(a + 0.35) * r), false); }
+    }
+    ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
+  }
+  // Twice as wide, but only the half that lies on the ice can be seen.
+  ctx.beginPath();
+  for (const [dx, dy] of [[0, -1], [0, 1]]) runs((x, y) => on(x, y) && !on(x + dx, y + dy), (y, from, to) => { const e = y + (dy > 0 ? 1 : 0); go(point(from, e), true); go(point(to, e), false); });
+  for (const dx of [-1, 1]) for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (on(x, y) && !on(x + dx, y)) { const from = y, e = x + (dx > 0 ? 1 : 0); while (y < N && on(x, y) && !on(x + dx, y)) y++; go(point(e, from), true); go(point(e, y), false); }
+  ctx.lineWidth = LINE * 2; ctx.strokeStyle = INK; ctx.stroke();
   ctx.restore();
 }
 
-function drawBear(ctx: CanvasRenderingContext2D, g: PolarEngine, b: Bear, P: Proj, s: number, t: number) {
-  const [gx, gy] = P(b.x, b.y);
-  const bp = pose(g, b, t);
-  const air = bp.celebrate ? Math.abs(Math.sin(t * 6.5)) * 14 : 0;
-  // Team ring under the shadow so the bear stays readable in a pile-up.
-  ctx.strokeStyle = b.color; ctx.lineWidth = 2.5 * s; ctx.globalAlpha = 0.75;
-  ctx.beginPath(); ctx.ellipse(gx, gy, 32 * s, 32 * s * K, 0, 0, TAU); ctx.stroke();
-  ctx.globalAlpha = 1;
-  drawBearShadow(ctx, gx, gy, s, b.face, air);
-  if (b.power > 0) {
-    ctx.save(); ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = 30;
-    ctx.strokeStyle = `rgba(255,215,106,${0.5 + Math.sin(t * 12) * 0.3})`; ctx.lineWidth = 4 * s;
-    ctx.beginPath(); ctx.ellipse(gx, gy, 40 * s, 40 * s * K, 0, 0, TAU); ctx.stroke(); ctx.restore();
+/** What everybody has to know at the start of a round, written on the ice under the bears. */
+function onIce(ctx: Ctx, g: PolarEngine, f: { x: number; y: number }) {
+  if (g.phase === "intro") { write(ctx, `Round ${g.round}`, f.x, f.y - 6, 120, { align: "center" }); write(ctx, g.stageInfo.name, f.x, f.y + 76, 60, { align: "center" }); }
+  if (g.phase === "countdown") write(ctx, String(Math.max(1, Math.ceil(g.timer))), f.x, f.y + 190, 540, { align: "center", color: COUNT });
+  if (g.phase === "playing" && g.clock > RULES.roundTime - 1) write(ctx, "Push!", f.x, f.y + 85, 260, { align: "center", color: COUNT });
+}
+
+/** A bear pushes, and is pushed, exactly as far around as its disc; it falls when the middle of the disc leaves the ice. */
+function disc(ctx: Ctx, b: Bear, at: Spot, k: number, t: number) {
+  const [x, y] = at(b.x, b.y), r = RULES.radius * k, line = 8;
+  ctx.beginPath(); ctx.ellipse(x, y, r - line / 2, r * PITCH - line / 2, 0, 0, TAU); inked(ctx, b.color, line);
+  if (b.power > 0) { const far = r + 13; ctx.beginPath(); ctx.ellipse(x, y, far, far * PITCH, 0, 0, TAU); ctx.setLineDash([22, 14]); ctx.lineDashOffset = -t * 60; ctx.lineCap = "butt"; ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke(); ctx.setLineDash([]); }
+}
+
+/** As long as it can be reached: 16 of the engine's units around its middle. */
+function fish(ctx: Ctx, x: number, y: number, k: number, turn: number) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.scale(k, k); ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(-15, 0); ctx.quadraticCurveTo(-4, -13, 7, -2); ctx.lineTo(14.5, -8); ctx.lineTo(14.5, 8); ctx.lineTo(7, 2); ctx.quadraticCurveTo(-4, 13, -15, 0); ctx.closePath(); inked(ctx, HOT, 3);
+  ctx.beginPath(); ctx.arc(-8, -2, 1.8, 0, TAU); ctx.fillStyle = INK; ctx.fill();
+  ctx.restore();
+}
+/** What melts the ice: it lies on the square it breaks next. */
+function sun(ctx: Ctx, x: number, y: number, k: number, turn: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k * PITCH); ctx.lineJoin = "round";
+  ctx.beginPath(); for (let i = 0; i < 20; i++) { const a = turn * 0.5 + i * TAU / 20, r = i % 2 ? 21 : 29; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); inked(ctx, HOT, 4.5);
+  ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fillStyle = TAB; ctx.fill();
+  ctx.restore();
+}
+function stars(ctx: Ctx, x: number, y: number, k: number, t: number) {
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const a = t * 6 + i * TAU / 3, sx = x + Math.cos(a) * 24 * k, sy = y + Math.sin(a) * 7 * k;
+    for (let j = 0; j < 10; j++) { const r = (j % 2 ? 3.4 : 7.5) * k, b = j * TAU / 10 - TAU / 4; if (j) ctx.lineTo(sx + Math.cos(b) * r, sy + Math.sin(b) * r); else ctx.moveTo(sx + Math.cos(b) * r, sy + Math.sin(b) * r); } ctx.closePath();
   }
-  drawBearModel(ctx, gx, gy, s, bp);
-  const top = gy - ((bp.celebrate ? 87 : 65) * (bp.power ? 1.12 : 1) + air) * s;
-  if (b.stun > 0.05) {
-    ctx.font = `${13 * s}px system-ui`; ctx.textAlign = "center";
-    for (let i = 0; i < 3; i++) {
-      const a = t * 6 + i * TAU / 3;
-      ctx.fillStyle = i % 2 ? "#ffe66d" : "#fff6c2";
-      ctx.fillText("✦", gx + Math.cos(a) * 20 * s, top + 4 * s + Math.sin(a) * 6 * s);
-    }
-  }
-  // Name tag + stamina bar.
-  // Players get a full tag; CPU tags stay small and faint so pile-ups remain readable.
-  const human = !!b.playerId, fs = human ? 13 : 10;
-  ctx.textAlign = "center"; ctx.font = `800 ${Math.max(9, fs * s)}px system-ui`;
-  const label = human ? b.name : `${b.name} · CPU`;
-  const tw = ctx.measureText(label).width + 12;
-  ctx.globalAlpha = human ? 1 : 0.7;
-  ctx.fillStyle = "#0b2136cc"; roundRect(ctx, gx - tw / 2, top - (fs + 8) * s, tw, (fs + 5) * s, 9 * s); ctx.fill();
-  ctx.fillStyle = b.color; ctx.fillText(label, gx, top - 6.5 * s);
-  ctx.globalAlpha = 1;
-  if (g.phase !== "lobby") {
-    const w = 46 * s, h = 5 * s, by = gy + 24 * s;
-    ctx.fillStyle = "#0b2136aa"; roundRect(ctx, gx - w / 2, by, w, h, h / 2); ctx.fill();
-    ctx.fillStyle = b.stamina >= RULES.dashCost ? (b.power > 0 ? "#ffd76a" : "#7fe3ff") : "#5b7a95";
-    roundRect(ctx, gx - w / 2, by, w * b.stamina / 100, h, h / 2); ctx.fill();
-  } else if (b.playerId) {
-    ctx.font = `800 ${Math.max(9, 11 * s)}px system-ui`;
-    ctx.fillStyle = b.ready ? "#7dffb0" : "#ffffff88";
-    ctx.fillText(b.ready ? "READY ✓" : "NOT READY", gx, gy + 36 * s);
+  ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = INK; ctx.stroke(); ctx.fillStyle = TAB; ctx.fill();
+}
+/** Snow thrown up, splinters, drops and sparks. The snow that falls all the time isn't drawn. */
+function bits(ctx: Ctx, all: Fx[], at: Spot, k: number) {
+  for (const [kind, fill] of [["snow", COUNT], ["chip", ICE], ["splash", PAPER], ["spark", TAB]] as const) {
+    ctx.beginPath(); let any = false;
+    for (const p of all) if (p.kind === kind && p.max < 5) { const [x, y] = at(p.x, p.y, p.z), r = p.size * k * 1.2 * Math.min(1, p.life / p.max * 1.6); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); any = true; }
+    if (!any) continue;
+    if (kind === "spark") { ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke(); }
+    ctx.fillStyle = fill; ctx.fill();
   }
 }
 
-/** Paw prints pressed into the snow at each foot plant; they fade over a few seconds. */
-type Print = { x: number; y: number; a: number; t: number };
-const trails = new WeakMap<PolarEngine, { round: number; prints: Print[]; steps: number[] }>();
-function drawPrints(ctx: CanvasRenderingContext2D, g: PolarEngine, P: Proj, s: number, t: number) {
-  let st = trails.get(g);
-  if (!st || st.round !== g.round) { st = { round: g.round, prints: [], steps: [] }; trails.set(g, st); }
-  for (const b of g.bears) {
-    const step = Math.floor((b.walk * 1.4) / Math.PI);
-    if (b.alive && step !== st.steps[b.slot] && Math.hypot(b.vx, b.vy) > 50) {
-      const side = step % 2 ? 1 : -1, a = b.face;
-      const x = b.x - Math.sin(a) * 9 * side + Math.cos(a) * 8, y = b.y + Math.cos(a) * 9 * side + Math.sin(a) * 8;
-      if (g.solid(x, y)) st.prints.push({ x, y, a, t });
-    }
-    st.steps[b.slot] = step;
-  }
-  st.prints = st.prints.filter(p => t - p.t < 3.5 && g.solid(p.x, p.y)).slice(-160);
-  for (const p of st.prints) {
-    const [x, y] = P(p.x, p.y);
-    const al = 0.32 * (1 - (t - p.t) / 3.5);
-    ctx.fillStyle = `rgba(110,160,205,${al})`;
-    ctx.beginPath(); ctx.ellipse(x, y, 5 * s, 3.4 * s * K * 1.4, p.a * K, 0, TAU); ctx.fill();
-    for (const k of [-1, 0, 1]) {
-      const ta = p.a + k * 0.55;
-      ctx.beginPath(); ctx.arc(x + Math.cos(ta) * 6 * s, y + Math.sin(ta) * 6 * s * K, 1.6 * s, 0, TAU); ctx.fill();
-    }
-  }
+/** Comes up beside the ice and stays there, as deep in the water as `y`. */
+function swimmer(ctx: Ctx, b: Bear, x: number, y: number, k: number, t: number) {
+  const out = Math.min(1, (b.fallT - SINK) / (RISE - SINK)), bob = Math.sin(t * 2 + b.slot * 2) * 4;
+  drawBearModel(ctx, x, y + bob, k * 1.15, { ...still, face: x < 900 ? 0.6 : Math.PI - 0.6, fall: 0.9 - out * 0.56, color: b.color, slot: b.slot, t: t * 0.2 });
+  ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.strokeStyle = INK; ctx.beginPath();
+  for (const [left, right, down] of [[-105, 105, 8], [-60, 75, 40]]) for (let dx = left; dx <= right; dx += 7) { const wy = y + down + Math.sin(dx / 16 + t * 2) * 8; if (dx === left) ctx.moveTo(x + dx, wy); else ctx.lineTo(x + dx, wy); }
+  ctx.stroke();
+  const name = fit(ctx, b.name, 48, 400); write(ctx, name.text, x, y - 100, name.size, { align: "center" });
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w), h, Math.min(r, h / 2, Math.max(0, w) / 2));
+/** Names over the bears of people, as long as they don't cover somebody else; the row below always has them all. How much strength is left stands under every bear. */
+function names(ctx: Ctx, g: PolarEngine, up: Bear[], at: Spot, k: number) {
+  const wide = 58 * k, tall = 22;
+  for (const b of up) {
+    const [x, y] = at(b.x, b.y), left = x - wide / 2, top = y + RULES.radius * PITCH * k + 6;
+    ctx.fillStyle = INK; ctx.fillRect(left - 5, top - 5, wide + 10, tall + 10); ctx.fillStyle = PAPER; ctx.fillRect(left, top, wide, tall);
+    // Pale as long as it isn't enough to ram.
+    ctx.fillStyle = b.stamina >= RULES.dashCost ? b.color : OFF; ctx.fillRect(left, top, wide * b.stamina / 100, tall); ctx.fillStyle = INK; if (b.stamina < 99) ctx.fillRect(left + wide * b.stamina / 100, top, 5, tall);
+  }
+  const people = up.filter(b => b.playerId).sort((a, b) => b.y - a.y || a.slot - b.slot), now = shown(g);
+  const texts = people.map(b => fit(ctx, b.name, 48, 400)), body = (b: Bear): Label => { const [x, y] = at(b.x, b.y); return { x, y: y - 24 * k, w: 56 * k, h: 62 * k }; };
+  const marks = people.map((b, i): Label => { const [x, y] = at(b.x, b.y), high = pose(g, b, 0).celebrate ? 102 : 66; return { x, y: Math.max(34, y - high * (b.power > 0 ? 1.12 : 1) * k - 28), w: texts[i].wide + 12, h: 50 }; });
+  const seen = roomFor(marks, people.map(b => up.filter(o => o !== b).map(body)));
+  marks.forEach((l, i) => {
+    const slot = people[i].slot, open = g.phase !== "playing" || seen[i] !== null, was = now.get(slot) ?? 1, is = Math.max(0, Math.min(1, was + (open ? 0.12 : -0.12)));
+    now.set(slot, is); if (is <= 0) return;
+    ctx.globalAlpha = is; halo(ctx, texts[i].text, l.x, (seen[i] ?? l).y + 17, texts[i].size); ctx.globalAlpha = 1;
+  });
+}
+/** How much of each name can be seen: they come and go softly. */
+const visible = new WeakMap<PolarEngine, Map<number, number>>();
+const shown = (g: PolarEngine) => { let m = visible.get(g); if (!m) visible.set(g, m = new Map()); return m; };
+
+/** The time, the news, and everybody's name with the rounds they won. */
+function signs(ctx: Ctx, g: PolarEngine, w: number, h: number) {
+  const left = Math.ceil(g.clock);
+  if (g.suddenDeath && g.phase === "playing") { ctx.fillStyle = INK; ctx.fillRect(-10, 50, 360, 116); ctx.fillStyle = HOT; ctx.fillRect(-10, 60, 350, 96); write(ctx, "Melting!", EDGE - 4, 128, 64, { color: PAPER }); }
+  else write(ctx, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, EDGE - 6, 170, 130);
+
+  // Beside each other, or with long names in two lines, so that every name can be read once in full.
+  const room = (w - 2 * EDGE) / g.bears.length, r = 16, dot = 25, beside = room - 24 - 2 * dot - 16 - 20 - 135, two = g.bears.some(b => fit(ctx, b.name, 60, beside).text !== b.name);
+  const size = Math.min(...g.bears.map(b => fit(ctx, b.name, two ? 48 : 60, two ? room - 30 : beside).size)); // all as large as the longest
+  g.bears.forEach((b, i) => {
+    const x = EDGE + i * room, y = h - 42, name = fit(ctx, b.name, size, two ? room - 30 : beside), after = x + (two ? 104 : 2 * dot + 16), line = two ? h - 36 : y - 19;
+    // Next to the rounds a circle of its own would count as one more.
+    ctx.beginPath(); if (two) ctx.rect(x + 4, line - 17, 78, 34); else ctx.arc(x + dot, line, dot - 4, 0, TAU); ctx.lineJoin = "miter"; inked(ctx, b.color, 8);
+    write(ctx, name.text, two ? x : after, two ? h - 78 : y, name.size); pips(ctx, b.wins, RULES.winsNeeded, two ? after : after + name.wide + 20, line, r);
+  });
+
+  if (g.phase === "roundover") {
+    const b = g.roundWinner === null ? null : g.bears[g.roundWinner], f = floe(w, h), text = fit(ctx, b ? `${b.name} wins the round!` : "Nobody is left!", 96, 980), box = { w: text.wide + 90, h: 150 };
+    const y = f.y + (b && b.y < 0 ? 150 : -150); // not over the bear that won
+    ctx.fillStyle = INK; ctx.fillRect(f.x - box.w / 2, y - box.h / 2, box.w, box.h); ctx.fillStyle = b?.color ?? PAPER; ctx.fillRect(f.x - box.w / 2 + LINE, y - box.h / 2 + LINE, box.w - 2 * LINE, box.h - 2 * LINE);
+    write(ctx, text.text, f.x, y + text.size * 0.35, text.size, { align: "center" });
+  }
+  const last = g.phase === "playing" ? g.feed[0] : undefined;
+  if (last) { const text = fit(ctx, news(last.text), 48, w - 2 * EDGE); write(ctx, text.text, w / 2, h - 138, text.size, { align: "center" }); }
 }

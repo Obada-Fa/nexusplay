@@ -23,26 +23,29 @@ import { PICTURES } from '../src/lib/worms/pictures.ts';
 import { distances } from '../src/lib/worms/land.ts';
 import { THEMES } from '../src/lib/worms/terrain.ts';
 import { WEAPONS } from '../src/lib/worms/weapons.ts';
+import { CHAMPION, COUNT as COUNT_ICE, floe, HALF_ICE, ICE, news, PITCH, roomFor, seat, SEATS, SIDE, swimmers, THICK, THIN } from '../src/lib/polar/look.ts';
 import { BODY, below, field, INSET, LAWN, list, named } from '../src/lib/slither/look.ts';
 // The engine has a constructor that node can't read as it is.
 const { SlitherEngine, createSnake } = await import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(readFileSync(new URL('../src/lib/slither/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`);
+
+const polar = await import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(readFileSync(new URL('../src/lib/polar/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`);
 
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 /** A font in which every letter is half as wide as it is high. */
 const width = (text, size) => [...text].length * size / 2;
 
-test('five games have a ground of their own; Ghost House, Dot World and the rest keep the bar and their look', () => {
-  assert.deepEqual(Object.keys(GROUNDS).sort(), ['dash', 'pong', 'rhythm', 'snake', 'worms']);
+test('six games have a ground of their own; Ghost House, Dot World and the rest keep the bar and their look', () => {
+  assert.deepEqual(Object.keys(GROUNDS).sort(), ['dash', 'polarbash', 'pong', 'rhythm', 'snake', 'worms']);
   for (const id of Object.keys(GROUNDS)) assert.ok(GAMES.some(g => g.id === id), id);
-  for (const id of ['ghost', 'dots', 'polarbash', 'tower', 'blocks', null, undefined]) assert.equal(groundOf(id), undefined, String(id));
+  for (const id of ['ghost', 'dots', 'tower', 'blocks', null, undefined]) assert.equal(groundOf(id), undefined, String(id));
   assert.equal(GROUNDS.pong, GROUNDS.dash, 'PongArena and DashZone share the yellow'); assert.notEqual(GROUNDS.rhythm, GROUNDS.dash);
 });
 test('dark text is readable on every ground and every player colour, and the canvas has the colours of look.css', () => {
   const css = readFileSync(new URL('../src/look/look.css', import.meta.url), 'utf8'), server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   for (const [name, color] of Object.entries({ tab: TAB, hot: HOT, off: OFF, paper: PAPER, ink: INK })) assert.match(css, new RegExp(`--np-${name}: ${color};`));
   const players = [...server.match(/PLAYER_COLORS = \[([^\]]+)\]/)[1].matchAll(/#[0-9A-F]{6}/gi)].map(m => m[0]); assert.equal(players.length, 8);
-  for (const color of [...Object.values(GROUNDS), LAWN, ...THEMES.flatMap(t => [t.sky, '#' + t.soilA.map(n => n.toString(16).padStart(2, '0')).join('')]), ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
+  for (const color of [...Object.values(GROUNDS), LAWN, ICE, SIDE, THIN, COUNT_ICE, ...THEMES.flatMap(t => [t.sky, '#' + t.soilA.map(n => n.toString(16).padStart(2, '0')).join('')]), ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
 });
 test('a name gets smaller down to 48, then it is cut off; whole letters only', () => {
   assert.deepEqual(fitted('Mia', 200, 64, width), { text: 'Mia', size: 64 });
@@ -216,10 +219,41 @@ test('server: only the main remote changes the look, only in PongArena, and not 
 });
 test("the phones of the games in the console's look are the player's colour, with nothing of the old dark look left", () => {
   const read = name => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
-  for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx', 'slither-phone.tsx', 'worms-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: (status\?\.color \?\? )?player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
-  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'slither-results.module.css', 'worms-phone.module.css', 'worms-tv.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
+  for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx', 'slither-phone.tsx', 'worms-phone.tsx', 'polar-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: (status\?\.color \?\? )?player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
+  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'slither-results.module.css', 'worms-phone.module.css', 'worms-tv.module.css', 'polar-phone.module.css', 'polar-tv.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
   // SlitherPlay: only the main remote can end the game, so only it has the button.
   assert.match(read('slither-phone.tsx'), /\{main && <button className=\{styles\.lobby\} onClick=\{\(\) => getSocket\(\)\.emit\("gallery_back"/);
   // DashZone: the whole phone jumps, the moment a finger comes down.
   assert.match(read('dash-phone.tsx'), /styles\.jump\}`\} \{\.\.\.paint\} onPointerDown=\{jump\}/);
+});
+
+test('PolarBash: the ice is drawn as large as it carries, larger than before, and everything around it has room', () => {
+  assert.equal(HALF_ICE, polar.HALF);
+  for (const [w, h] of [[1920, 1080], [1920, 1440], [2560, 1080], [1920, 1200]]) {
+    const f = floe(w, h), back = f.y - HALF_ICE * PITCH * f.k, end = f.y + (HALF_ICE * PITCH + THICK) * f.k, left = f.x - HALF_ICE * f.k;
+    assert.ok(f.k >= 1.68, `${w}x${h}: ${f.k.toFixed(2)}`); // under the old bar, at 1920 x 1080
+    assert.ok(back - 65 * f.k - 53 >= 0, 'a name over a bear at the back edge'); assert.ok(end <= h - 190, 'news and names below'); assert.ok(left >= 400, 'swimmers beside it');
+  }
+});
+test('PolarBash: whoever fell in swims beside the ice, never two in one place, and nobody changes places', () => {
+  const bear = (slot, x, fallT, alive = false) => ({ slot, x, fallT, alive }), f = floe(1920, 1080), edge = HALF_ICE * f.k;
+  assert.equal(swimmers([bear(0, 10, 0, true)], 1920, 1080).size, 0);
+  const all = swimmers([bear(0, -310, 1), bear(1, -305, 4), bear(2, -100, 2), bear(3, 320, 3)], 1920, 1080), places = [...all.values()];
+  assert.equal(new Set(places.map(p => `${p.x} ${p.y}`)).size, 4); for (const p of places) assert.ok(Math.abs(p.x - 960) - 190 > edge, 'not on the ice');
+  assert.ok(all.get(1).x < 960 && all.get(2).x < 960 && all.get(3).x > 960); assert.ok(all.get(0).x > 960, 'the third on one side goes to the other');
+  const first = swimmers([bear(0, -310, 0, true), bear(1, -305, 3), bear(2, -100, 1), bear(3, 320, 2)], 1920, 1080); for (const slot of [1, 2, 3]) assert.deepEqual(first.get(slot), all.get(slot));
+});
+test('PolarBash: a name never covers another name or somebody else\'s bear', () => {
+  const l = (x, y, w = 200) => ({ x, y, w, h: 50 });
+  assert.deepEqual(roomFor([l(100, 100), l(600, 100)], [[], []]), [l(100, 100), l(600, 100)]);
+  const [low, high] = roomFor([l(100, 100), l(150, 90)], [[], []]); assert.equal(low.y, 100); assert.ok(high.y <= 45);
+  assert.deepEqual(roomFor([l(100, 100)], [[{ x: 150, y: 110, w: 100, h: 110 }]]), [null]);
+  assert.notEqual(roomFor([l(100, 100), l(150, 90)], [[{ x: 100, y: 100, w: 9, h: 9 }], []])[1], null, 'a name that is not there takes no room');
+});
+test('PolarBash: the engine\'s news in the words of the console, the bears on their boxes and beside the code for guests', () => {
+  assert.equal(news('SUDDEN DEATH — the floe is melting!'), 'The ice is melting!'); assert.equal(news('Mia pushed Tobi into the sea!'), 'Mia pushed Tobi in');
+  assert.equal(news('Mia fell in!'), 'Mia fell in'); assert.equal(news('Mia ate a power fish!'), 'Mia ate a fish: stronger pushes');
+  const engine = readFileSync(new URL('../src/lib/polar/engine.ts', import.meta.url), 'utf8'); for (const words of ['SUDDEN DEATH', ' into the sea!', ' fell in!', 'a power fish!']) assert.ok(engine.includes(words), words);
+  assert.ok(seat(3) + SEATS.wide / 2 <= 1600); assert.ok(CHAMPION.floor <= 660);
+  const css = readFileSync(new URL('../src/components/polar-tv.module.css', import.meta.url), 'utf8'); assert.match(css, new RegExp(`\\.seats \\{ position: absolute; left: calc\\(${SEATS.left} [^}]*top: calc\\(${SEATS.floor} [^}]*repeat\\(4, calc\\(${SEATS.wide} [^}]*gap: calc\\(${SEATS.gap} `));
 });
