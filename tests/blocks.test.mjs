@@ -144,6 +144,6 @@ test('a drag turns as soon as the finger goes a new way, several times', () => {
   const slant = drag(0, 0); assert.equal(move(slant, s, s), null); assert.equal(move(slant, 3 * s, 3 * s), null); assert.equal(move(slant, 3 * s, 4 * s), 'down');
 });
 
-test('the server knows how many games there are; Snake is the last one', () => {
-  assert.equal(GAME_COUNT, GAMES.length); assert.equal(GAMES.at(-1).id, 'blocks'); assert.equal(GAMES.at(-1).name, 'Snake');
+test('the server knows how many games there are; PackDrift is the last one, after Snake', () => {
+  assert.equal(GAME_COUNT, GAMES.length); assert.deepEqual(GAMES.slice(-2).map(g => [g.id, g.name]), [['blocks', 'Snake'], ['kart', 'PackDrift']]);
 });

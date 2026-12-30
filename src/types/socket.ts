@@ -67,6 +67,7 @@ export interface ClientToServerEvents {
   ghost_status: (payload: GhostStatus) => void;
   ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
+  kart_status: (payload: KartStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   dots_input: (payload: { roomCode: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -114,6 +115,7 @@ export interface ClientToServerEvents {
   game_started: (payload: { gameIndex: number; gameName: string; rules?: boolean }) => void;
 
   // Pong paddle movement (controller → host)
+  kart_input: (payload: { roomCode: string; steer: number; brake: boolean }) => void;
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
   /** Main remote, in PongArena: draw the court in the other look. */
   pong_look: (payload: { roomCode: string }) => void;
@@ -139,6 +141,7 @@ export interface ServerToClientEvents {
   ghost_status: (payload: GhostStatus) => void;
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
+  kart_status: (payload: KartStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   player_dots_input: (payload: { playerId: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -188,6 +191,7 @@ export interface ServerToClientEvents {
   player_died: (payload: { score: number }) => void; // Tell phone they died
 
   // Pong paddle movement relayed (server → host)
+  player_kart_input: (payload: { playerId: string; steer: number; brake: boolean }) => void;
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
   player_pong_look: (payload: Record<string, never>) => void;
 
@@ -335,6 +339,9 @@ export type GhostAction = import("@/lib/ghost/engine").GhostInput;
 
 // ─── Snake with square blocks ───────────────────────────────────────────────
 export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
+
+// ─── PackDrift ──────────────────────────────────────────────────────────────
+export type KartStatus = import("@/lib/kart/engine").KartStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────
 export type DotsStatus = import("@/lib/dots/engine").DotsStatus;
