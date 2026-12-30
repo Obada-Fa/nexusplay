@@ -9,7 +9,7 @@ import { io } from 'socket.io-client';
 import { bundleServer } from '../scripts/kit-bundle.mjs';
 import { keepAwake } from '../src/lib/awake.ts';
 
-const PORT = 3141, PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36';
+const PORT = 3142, PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36';
 const once = (s, name) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(`Timeout ${name}`)), 3000); s.once(name, d => { clearTimeout(t); resolve(d); }); });
 // Not fetch(): that tidies up "/../" before it sends anything.
 const get = (path, headers = {}, method = 'GET') => new Promise((resolve, reject) => request({ host: '127.0.0.1', port: PORT, path, method, headers }, res => {
