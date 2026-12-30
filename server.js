@@ -194,7 +194,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -445,6 +445,13 @@ io.on("connection", (socket) => {
       playerId: socket.data.playerId,
       direction,
     });
+  });
+
+  // ── MAIN REMOTE: the other look of PongArena's court; the shared screen knows both ──
+  socket.on("pong_look", ({ roomCode }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || room.currentGame?.gameName !== "PongArena") return;
+    io.to(room.hostSocketId).emit("player_pong_look", {});
   });
 
   // ── CONTROLLER: Request respawn after death ───────────────────────────────

@@ -1,110 +1,127 @@
-import { RULES, SlitherEngine } from "./engine";
+import type { SnakeState } from "../../types/socket";
+import { fitted, widthOf, write } from "../../look/canvas.ts";
+import { GROUNDS, HOT, INK, PAPER, TAB } from "../../look/grounds.ts";
+import { RULES, type Orb, type SlitherEngine } from "./engine";
+import { below, BODY, COUNT, EDGE, field, FRAME, INSET, LAWN, list, named, type Field } from "./look.ts";
 
-const TAU = Math.PI * 2;
-function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string) {
-  ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-}
-const backgrounds = new WeakMap<SlitherEngine, { width: number; canvas: HTMLCanvasElement }>();
-function background(game: SlitherEngine) {
-  const cached = backgrounds.get(game);
-  if (cached?.width === game.width) return cached.canvas;
-  const canvas = document.createElement("canvas");
-  canvas.width = game.width; canvas.height = game.height;
-  const c = canvas.getContext("2d")!;
-  const g = c.createRadialGradient(game.width / 2, game.height / 2, 30, game.width / 2, game.height / 2, game.width * 0.65);
-  g.addColorStop(0, "#102c32"); g.addColorStop(0.6, "#0b1c26"); g.addColorStop(1, "#07121c");
-  c.fillStyle = g; c.fillRect(0, 0, game.width, game.height);
-  c.strokeStyle = "#8cdbd30b"; c.lineWidth = 1;
-  const r = 26;
-  for (let col = 0; col < game.width / (r * 1.5) + 1; col++) {
-    for (let row = -1; row < game.height / (r * Math.sqrt(3)) + 1; row++) {
-      const x = col * r * 1.5, y = (row + (col % 2) / 2) * r * Math.sqrt(3);
-      c.beginPath();
-      for (let i = 0; i <= 6; i++) {
-        const a = i * Math.PI / 3;
-        c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      }
-      c.stroke();
-    }
-  }
-  backgrounds.set(game, { width: game.width, canvas });
-  return canvas;
+type Ctx = CanvasRenderingContext2D;
+const TAU = Math.PI * 2, LINE = 3.4;
+/** From a head to its name, and the height of the crown between them. */
+const AWAY = 30, CROWN = 38;
+
+/** Measuring letters is slow, so what fits is measured once a second (the font may arrive late). */
+const fits = new Map<string, { text: string; size: number }>(); let measured = -1;
+const signs = new Map<string, { text: string; half: number }>();
+function text(ctx: Ctx, name: string, x: number, y: number, size: number, room: number, align: CanvasTextAlign = "left") {
+  const key = `${size} ${room} ${name}`; let fit = fits.get(key);
+  if (!fit) fits.set(key, fit = fitted(name, room, size, (t, s) => widthOf(ctx, t, s)));
+  write(ctx, fit.text, x, y, fit.size, { align });
 }
 
-export function renderSlither(ctx: CanvasRenderingContext2D, game: SlitherEngine, width: number, height: number, time: number) {
-  const text = Math.max(1, height / 720); // labels grow with the screen
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#060f18"; ctx.fillRect(0, 0, width, height);
-  const scale = Math.min((width - 60) / game.width, (height - 174) / game.height);
-  if (scale <= 0) return;
-  const x0 = (width - game.width * scale) / 2, y0 = 100 + (height - 174 - game.height * scale) / 2;
-  ctx.save(); ctx.translate(x0, y0); ctx.scale(scale, scale);
-  ctx.drawImage(background(game), 0, 0);
-  ctx.strokeStyle = "#65f5c165"; ctx.lineWidth = 2;
-  ctx.shadowColor = "#65f5c1"; ctx.shadowBlur = 12;
-  ctx.strokeRect(0, 0, game.width, game.height); ctx.shadowBlur = 0;
-  // Corner brackets make the lethal arena boundary unambiguous.
-  ctx.strokeStyle = "#9dffe0"; ctx.lineWidth = 4;
-  for (const [x, y, dx, dy] of [[0, 0, 1, 1], [game.width, 0, -1, 1], [0, game.height, 1, -1], [game.width, game.height, -1, -1]]) {
-    ctx.beginPath(); ctx.moveTo(x, y + dy * 22); ctx.lineTo(x, y); ctx.lineTo(x + dx * 22, y); ctx.stroke();
+export function renderSlither(ctx: Ctx, game: SlitherEngine, W: number, H: number, time: number) {
+  const u = Math.min(W / 1920, H / 1080), w = W / u, h = H / u;
+  if (Math.floor(time) !== measured) { measured = Math.floor(time); fits.clear(); signs.clear(); }
+  ctx.save();
+  ctx.scale(u, u);
+  ctx.fillStyle = GROUNDS.snake; ctx.fillRect(0, 0, w, h);
+  if (game.phase !== "finished") { // The results have the screen to themselves (components/slither-results.tsx).
+    const f = field(w, h, game);
+    side(ctx, game); lawn(ctx, game, f, time);
+    const news = game.phase === "playing" ? game.feed[0] : undefined;
+    if (news) text(ctx, news.text, f.x - FRAME, f.y + f.h + FRAME + 66, 48, f.w + 2 * FRAME);
   }
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, game.width, game.height); ctx.clip();
-  for (const f of game.food) {
-    const radius = f.value >= 5 ? 5.5 : f.value > 1 ? 4.3 : 3;
-    const pulse = 1 + Math.sin(time * 2 + f.phase) * 0.12;
-    circle(ctx, f.x, f.y, radius * 2.7 * pulse, `${f.color}10`);
-    circle(ctx, f.x, f.y, radius * 1.5, `${f.color}25`);
-    circle(ctx, f.x, f.y, radius * pulse, f.color);
-    circle(ctx, f.x - radius * 0.25, f.y - radius * 0.3, radius * 0.3, "#ffffffc0");
-    if (f.value >= 5) {
-      ctx.strokeStyle = "#ffe39a50"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(f.x, f.y, 9, time + f.phase, time + f.phase + 4); ctx.stroke();
-    }
+  ctx.restore();
+}
+
+/** Time, names and points. */
+function side(ctx: Ctx, game: SlitherEngine) {
+  const left = Math.ceil(game.remaining), all = game.rankings(), { row, size, width } = list(all.length);
+  write(ctx, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, EDGE - 6, 170, 130);
+  all.forEach((s, i) => {
+    const y = 290 + i * row, score = String(s.bank), wide = widthOf(ctx, score, size), r = size * 0.35;
+    ctx.beginPath(); ctx.arc(EDGE + r, y - size * 0.35, r - 3, 0, TAU); ctx.fillStyle = s.player.color; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
+    text(ctx, s.player.name, EDGE + 2 * r + 14, y, size, Math.floor(width - 2 * r - 14 - wide - 18));
+    write(ctx, score, EDGE + width, y, size, { align: "right" });
+  });
+}
+
+function lawn(ctx: Ctx, game: SlitherEngine, f: Field, time: number) {
+  const { k } = f, alive = [...game.snakes.values()].filter(s => !s.isDead), inset = INSET * k;
+  ctx.fillStyle = INK; ctx.fillRect(f.x - FRAME, f.y - FRAME, f.w + 2 * FRAME, f.h + 2 * FRAME);
+  ctx.save();
+  ctx.translate(f.x, f.y); ctx.beginPath(); ctx.rect(inset, inset, f.w - 2 * inset, f.h - 2 * inset); ctx.clip();
+  ctx.fillStyle = LAWN; ctx.fillRect(0, 0, f.w, f.h);
+  if (!game.snakes.size) write(ctx, "Scan the code to join", f.w / 2, f.h / 2, 72, { align: "center" });
+  if (game.phase === "countdown") write(ctx, String(Math.ceil(game.countdown)), f.w / 2, f.h / 2 + 220, 620, { align: "center", color: COUNT });
+  ctx.save(); ctx.scale(k, k); food(ctx, game.food); ctx.restore();
+  const best = game.rankings()[0], leader = best?.bank > 0 ? best : null, places = alive.map(s => name(ctx, s, f, named(game.snakes.size, s), s === leader ? CROWN : 0));
+  ctx.save(); ctx.scale(k, k);
+  for (const s of alive) snake(ctx, s, time);
+  for (const p of game.particles) disc(ctx, p.x, p.y, 3.5 * Math.max(0, p.life / 0.7), isPlayer(game, p.color) ? p.color : HOT);
+  ctx.restore();
+  alive.forEach((s, i) => { if (s === leader) crown(ctx, s.segments[0].x * k, s.segments[0].y * k + (places[i] ? AWAY + 32 : -AWAY)); });
+  ctx.restore();
+}
+const isPlayer = (game: SlitherEngine, color: string) => { for (const s of game.snakes.values()) if (s.player.color === color) return true; return false; };
+
+function disc(ctx: Ctx, x: number, y: number, r: number, fill: string) { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+/** Many discs in one go. */
+function discs(ctx: Ctx, all: Orb[], r: number, fill: string) {
+  ctx.beginPath(); for (const o of all) { ctx.moveTo(o.x + r, o.y); ctx.arc(o.x, o.y, r, 0, TAU); }
+  ctx.fillStyle = fill; ctx.fill();
+}
+/** Crumbs, apples, and what is left of a snake in its colour. */
+function food(ctx: Ctx, all: Orb[]) {
+  const crumbs: Orb[] = [], apples: Orb[] = [], left: Orb[] = [], colors = new Map<string, Orb[]>();
+  for (const o of all) {
+    if (o.value < 2) crumbs.push(o); else if (o.value >= 5) apples.push(o);
+    else { left.push(o); const same = colors.get(o.color); if (same) same.push(o); else colors.set(o.color, [o]); }
   }
-  const leader = game.rankings()[0];
-  for (const s of game.snakes.values()) {
-    if (s.isDead) continue;
-    const boosting = s.isBoosting && s.targetLength > RULES.initialLength + 1;
-    ctx.globalAlpha = s.shield > 0 ? 0.65 + Math.sin(time * 9) * 0.2 : 1;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.beginPath();
-    s.segments.forEach((p, i) => { if (!i) ctx.moveTo(p.x, p.y + 4); else ctx.lineTo(p.x, p.y + 4); });
-    ctx.lineWidth = 23; ctx.strokeStyle = "#00000065"; ctx.stroke();
-    if (boosting) {
-      ctx.strokeStyle = `${s.player.color}30`; ctx.lineWidth = 32; ctx.stroke();
-    }
-    for (let i = s.segments.length - 1; i >= 0; i--) {
-      const p = s.segments[i];
-      const taper = Math.min(1, 0.38 + (s.segments.length - i) / 12);
-      const r = RULES.radius * taper;
-      circle(ctx, p.x, p.y, r, s.player.color);
-      circle(ctx, p.x, p.y + r * 0.24, r * 0.76, i % 8 < 4 ? "#00000020" : "#ffffff18");
-      circle(ctx, p.x - r * 0.22, p.y - r * 0.34, r * 0.40, "#ffffff24");
-    }
-    const head = s.segments[0];
-    ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(s.angle);
-    for (const y of [-5.5, 5.5]) {
-      circle(ctx, 4, y, 4.4, "#fff"); circle(ctx, 5.7, y, 2.35, "#142238");
-      circle(ctx, 6.3, y - 0.7, 0.7, "#fff");
-    }
-    ctx.restore();
-    if (s.shield > 0) {
-      ctx.setLineDash([4, 5]); ctx.strokeStyle = `${s.player.color}bb`; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(head.x, head.y, 23, time, time + TAU); ctx.stroke(); ctx.setLineDash([]);
-    }
-    ctx.globalAlpha = 1; ctx.textAlign = "center";
-    ctx.font = `700 ${Math.round(12 * text)}px system-ui`; ctx.fillStyle = "#e6f5f3";
-    ctx.shadowColor = "#000"; ctx.shadowBlur = 4;
-    ctx.fillText(`${leader === s && s.bank > 0 ? "♛ " : ""}${s.player.name}`, head.x, head.y - 29);
-    ctx.shadowBlur = 0;
+  discs(ctx, crumbs, 4.2, HOT);
+  discs(ctx, left, 7, INK); for (const [color, some] of colors) discs(ctx, some, 4.2, color);
+  ctx.beginPath(); for (const { x, y } of apples) { ctx.moveTo(x, y - 9); ctx.quadraticCurveTo(x + 1, y - 17, x + 8, y - 18); }
+  ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = INK; ctx.stroke();
+  discs(ctx, apples, 11.5, INK); discs(ctx, apples, 8, HOT);
+}
+
+/** One plain line with an outline. It is drawn in pieces from the tail to the head, so that a snake that crosses itself can be told apart. Every piece begins under the one before: no gaps. */
+function snake(ctx: Ctx, s: SnakeState, time: number) {
+  const p = s.segments, last = p.length - 1, color = s.player.color, inside = BODY - LINE, piece = 14;
+  const line = (from: number, to: number, wide: number, style: string) => {
+    ctx.beginPath(); ctx.moveTo(p[from].x, p[from].y); for (let i = from + 1; i <= to; i++) ctx.lineTo(p[i].x, p[i].y);
+    ctx.lineWidth = wide; ctx.strokeStyle = style; ctx.stroke();
+  };
+  ctx.lineCap = "butt"; ctx.lineJoin = "round";
+  disc(ctx, p[last].x, p[last].y, BODY, INK); disc(ctx, p[last].x, p[last].y, inside, color);
+  for (let to = last; to > 0; to -= piece) {
+    const from = Math.max(0, to - piece);
+    line(from, Math.min(last, to + 1), BODY * 2, INK); line(from, Math.min(last, to + 2), inside * 2, color);
   }
-  for (const p of game.particles) {
-    ctx.globalAlpha = Math.max(0, p.life / 0.7);
-    circle(ctx, p.x, p.y, 2.5 * p.life / 0.7, p.color);
+  if (s.isBoosting && s.targetLength > RULES.initialLength + 1) { ctx.setLineDash([9, 9]); line(0, last, 3, INK); ctx.setLineDash([]); }
+  const head = p[0];
+  ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(s.angle);
+  disc(ctx, 0, 0, BODY, INK); disc(ctx, 0, 0, inside, color);
+  for (const y of [-4.2, 4.2]) { disc(ctx, 2.2, y, 4.1, PAPER); disc(ctx, 3.9, y, 2.1, INK); }
+  ctx.restore();
+  if (s.shield > 0) {
+    ctx.setLineDash([9, 7]); ctx.lineDashOffset = -time * 12; ctx.lineWidth = 3; ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.arc(head.x, head.y, 21, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
   }
-  ctx.globalAlpha = 1; ctx.restore(); ctx.restore();
-  ctx.textAlign = "left"; ctx.font = `${Math.round(10 * text)}px monospace`; ctx.fillStyle = "#588181";
-  ctx.fillText("SECTOR 01 / THE GLOW GARDEN", x0, y0 + game.height * scale + 21);
-  ctx.textAlign = "right";
-  ctx.fillText(`${game.snakes.size > 4 ? "EXPANDED" : "COMPACT"} ARENA  ·  ${game.snakes.size}/8 CONNECTED`, x0 + game.width * scale, y0 + game.height * scale + 21);
+}
+
+const sides = new WeakMap<SnakeState, boolean>();
+/** The name above or below the head, and which of the two. The snakes are drawn over it: a name never hides one. */
+function name(ctx: Ctx, s: SnakeState, f: Field, shown: boolean, crowned: number): boolean {
+  const x = s.segments[0].x * f.k, y = s.segments[0].y * f.k, under = below(sides.get(s) ?? false, s.angle, y, 130, f.h);
+  sides.set(s, under);
+  if (!shown) return under;
+  let sign = signs.get(s.player.name);
+  if (!sign) { const { text } = fitted(s.player.name, 320, 48, (t, z) => widthOf(ctx, t, z)); signs.set(s.player.name, sign = { text, half: widthOf(ctx, text, 48) / 2 + 14 }); }
+  write(ctx, sign.text, Math.max(sign.half, Math.min(f.w - sign.half, x)), under ? y + AWAY + crowned + 36 : y - AWAY - crowned, 48, { align: "center" });
+  return under;
+}
+/** `y`: its lower edge. */
+function crown(ctx: Ctx, x: number, y: number) {
+  ctx.beginPath(); [[-22, 0], [-22, -27], [-10, -14], [0, -32], [10, -14], [22, -27], [22, 0]].forEach(([dx, dy]) => ctx.lineTo(x + dx, y + dy)); ctx.closePath();
+  ctx.lineJoin = "round"; ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.fillStyle = TAB; ctx.fill(); ctx.stroke();
 }

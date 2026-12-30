@@ -1,0 +1,22 @@
+/* PolarBash's phone in the look of the console (look/look.css). While playing it is only the two halves (halves.module.css). */
+.pad.pad { position: relative; display: block; padding: 0; }
+.long { max-width: 460px; }
+
+/* Before a match, on every phone but the main remote. */
+.setup button { border: 5px solid var(--np-ink); background: var(--np-paper); }
+.where { font-size: 24px; } .stage { display: flex; align-items: center; justify-content: space-between; width: min(100%, 340px); font-size: 24px; } .stage button { width: 52px; height: 52px; padding: 8px; }
+.stage svg { display: block; width: 100%; height: 100%; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(100%, 360px); }
+.kinds button { min-height: 96px; padding: 8px 6px; display: grid; align-content: center; gap: 4px; line-height: 1.15; } .kinds b { font-size: 20px; } .kinds span { font-size: 16px; }
+.kinds [aria-pressed="true"] { background: var(--np-ink); color: var(--np-paper); }
+.setup .ready { border-width: 6px; } .setup .ready[aria-pressed="true"] { background: var(--np-ink); color: var(--np-paper); }
+
+@media (orientation: portrait) and (max-height: 620px) {
+  .setup { gap: 8px; } .setup h2 { font-size: 30px; } .setup .ready { min-height: 60px; } .kinds { gap: 8px; } .kinds button { min-height: 88px; padding: 4px; } .kinds b { font-size: 18px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .setup { gap: 8px 24px; padding-top: 4px; } .setup h2 { font-size: 28px; } .setup .kinds { grid-template-columns: repeat(4, 1fr); width: 100%; max-width: 760px; } .kinds button { min-height: 92px; } .kinds b { font-size: 18px; } .setup .ready { min-height: 60px; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .kinds { gap: 6px; } .kinds button { min-height: 84px; padding: 2px; } .kinds b { font-size: 16px; } .kinds span { font-size: 14px; } .setup .ready { min-height: 52px; font-size: 22px; } .stage button { width: 44px; height: 44px; }
+}

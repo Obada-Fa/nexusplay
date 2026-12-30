@@ -8,8 +8,8 @@ import { ENDS, ENTRIES, question } from "./pause";
 import { u } from "./tv-parts";
 import styles from "./tv.module.css";
 
-/** Under the bar, over the game that stands still. The volume is in the bar. `zoom`: of the bar. */
-export function TvPause({ state, game, command, zoom }: { state: SessionState; game?: GameInfo; command: (action: RemoteCommand) => void; zoom: number }) {
+/** Over the game that stands still. `bar`: the height of the bar above it in px, 0 for a game without one. The volume is in the bar, or in the corner. */
+export function TvPause({ state, game, command, bar }: { state: SessionState; game?: GameInfo; command: (action: RemoteCommand) => void; bar: number }) {
   // The focus goes along with the choice, or two buttons look chosen. On a question it starts on "Cancel", and the arrows
   // go between the two, so a remote without Tab can say yes; Enter presses the button that has the focus.
   const list = useRef<HTMLDivElement>(null), asked = question(state.confirm), asking = asked !== null;
@@ -25,7 +25,7 @@ export function TvPause({ state, game, command, zoom }: { state: SessionState; g
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [asking]);
-  return <div className={`np-unit ${styles.home} ${styles.under} ${styles.over}`} style={{ ["--bar" as string]: `${53 * zoom}px` }} role="dialog" aria-modal="true" aria-label="Game paused">
+  return <div className={`np-unit ${styles.home} ${bar ? styles.under : ""} ${styles.over}`} style={{ ["--bar" as string]: `${bar}px` }} role="dialog" aria-modal="true" aria-label="Game paused">
     <div className={styles.view}>
       <h2 className={styles.title} style={{ fontSize: u(110) }}>{asked?.title ?? state.gameName}</h2>
       <div className={styles.dock} style={{ top: u(240) }}><Dock x={850} r={190} tab={270} text={150} label="Paused">{game && <span className={styles.symbol}><GameSymbol id={game.id} name={game.name} /></span>}</Dock></div>

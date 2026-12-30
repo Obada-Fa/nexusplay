@@ -1,0 +1,26 @@
+/* PolarBash's set-up and results on the shared screen, in the look of the console (look/look.css). Sizes in --np-u. Where the bears stand is in lib/polar/look.ts. */
+.view { position: absolute; left: 0; width: calc(1920 * var(--np-u)); top: 50%; height: calc(1080 * var(--np-u)); transform: translateY(-50%); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1.1; }
+.view :is(h2, p, ol, ul) { margin: 0; padding: 0; list-style: none; font-weight: 800; } .view svg { display: block; }
+.view button { border: var(--np-outline) solid var(--np-ink); background: var(--np-paper); color: inherit; font: inherit; cursor: pointer; }
+.view button:focus-visible { outline: calc(6 * var(--np-u)) solid var(--np-ink); outline-offset: calc(6 * var(--np-u)); }
+.view button:disabled { background: var(--np-off); cursor: default; }
+
+.title { position: absolute; left: calc(60 * var(--np-u)); top: calc(34 * var(--np-u)); font-size: calc(96 * var(--np-u)); line-height: 1; }
+.stages { position: absolute; inset: calc(164 * var(--np-u)) calc(60 * var(--np-u)) auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(24 * var(--np-u)); }
+.stages button { padding: 0; overflow: hidden; } .stages svg { width: 100%; height: calc(150 * var(--np-u)); border-bottom: var(--np-outline) solid var(--np-ink); background: var(--np-ground); }
+.stages span { display: block; padding: calc(8 * var(--np-u)) 0; white-space: nowrap; } .stages [aria-pressed="true"] { background: var(--np-tab); outline: calc(8 * var(--np-u)) solid var(--np-ink); }
+.about { position: absolute; left: calc(60 * var(--np-u)); top: calc(430 * var(--np-u)); white-space: nowrap; }
+/* On the right of the boxes is the code for guests (join-card). */
+.seats { position: absolute; left: calc(60 * var(--np-u)); top: calc(716 * var(--np-u)); display: grid; grid-template-columns: repeat(4, calc(350 * var(--np-u))); gap: calc(24 * var(--np-u)); text-align: center; white-space: nowrap; }
+.seats li { box-sizing: border-box; height: calc(190 * var(--np-u)); display: flex; flex-direction: column; border: var(--np-outline) solid var(--np-ink); background: var(--np-off); }
+.seats b { flex: 1; min-height: 0; display: grid; align-content: center; line-height: 1.02; } .seats b span { display: block; }
+.seats em { flex: none; padding: calc(3 * var(--np-u)) 0 calc(5 * var(--np-u)); font-style: normal; background: var(--np-paper); border-top: calc(6 * var(--np-u)) solid var(--np-ink); } .seats [data-ready="true"] { background: var(--np-ink); color: var(--np-paper); }
+.view .go { position: absolute; left: calc(60 * var(--np-u)); top: calc(930 * var(--np-u)); width: calc(350 * var(--np-u)); height: calc(112 * var(--np-u)); background: var(--np-tab); font-size: calc(60 * var(--np-u)); }
+.foot { position: absolute; left: calc(434 * var(--np-u)); width: calc(1098 * var(--np-u)); top: calc(930 * var(--np-u)); height: calc(112 * var(--np-u)); display: grid; align-content: center; white-space: nowrap; } .foot span { overflow: hidden; text-overflow: ellipsis; }
+
+.won { position: absolute; left: calc(60 * var(--np-u)); top: calc(150 * var(--np-u)); transform: translateY(-50%); line-height: 1.05; white-space: nowrap; } .won span { display: block; }
+.list { position: absolute; left: 0; top: calc(270 * var(--np-u)); width: calc(1370 * var(--np-u)); box-sizing: border-box; border: var(--np-outline) solid var(--np-ink); border-left: 0; }
+.list li { height: calc(112 * var(--np-u)); padding: 0 calc(30 * var(--np-u)) 0 calc(60 * var(--np-u)); display: grid; grid-template-columns: minmax(0, 1fr) calc(230 * var(--np-u)) calc(260 * var(--np-u)); align-items: center; column-gap: calc(20 * var(--np-u)); text-align: right; white-space: nowrap; }
+.list li + li { border-top: var(--np-outline) solid var(--np-ink); } .list b { overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: calc(60 * var(--np-u)); }
+.after { position: absolute; left: calc(60 * var(--np-u)); top: calc(788 * var(--np-u)); width: calc(1310 * var(--np-u)); display: flex; align-items: center; gap: calc(36 * var(--np-u)); }
+.view .after button { flex: none; height: calc(116 * var(--np-u)); padding: 0 calc(44 * var(--np-u)); background: var(--np-tab); font-size: calc(60 * var(--np-u)); } .view .after button:disabled { background: var(--np-off); } .after p { overflow-wrap: anywhere; max-height: calc(108 * var(--np-u)); overflow: hidden; }

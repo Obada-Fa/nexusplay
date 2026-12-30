@@ -1,52 +1,25 @@
-// Destructible bitmap terrain. The mask is the physics truth; the canvas is its painted twin.
+// Destructible bitmap terrain. The mask is the physics truth; land.ts paints it.
+import { INK, PAPER } from "../../look/grounds.ts";
+import { Land, type Shape } from "../worms/land.ts"; // not "./": the tests that load the engine add the ending to those
 
 export const W = 2560;
 export const H = 1280;
 
 type RGB = [number, number, number];
 
+/** Flat colours only: every landscape is a sky, a stripe on top of the land, the earth below it, and what you drown in. */
 export interface Theme {
-  id: string; name: string; blurb: string;
-  sky: [string, string, string];       // top, middle, horizon
-  far: [string, string];               // distant mountain layers
-  top: RGB; topDeep: RGB; edge: RGB;   // surface crust
-  soilA: RGB; soilB: RGB; speck: RGB;  // body of the land
-  scorch: string;
-  water: [string, string, string];     // surface, body, deep
+  id: "meadow" | "arctic" | "inferno" | "candy"; name: string; blurb: string;
+  sky: string; water: [string, string];
+  top: RGB; soilA: RGB;                // the stripe and the earth, as numbers: explosions throw pieces in these colours
   liquid: string;                      // what you drown in
-  ambient: "pollen" | "snow" | "embers" | "sprinkles";
-  sun: string;
 }
 
 export const THEMES: Theme[] = [
-  {
-    id: "meadow", name: "Green Acres", blurb: "Rolling hills, tall trees, a lazy ocean.",
-    sky: ["#3f86d6", "#86c3f0", "#d9f0ff"], far: ["#7fa7cf", "#5e86ad"],
-    top: [140, 220, 86], topDeep: [84, 165, 58], edge: [46, 104, 34],
-    soilA: [146, 98, 60], soilB: [110, 70, 42], speck: [176, 140, 98],
-    scorch: "rgba(40,24,14,0.85)", water: ["#5fb3f0", "#2a6fb8", "#123c72"], liquid: "the sea", ambient: "pollen", sun: "#fff6c8",
-  },
-  {
-    id: "arctic", name: "Frostbite Ridge", blurb: "Slippery ice shelves over freezing water.",
-    sky: ["#203a6b", "#5f86c4", "#cfe2f7"], far: ["#9fb9da", "#7d9bc3"],
-    top: [250, 253, 255], topDeep: [204, 226, 247], edge: [140, 180, 222],
-    soilA: [116, 168, 214], soilB: [78, 128, 186], speck: [196, 228, 250],
-    scorch: "rgba(30,50,80,0.8)", water: ["#9fe0ff", "#3b86c4", "#16406e"], liquid: "the icy water", ambient: "snow", sun: "#eaf6ff",
-  },
-  {
-    id: "inferno", name: "Brimstone Pit", blurb: "Obsidian crags above a lake of lava.",
-    sky: ["#1a0610", "#4a1220", "#a8381c"], far: ["#3a1418", "#260c10"],
-    top: [255, 138, 52], topDeep: [190, 70, 30], edge: [96, 26, 18],
-    soilA: [64, 34, 38], soilB: [38, 20, 26], speck: [120, 60, 50],
-    scorch: "rgba(10,4,4,0.9)", water: ["#ffcf4a", "#ff6a1a", "#b02008"], liquid: "the lava", ambient: "embers", sun: "#ff9a4a",
-  },
-  {
-    id: "candy", name: "Sugar Rush", blurb: "Chocolate cliffs frosted with pink icing.",
-    sky: ["#7a4fd0", "#e48cd8", "#ffd6ec"], far: ["#f0a8d8", "#c97fc4"],
-    top: [255, 182, 222], topDeep: [244, 128, 186], edge: [170, 60, 120],
-    soilA: [128, 74, 50], soilB: [94, 52, 34], speck: [255, 240, 120],
-    scorch: "rgba(40,16,8,0.85)", water: ["#ffb3e0", "#d264b0", "#7a2a74"], liquid: "the syrup", ambient: "sprinkles", sun: "#fff0fa",
-  },
+  { id: "meadow", name: "Green Acres", blurb: "Rolling hills, tall trees, a lazy ocean.", sky: "#c9ecf5", water: ["#4aa3e0", "#4aa3e0"], top: [98, 191, 75], soilA: [217, 133, 64], liquid: "the sea" },
+  { id: "arctic", name: "Frostbite Ridge", blurb: "Slippery ice shelves over freezing water.", sky: "#dfeaf0", water: ["#4a8fd0", "#4a8fd0"], top: [255, 251, 239], soilA: [126, 190, 220], liquid: "the icy water" },
+  { id: "inferno", name: "Brimstone Pit", blurb: "Obsidian crags above a lake of lava.", sky: "#ffd79a", water: ["#ff8c1a", "#ff8c1a"], top: [240, 74, 34], soilA: [196, 130, 111], liquid: "the lava" },
+  { id: "candy", name: "Sugar Rush", blurb: "Chocolate cliffs frosted with pink icing.", sky: "#ffdce6", water: ["#e8507f", "#e8507f"], top: [255, 126, 173], soilA: [201, 141, 94], liquid: "the syrup" },
 ];
 
 export function mulberry32(seed: number) {
@@ -87,8 +60,8 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math
 
 export class Terrain {
   mask = new Uint8Array(W * H);
-  canvas: HTMLCanvasElement | null = null;
-  private ctx: CanvasRenderingContext2D | null = null;
+  /** The painted land. None without a page to draw on (tests). */
+  land: Land | null = null;
   version = 0; // bumps on every carve so caches can refresh
   theme: Theme;
   seed: number;
@@ -98,11 +71,9 @@ export class Terrain {
     const rnd = mulberry32(seed);
     this.shape(rnd);
     if (paint && typeof document !== "undefined") {
-      this.canvas = document.createElement("canvas");
-      this.canvas.width = W; this.canvas.height = H;
-      this.ctx = this.canvas.getContext("2d");
-      this.paint(mulberry32(seed ^ 0x9e3779b9));
-      this.decorate(mulberry32(seed ^ 0x51ed270b));
+      const bare = this.mask.slice(), things = this.decorate(mulberry32(seed ^ 0x51ed270b));
+      this.land = new Land(bare, W, H, rgb(theme.top), rgb(theme.soilA));
+      for (const group of things) this.land.thing(group);
     }
   }
 
@@ -147,122 +118,51 @@ export class Terrain {
     }
   }
 
-  private paint(rnd: () => number) {
-    const ctx = this.ctx!, t = this.theme, m = this.mask;
-    const img = ctx.createImageData(W, H), d = img.data;
-    const n = new Noise(rnd);
-    for (let x = 0; x < W; x++) {
-      let depth = 0;
-      for (let y = 0; y < H; y++) {
-        const i = y * W + x;
-        if (!m[i]) { depth = 0; continue; }
-        depth++;
-        let c: RGB;
-        const k = i * 4;
-        if (depth < 5) c = t.top;
-        else if (depth < 11) c = mix(t.top, t.topDeep, (depth - 5) / 6);
-        else if (depth < 14) c = t.edge;
-        else {
-          const g = n.fbm(x * 0.012, y * 0.02, 3);
-          const strata = Math.sin(y * 0.09 + n.n2(x * 0.01, y * 0.005) * 6) * 0.5 + 0.5;
-          c = mix(t.soilA, t.soilB, Math.min(1, g * 0.9 + strata * 0.35));
-          const grain = (rnd() - 0.5) * 18;
-          c = [c[0] + grain, c[1] + grain, c[2] + grain];
-          if (rnd() < 0.004) c = t.speck;
-          const shade = 1 - Math.min(0.25, depth / 2200);
-          c = [c[0] * shade, c[1] * shade, c[2] * shade];
-        }
-        // Underside rim darkening for overhangs.
-        if (y + 3 < H && (!m[i + W] || !m[i + W * 2] || !m[i + W * 3]) && depth > 4) c = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6];
-        d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
-      }
-    }
-    // Side rims too (1-px darker outline left/right of air).
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const i = y * W + x;
-      if (m[i] && (!m[i - 1] || !m[i + 1])) { const k = i * 4; d[k] *= 0.75; d[k + 1] *= 0.75; d[k + 2] *= 0.75; }
-    }
-    ctx.putImageData(img, 0, 0);
-    // Grass tufts / icicles / drips on the surface.
-    ctx.save();
-    ctx.globalCompositeOperation = "source-over";
-    for (let x = 0; x < W; x += 3) {
-      for (let y = 1; y < H; y++) {
-        if (m[y * W + x] && !m[(y - 1) * W + x]) {
-          const hgt = 3 + rnd() * 7;
-          if (t.id === "meadow" || t.id === "candy") {
-            ctx.strokeStyle = rgb(mix(t.top, [255, 255, 255], rnd() * 0.25));
-            ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 4, y - hgt * 0.5, x + (rnd() - 0.5) * 5, y - hgt); ctx.stroke();
-          } else if (t.id === "inferno" && rnd() < 0.08) {
-            ctx.fillStyle = "rgba(255,200,80,0.9)"; ctx.fillRect(x, y, 1.5, 1.5);
-          }
-        }
-        // underside drips
-        if (m[y * W + x] && y + 1 < H && !m[(y + 1) * W + x] && rnd() < 0.06) {
-          const len = 3 + rnd() * (t.id === "arctic" ? 14 : 6);
-          ctx.fillStyle = t.id === "arctic" ? "rgba(225,245,255,0.9)" : t.id === "candy" ? rgb(t.top) : t.id === "inferno" ? "rgba(255,120,40,0.8)" : rgb(t.soilB);
-          ctx.beginPath(); ctx.moveTo(x - 1.5, y); ctx.lineTo(x + 1.5, y); ctx.lineTo(x, y + len); ctx.fill();
-        }
-      }
-    }
-    ctx.restore();
-  }
-
   private stamp(points: (x: number, y: number) => boolean, x0: number, y0: number, x1: number, y1: number) {
     for (let y = Math.max(0, Math.floor(y0)); y < Math.min(H, y1); y++) for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, x1); x++) if (points(x, y)) this.mask[y * W + x] = 1;
   }
-  private disc(cx: number, cy: number, r: number, fill: string | CanvasGradient) {
-    this.stamp((x, y) => (x - cx) ** 2 + (y - cy) ** 2 < r * r, cx - r, cy - r, cx + r + 1, cy + r + 1);
-    const c = this.ctx!; c.fillStyle = fill; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  private disc(x: number, y: number, r: number, fill: string): Shape {
+    this.stamp((px, py) => (px - x) ** 2 + (py - y) ** 2 < r * r, x - r, y - r, x + r + 1, y + r + 1);
+    return { kind: "disc", x, y, r, fill };
   }
-  private box(x: number, y: number, w: number, h: number, fill: string) {
+  private box(x: number, y: number, w: number, h: number, fill: string): Shape {
     this.stamp(() => true, x, y, x + w, y + h);
-    const c = this.ctx!; c.fillStyle = fill; c.fillRect(x, y, w, h);
+    return { kind: "box", x, y, w, h, fill };
   }
-  private tri(x: number, y: number, w: number, h: number, fill: string) {
+  private tri(x: number, y: number, w: number, h: number, fill: string): Shape {
     this.stamp((px, py) => { const f = (y - py) / h; return f >= 0 && f <= 1 && Math.abs(px - x) < (w / 2) * (1 - f); }, x - w / 2, y - h, x + w / 2 + 1, y + 1);
-    const c = this.ctx!; c.fillStyle = fill; c.beginPath(); c.moveTo(x - w / 2, y); c.lineTo(x + w / 2, y); c.lineTo(x, y - h); c.closePath(); c.fill();
+    return { kind: "tri", x, y, w, h, fill };
   }
 
   surfaceY(x: number) { for (let y = 0; y < H; y++) if (this.mask[y * W + Math.floor(x)]) return y; return H; }
 
-  private decorate(rnd: () => number) {
-    const c = this.ctx!, t = this.theme;
+  /** Trees, snowmen, crags and sweets. They are solid like the land, so where they stand and how large they are is part of the game: every random number is drawn in the same order whatever they look like. */
+  private decorate(rnd: () => number): Shape[][] {
+    const t = this.theme, all: Shape[][] = [];
     const count = 14 + Math.floor(rnd() * 8);
     for (let i = 0; i < count; i++) {
       const x = 80 + rnd() * (W - 160), y = this.surfaceY(x);
       if (y > H - 120 || Math.abs(this.surfaceY(x - 14) - this.surfaceY(x + 14)) > 12) continue;
-      const s = 0.7 + rnd() * 0.7, base = y + 4;
-      c.save();
+      const s = 0.7 + rnd() * 0.7, base = y + 4, g: Shape[] = [];
       if (t.id === "meadow") {
-        if (rnd() < 0.7) {
-          this.box(x - 4 * s, base - 46 * s, 8 * s, 48 * s, "#6b4426");
-          const g = c.createRadialGradient(x - 10 * s, base - 70 * s, 4, x, base - 60 * s, 40 * s);
-          g.addColorStop(0, "#8be06a"); g.addColorStop(1, "#2f7d2c");
-          this.disc(x, base - 62 * s, 24 * s, g); this.disc(x - 18 * s, base - 50 * s, 16 * s, g); this.disc(x + 18 * s, base - 52 * s, 17 * s, g); this.disc(x + 4 * s, base - 82 * s, 15 * s, g);
-        } else { this.disc(x, base - 6 * s, 12 * s, "#8e8e8a"); this.disc(x + 8 * s, base - 4 * s, 8 * s, "#a8a8a2"); }
+        const leaf = "#8fd45e", stone = "#c9cdb8";
+        if (rnd() < 0.7) g.push(this.box(x - 4 * s, base - 46 * s, 8 * s, 48 * s, "#a8622c"),
+          this.disc(x, base - 62 * s, 24 * s, leaf), this.disc(x - 18 * s, base - 50 * s, 16 * s, leaf), this.disc(x + 18 * s, base - 52 * s, 17 * s, leaf), this.disc(x + 4 * s, base - 82 * s, 15 * s, leaf));
+        else g.push(this.disc(x, base - 6 * s, 12 * s, stone), this.disc(x + 8 * s, base - 4 * s, 8 * s, stone));
       } else if (t.id === "arctic") {
-        if (rnd() < 0.5) {
-          this.disc(x, base - 14 * s, 15 * s, "#f4fbff"); this.disc(x, base - 38 * s, 11 * s, "#ffffff");
-          c.fillStyle = "#222"; c.fillRect(x - 4 * s, base - 41 * s, 2 * s, 2 * s); c.fillRect(x + 2 * s, base - 41 * s, 2 * s, 2 * s);
-          c.fillStyle = "#ff8a2a"; c.beginPath(); c.moveTo(x, base - 38 * s); c.lineTo(x + 9 * s, base - 37 * s); c.lineTo(x, base - 35 * s); c.fill();
-        } else for (let k = -1; k <= 1; k++) this.tri(x + k * 12 * s, base, 12 * s, (34 + k * k * -12 + rnd() * 18) * s, k ? "#bfe6ff" : "#e8f7ff");
+        if (rnd() < 0.5) g.push(this.disc(x, base - 14 * s, 15 * s, PAPER), this.disc(x, base - 38 * s, 11 * s, PAPER),
+          { kind: "dot", x: x - 3.5 * s, y: base - 40 * s, r: 1.6 * s, fill: INK }, { kind: "dot", x: x + 3.5 * s, y: base - 40 * s, r: 1.6 * s, fill: INK }, { kind: "dot", x, y: base - 35 * s, r: 2.4 * s, fill: "#ff9416" });
+        else for (let k = -1; k <= 1; k++) g.push(this.tri(x + k * 12 * s, base, 12 * s, (34 + k * k * -12 + rnd() * 18) * s, k ? "#b9e2f2" : PAPER));
       } else if (t.id === "inferno") {
-        for (let k = -1; k <= 1; k++) this.tri(x + k * 10 * s, base, 14 * s, (40 - Math.abs(k) * 14 + rnd() * 20) * s, k ? "#2a1418" : "#3d1a1e");
-        c.fillStyle = "rgba(255,110,30,0.7)"; c.fillRect(x - 1, base - 30 * s, 2, 26 * s);
-      } else {
-        if (rnd() < 0.6) {
-          this.box(x - 2.5 * s, base - 50 * s, 5 * s, 52 * s, "#fff5ea");
-          const cols = ["#ff5fa2", "#ffd84a", "#6ad0ff", "#9cf07a"];
-          this.disc(x, base - 62 * s, 18 * s, cols[Math.floor(rnd() * 4)]);
-          c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = 3 * s; c.beginPath();
-          for (let a = 0; a < 12; a += 0.2) c.lineTo(x + Math.cos(a) * a * 1.4 * s, base - 62 * s + Math.sin(a) * a * 1.4 * s);
-          c.stroke();
-        } else { this.disc(x, base - 8 * s, 13 * s, ["#ff6f91", "#7ce0c3", "#ffcf5a"][Math.floor(rnd() * 3)]); }
-      }
-      c.restore();
+        for (let k = -1; k <= 1; k++) g.push(this.tri(x + k * 10 * s, base, 14 * s, (40 - Math.abs(k) * 14 + rnd() * 20) * s, k ? "#8f5a50" : "#a86c5f"));
+      } else if (rnd() < 0.6) {
+        g.push(this.box(x - 2.5 * s, base - 50 * s, 5 * s, 52 * s, PAPER));
+        const top = this.disc(x, base - 62 * s, 18 * s, ["#ff6fa5", "#ffdb2e", "#6ad0ff", "#8fd45e"][Math.floor(rnd() * 4)]);
+        g.push(top, { kind: "dot", x, y: base - 62 * s, r: 9 * s, fill: PAPER }, { kind: "dot", x, y: base - 62 * s, r: 4 * s, fill: top.fill });
+      } else g.push(this.disc(x, base - 8 * s, 13 * s, ["#ff6f91", "#7ce0c3", "#ffcf5a"][Math.floor(rnd() * 3)]));
+      all.push(g);
     }
+    return all;
   }
 
   // ── Queries ───────────────────────────────────────────────────────────────
@@ -307,22 +207,11 @@ export class Terrain {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) { const i = y * W + x; if (this.mask[i]) { this.mask[i] = 0; removed++; } }
     }
-    const c = this.ctx;
-    if (c && removed) {
-      c.save();
-      c.globalCompositeOperation = "source-atop";
-      const g = c.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + 9);
-      g.addColorStop(0, this.theme.scorch); g.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r + 9, 0, Math.PI * 2); c.fill();
-      c.globalCompositeOperation = "destination-out";
-      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
-      c.restore();
-    }
+    if (removed) this.land?.hole(cx, cy, r);
     if (removed) this.version++;
     return removed;
   }
 
 }
 
-function mix(a: RGB, b: RGB, t: number): RGB { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-export function rgb(c: RGB) { return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; }
+function rgb(c: RGB) { return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; }
