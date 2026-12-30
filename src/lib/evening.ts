@@ -157,6 +157,8 @@ export class Evening {
     this.guests = this.guests.filter(g => this.here.has(g.id)); for (const g of this.guests) g.points = g.games = g.gained = g.turn = 0;
     this.games = 0; this.last = ""; this.at = 0; this.table = null;
   }
+  /** Somebody's place in the evening, level points share it; 0: not in it. */
+  placeOf(id: string) { const g = this.guests.find(g => g.id === id); return g ? 1 + this.guests.filter(x => x.points > g.points).length : 0; }
   /** Everybody who played, or in a Token Night everybody, best first; level points share a place. At most `most` rows, and whoever is here goes before whoever left. */
   board(most = 8): Board {
     const played = this.guests.filter(g => g.games || this.mode === "tokens").sort((a, b) => b.points - a.points), rows = played.map((g): Row => ({ ...g, place: played.findIndex(x => x.points === g.points) + 1, here: this.here.has(g.id) }));

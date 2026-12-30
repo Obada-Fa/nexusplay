@@ -50,7 +50,7 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     else setScores(false); // a swipe goes on to the next game
   }
   const phase = night && night !== "choose" ? night.phase : "";
-  const view = night === "choose" ? "choose" : phase === "bets" || phase === "buyin" || phase === "reveal" ? "bets" : phase === "payout" ? "payout" : scores && !board.hidden ? "scores" : awake ? "menu" : "start";
+  const view = night === "choose" ? "choose" : phase === "bets" || phase === "buyin" || phase === "reveal" ? "bets" : phase === "payout" ? "payout" : phase === "final" ? "final" : scores && !board.hidden ? "scores" : awake ? "menu" : "start";
 
   const buttons = () => [...root.current?.querySelectorAll<HTMLElement>(panel ? "[role=dialog] :is(button, a)" : "[data-stop]") ?? []];
   const toMenu = () => { setAwake(true); setScores(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); };
@@ -62,7 +62,7 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     if (arrow) e.preventDefault(); else if (e.key !== "Enter" || at >= 0) return; // Enter on a button presses it
     if (panel) { if (arrow) all[around(Math.max(at, 0), at < 0 ? 0 : by, all.length)]?.focus(); return; }
     if (view === "choose") { if (arrow) all[at < 0 ? 0 : around(at, by, all.length)]?.focus(); return; }
-    if (view === "bets" || view === "payout") { if (!arrow && !e.repeat) onSkip(); return; }
+    if (view === "bets" || view === "payout" || view === "final") { if (!arrow && !e.repeat) onSkip(); return; }
     if (view === "scores") { if (!e.repeat) toMenu(); return; }
     if (at >= 0) { if (e.key === "ArrowUp") all[at].blur(); else if (e.key !== "ArrowDown") all[around(at, by, all.length)].focus(); return; }
     if (e.key === "ArrowDown") { all[0]?.focus(); return; }
@@ -89,6 +89,7 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     {view === "menu" && <Backdrop games={games} index={index} />}
     <div className={styles.view} style={on} inert={panel !== ""} onClick={e => { if ((view === "start" || view === "scores") && !(e.target as Element).closest("button")) toMenu(); }}>
       {view === "start" ? <TvStart link={join.link} roomCode={roomCode} /> : view === "choose" ? <TvChoose holder={holder} onMode={onMode} /> : view === "bets" ? (night as NightView).buying ? <TvBuyIn night={night as NightView} game={games[(night as NightView).index]} /> : <TvBets night={night as NightView} game={games[(night as NightView).index]} /> : view === "payout" ? <TvPayout night={night as NightView} />
+        : view === "final" ? <TvScores board={board} final />
         : view === "scores" ? <TvScores board={board} />
         : <TvMenu games={games} index={index} holder={holder} reason={reason} onChoose={choose} onPlay={play} />}
       <div className={styles.foot}>

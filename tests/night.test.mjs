@@ -199,3 +199,9 @@ test('the words at the roulette table', async () => {
   assert.deepEqual(story({ earned: -5, place: 2, bet: null, chips: { in: 25, out: 20 } }, 'Bo', true), ['You took 25 tokens to the table and left with 20.']); assert.deepEqual(story(null, 'Bo', true), ['You brought no tokens to the table.']);
   const { rulesOf, RULES } = await import('../src/lib/rules.ts'); assert.deepEqual([rulesOf('roulette', true), rulesOf('roulette', false), rulesOf('pong', true)], ['roulette-tokens', 'roulette', 'pong']); assert.ok(!/loan|lend|get 50|red/i.test(RULES['roulette-tokens'].lines(8).join(' ')));
 });
+test('the end of the night: most tokens wins, level tokens share it; it waits for the main remote and changes nothing', async () => {
+  const { NightFlow } = await import('../src/lib/night-flow.ts'), flow = new NightFlow(), people = [...'abc'].map((id, i) => ({ ...P(id), joinedAt: i })); for (const p of people) flow.evening.arrive(p); assert.equal(flow.finish(0), false, 'no Token Night'); flow.evening.choose('tokens'); assert.equal(flow.finish(0), false, 'no game yet');
+  flow.settle('DashZone', solo('b', 'a', 'c'), 0); assert.equal(flow.finish(10), false, 'not over the results'); flow.lobby(5000); flow.tick(99999); const before = total(flow.evening); assert.equal(flow.finish(100000), true);
+  const view = flow.view([...'abc'], 100000); assert.deepEqual([view.phase, view.msLeft, view.people.map(p => [p.place, p.balance])], ['final', 0, [[2, 65], [1, 80], [3, 50]]]); assert.equal(flow.tick(9e9), '', 'it stays'); assert.equal(flow.skip(100300), ''); assert.equal(flow.skip(101000), 'changed'); assert.deepEqual([flow.phase, total(flow.evening)], ['', before]);
+  flow.evening.guests[0].points = 80; assert.deepEqual([...'abc', 'x'].map(id => flow.evening.placeOf(id)), [1, 1, 3, 0]); flow.evening.sit(new Map([['a', 5]])); assert.equal(flow.finish(200000), false, 'tokens on the roulette table');
+});

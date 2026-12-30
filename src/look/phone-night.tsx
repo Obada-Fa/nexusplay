@@ -6,6 +6,7 @@ import { mostBuy, NIGHT, totalOf } from "@/lib/night";
 import { getSocket } from "@/lib/socket";
 import { ROULETTE_NAME } from "@/lib/roulette/constants";
 import type { NightBet, NightBuy, NightStatus, Player } from "@/types/socket";
+import { ordinal } from "@/lib/format";
 import { signed, stakes, story, taking, tokens } from "./night-words";
 import { PhoneDock } from "./phone-parts";
 import { MODES, Token } from "./token";
@@ -104,4 +105,13 @@ export function PhoneWon({ me, roomCode, night, main }: { me: Player; roomCode: 
   return <div className={`np-unit ${styles.look} ${styles.unit} ${styles.page}`}><Sign label={signed(night.change ? totalOf(night.change) : 0)} />
     <div className={styles.side} aria-live="polite"><h2>You have {tokens(night.balance)}.</h2>{story(night.change, me.name, night.game === ROULETTE_NAME).map(line => <p key={line}>{line}</p>)}
       {main && night.phase === "payout" && <button className={`${styles.button} ${styles.main}`} onClick={() => getSocket().emit("night_skip", { roomCode })}>Go on</button>}</div></div>;
+}
+
+/** The night is over: the most tokens win. */
+export function PhoneFinal({ roomCode, night, main }: { roomCode: string; night: NightStatus; main: boolean }) {
+  const won = night.place === 1;
+  return <div className={`np-unit ${styles.look} ${styles.unit} ${styles.page}`}><Sign label={won ? "Winner" : ordinal(night.place)} />
+    <div className={styles.side} aria-live="polite"><h2>{won ? "You win the night!" : `${ordinal(night.place)} place tonight.`}</h2><p>You end with {tokens(night.balance)}.</p>
+      {main && <><button className={`${styles.button} ${styles.main}`} onClick={() => getSocket().emit("evening_turn", { roomCode, action: "new" })}>Start a new night</button>
+        <button className={styles.button} onClick={() => getSocket().emit("night_skip", { roomCode })}>Keep playing</button></>}</div></div>;
 }

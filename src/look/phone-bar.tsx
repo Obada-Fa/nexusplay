@@ -18,7 +18,7 @@ type Open = "" | "menu" | "sound" | "pass" | "scores" | "new" | "mode";
  */
 export function PhoneBar({ me, roomCode, session, night, main, away, connected, others, turn, onMenu, onInvite, onGive, onEvening, onMode, onLeave, children }: {
   me: Person; roomCode: string; session: SessionState | null; night: NightStatus | null; main: boolean; away: boolean; connected: boolean; others: Person[];
-  turn: (action: VolumeAction) => void; onMenu: () => void; onInvite: () => void; onGive: (id: string) => void; onEvening: (action: "new" | "hide" | "show") => void; onMode: (mode: Mode) => void; onLeave: () => void; children?: ReactNode;
+  turn: (action: VolumeAction) => void; onMenu: () => void; onInvite: () => void; onGive: (id: string) => void; onEvening: (action: "new" | "hide" | "show" | "end") => void; onMode: (mode: Mode) => void; onLeave: () => void; children?: ReactNode;
 }) {
   const inGame = !away && Boolean(session?.gameName);
   const [open, setOpen] = useState<Open>(""), [was, setWas] = useState(inGame);
@@ -55,6 +55,7 @@ export function PhoneBar({ me, roomCode, session, night, main, away, connected, 
     {shown === "scores" && session && <Sheet title="Scores" onClose={close}>
       <p>{session.evening.games ? `${session.evening.games} ${session.evening.games === 1 ? "game" : "games"} this evening. ${session.evening.hidden ? `The ${what} are hidden on the TV.` : `The ${what} are on the TV.`}` : tokens ? "It is Token Night. No games yet." : "No points yet. They come after the first game."}</p>
       <button className={styles.button} onClick={() => { onEvening(session.evening.hidden ? "show" : "hide"); close(); }}>{session.evening.hidden ? "Show it on the TV" : "Hide it on the TV"}</button>
+      {tokens && <button className={styles.button} disabled={!session.evening.games} onClick={() => { onEvening("end"); close(); }}>End the night: who won?</button>}
       {night?.mode && <button className={styles.button} onClick={() => setOpen("mode")}>Change to {other.name}</button>}
       <button className={styles.button} disabled={!session.evening.games} onClick={() => setOpen("new")}>Start a new evening</button>
       <button className={styles.button} autoFocus onClick={close}>Close</button>

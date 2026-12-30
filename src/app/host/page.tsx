@@ -373,6 +373,7 @@ export default function HostPage() {
     socket.on("rules_skip", () => endCard(true));
     socket.on("sound_turn", ({ action }) => turnSound(action));
     socket.on("evening_turn", ({ action }) => {
+      if (action === "end") { if (!activeGameRef.current && !cardRef.current && nightRef.current.finish(performance.now())) { sound.play("win"); showNight(); } return; }
       if (action === "new") { nightRef.current.clear(); nightRef.current.evening.reset(); forgetBest(); } else nightRef.current.evening.hidden = action === "hide";
       showScore();
     });

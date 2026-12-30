@@ -8,7 +8,7 @@ import { cleanNight, MOST_OWN, phoneNight } from '../src/lib/night-server.js';
 const delay = ms => new Promise(r => setTimeout(r, ms)), K = n => String(n).repeat(20), roomCode = '6543', hostKey = K(8);
 const once = (s, name, good = () => true) => new Promise((resolve, reject) => { const t = setTimeout(() => { s.off(name, f); reject(new Error(`Timeout ${name}`)); }, 3000), f = d => { if (good(d)) { clearTimeout(t); s.off(name, f); resolve(d); } }; s.on(name, f); });
 const quiet = async (s, name, act) => { let n = 0; const f = () => n++; s.on(name, f); act(); await delay(120); s.off(name, f); assert.equal(n, 0, name); };
-const person = (id, more = {}) => ({ id, balance: 50, may: [], bet: null, buy: null, change: null, ...more });
+const person = (id, more = {}) => ({ id, balance: 50, place: 0, may: [], bet: null, buy: null, change: null, ...more });
 const state = (people, more = {}) => ({ mode: 'tokens', phase: 'bets', round: 5, game: 'PongArena', msLeft: 20000, pays: 2, people, ...more });
 async function withRoom(port, run) {
   const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, SOCKET_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] }), all = [];
@@ -29,7 +29,7 @@ test('what the TV says is built anew and cut to size', () => {
   const [one] = clean({}, [person('a', { may: ['b', 'stranger', 7], bet: { on: 'stranger', own: 1, done: true }, change: { earned: 15, place: 1, bet: { name: 'N'.repeat(50), own: 5, net: -5, outcome: 'lost', x: 1 } } })]).people;
   assert.deepEqual(one.may, ['b']); assert.equal(one.bet, null); assert.deepEqual(one.change, { earned: 15, place: 1, bet: { name: 'N'.repeat(16), own: 5, net: -5, outcome: 'lost' }, chips: null });
   for (const p of [null, 5, 'x', [], {}]) assert.equal(cleanNight(p, known), null);
-  const seen = phoneNight(clean({}, [person('a', { bet: { on: 'b', own: 2, done: true } }), person('b', { balance: 7 })]), 'b', 5000); assert.deepEqual(seen, { mode: 'tokens', phase: 'bets', round: 5, game: 'PongArena', msLeft: 15000, pays: 2, balance: 7, may: [], bet: null, buy: null, change: null });
+  const seen = phoneNight(clean({}, [person('a', { bet: { on: 'b', own: 2, done: true } }), person('b', { balance: 7 })]), 'b', 5000); assert.deepEqual(seen, { mode: 'tokens', phase: 'bets', round: 5, game: 'PongArena', msLeft: 15000, pays: 2, balance: 7, place: 0, may: [], bet: null, buy: null, change: null });
   assert.equal(phoneNight(null, 'a').mode, null); assert.equal(phoneNight(clean({}), 'late', 99999).msLeft, 0);
 });
 

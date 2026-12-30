@@ -15,7 +15,10 @@ the TV until the owner says so.**
 5. **Roulette.** Take up to half your tokens to the table; what is left goes back to your total. No house loan, no automatic bet, no forced last spin. A lucky number still pays 36x.
 6. A draw or a stopped game gives your own tokens back.
 
-Later, not now: picking partners (fewest tokens picks first, never the same partner twice in a row) and a finale with double tokens.
+**The winner of the night** is whoever has the most tokens. The main remote ends the night under Scores ("End the night: who won?"), once a game has been played and nothing is running. The TV shows the winner and everybody's place, each phone its own place.
+It stays until the main remote starts a new night or keeps playing; keeping on changes no tokens. People with equally many tokens share the win.
+
+Later, not now: spending tokens (the owner's idea: hinder another player in the next game, or buy a colour or a look), picking partners (fewest tokens picks first, never the same partner twice in a row) and a finale with double tokens.
 
 Look: this belongs to the console, so it has the console's look (`src/look`). No glow, neon, blur, glass, shiny gradients or emojis.
 
@@ -107,7 +110,7 @@ The new table (branch `claude/roulette-table-5885b3`) is merged here, so its fil
 - [x] Look at the screens at 1920x1080, and phones upright and sideways.
 - [x] `npm test`, `npm run lint`, `npm run build`.
 - [x] Roulette with the same tokens (step 4): tests for every rule above, and a simulated evening with 8 phones.
-- [ ] A headless run with tokens of the other games. Only PongArena, DashZone and a stopped WormBlitz were run; the rest go through the same `settle`, but nobody has watched them do it.
+- [x] A headless evening with tokens for every game except TowerTumble, which has its own server. Most games were ended early by the test, so this checks result, payout and balances, not whole matches.
 - [ ] Real phones and the real TV: only the owner can do this.
 
 ## Where it stands
@@ -129,6 +132,6 @@ Update this after every finished step, so another session can go on from here.
   Until then SpinRoyale in a Token Night starts without bets, uses its own chips and changes no tokens.
 - 30 December 2026: the new roulette table was merged into `token-night` (`c3c3c4d`), and **step 4 is done**: the section "Roulette" above. Simulated headless on a production build with 8 phones: a buy-in, 8 rounds, people going broke, a TV reload in round 2, the payout with the right
   balances, then PongArena with bets. A second run with 4 phones: Restart, nobody buying in, a stopped game, and normal roulette in Just play. Not tried: real phones, the real TV, and the 3D table with tokens (headless shows the flat one).
-  Nothing is pushed. All four steps are built; next is the owner trying it.
+- 30 December 2026: **the end of the night** (phase `final`, `NightFlow.finish`, `evening_turn` with `end`) and the run through the other games. Next: the owner tries it on the TV, then decides what tokens can buy.
 - `npm test` needs Node 22 (`registerHooks`); the system's own Node may be older.
 - When testing headless, run one simulated evening at a time and not next to the test suite: with two at once the waits run out.

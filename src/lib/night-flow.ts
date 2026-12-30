@@ -4,8 +4,8 @@ import { ROULETTE_NAME } from "./roulette/constants.js";
 import type { TvState } from "./roulette/types";
 import type { NightBuy, NightState } from "@/types/socket";
 
-/** `bets`: choosing whom to back. `buyin`: roulette instead, choosing what to take to the table. `reveal`: closed, and everybody sees who backs whom, or who takes what. `over`: the game's own results. `payout`: who won what. */
-export type NightPhase = "" | "bets" | "buyin" | "reveal" | "over" | "payout";
+/** `bets`: choosing whom to back. `buyin`: roulette instead, choosing what to take to the table. `reveal`: closed, and everybody sees who backs whom, or who takes what. `over`: the game's own results. `payout`: who won what. `final`: the night is over, and whoever has the most tokens wins; it stays until the main remote goes on. */
+export type NightPhase = "" | "bets" | "buyin" | "reveal" | "over" | "payout" | "final";
 /** What the shared screen has to do now. `start`: the game, with the players in `order`. `lobby`: leave the game. */
 export type NightStep = "" | "start" | "lobby" | "changed";
 type Someone = { id: string; name: string; joinedAt: number };
@@ -106,6 +106,12 @@ export class NightFlow {
     }
     this.phase = "payout"; this.since = now; this.until = now + NIGHT.payout * 1000;
   }
+  /** The main remote ends the night. Not before a game was played, nor in the middle of something. */
+  finish(now: number) {
+    if (this.phase || this.evening.mode !== "tokens" || !this.evening.games || this.evening.table) return false;
+    this.clear(); this.phase = "final"; this.since = now; this.until = Infinity;
+    return true;
+  }
   /** Nobody loses anything: stakes are only taken by `settle`. */
   clear() { this.phase = ""; this.betting = this.buyin = this.buys = null; this.taken = new Map(); this.changes = new Map(); this.order = []; this.seated = null; }
 
@@ -114,11 +120,11 @@ export class NightFlow {
     const { betting, buyin, buys, evening } = this, nameOf = (id: string) => this.names.get(id) ?? evening.guests.find(g => g.id === id)?.name ?? "";
     return {
       mode: evening.mode, phase: this.phase, round: this.round, game: "", pays: betting?.rate ?? this.rate,
-      msLeft: Math.max(0, Math.round(this.phase === "bets" || this.phase === "buyin" ? (betting ?? buyin)!.left(now) : this.phase ? this.until - now : 0)),
+      msLeft: Math.max(0, Math.round(this.phase === "bets" || this.phase === "buyin" ? (betting ?? buyin)!.left(now) : this.phase && this.phase !== "final" ? this.until - now : 0)),
       people: ids.map(id => {
         const c = this.changes.get(id), taken = this.taken.get(id);
         return {
-          id, balance: evening.guests.find(g => g.id === id)?.points ?? 0, may: betting?.mayBack(id) ?? [],
+          id, balance: evening.guests.find(g => g.id === id)?.points ?? 0, place: evening.placeOf(id), may: betting?.mayBack(id) ?? [],
           bet: betting ? betting.betOf(id) : this.phase === "reveal" && taken ? { ...taken, done: true } : null,
           buy: buyin ? buyin.buyOf(id) : this.phase === "reveal" && buys ? { chips: buys.get(id) ?? 0, done: true } : null,
           change: c ? { earned: c.earned, place: c.place, chips: c.chips ?? null, bet: c.bet && { name: nameOf(c.bet.on), own: c.bet.own, net: c.bet.net, outcome: c.bet.outcome } } : null,

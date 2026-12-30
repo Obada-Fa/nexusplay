@@ -13,14 +13,14 @@ export interface JoinRequest { roomCode: string; playerName: string; playerKey?:
 
 export type RemoteCommand = "menu" | "resume" | "restart" | "lobby" | "up" | "down" | "select" | "confirm" | "cancel";
 /** Token Night. `choose`: how this evening is played. The others: see night-flow.ts. */
-export type NightPhase = "" | "choose" | "bets" | "buyin" | "reveal" | "over" | "payout";
+export type NightPhase = "" | "choose" | "bets" | "buyin" | "reveal" | "over" | "payout" | "final";
 export interface NightBet { /** null: no bet */ on: string | null; own: number; done: boolean }
 /** What somebody takes to the roulette table. */
 export interface NightBuy { chips: number; done: boolean }
 /** What the last game changed for somebody. `place`: 0 is didn't play. */
 export interface NightChange { earned: number; place: number; bet: { name: string; own: number; net: number; outcome: "won" | "lost" | "back" } | null; /** At the roulette table: brought, and left at the end. */ chips: { in: number; out: number } | null }
 interface NightShared { /** null: not chosen yet */ mode: "points" | "tokens" | null; phase: NightPhase; round: number; game: string; msLeft: number; pays: number }
-interface NightMine { balance: number; /** Whom they may back. */ may: string[]; bet: NightBet | null; /** Roulette: null is not chosen yet. */ buy: NightBuy | null; change: NightChange | null }
+interface NightMine { balance: number; /** In the evening so far; 0 is none. */ place: number; /** Whom they may back. */ may: string[]; bet: NightBet | null; /** Roulette: null is not chosen yet. */ buy: NightBuy | null; change: NightChange | null }
 /** From the shared screen to the server, about everybody. */
 export interface NightState extends NightShared { people: (NightMine & { id: string })[] }
 /** What one phone gets. */
@@ -74,7 +74,8 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
-  evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" }) => void;
+  /** `end`: Token Night has a winner now. */
+  evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" | "end" }) => void;
   /** Main remote or the shared screen: the QR code large on the shared screen, between games or while one is paused. */
   invite_show: (payload: { roomCode: string; open: boolean }) => void;
   host_evening: (payload: { games: number; hidden: boolean }) => void;
@@ -162,7 +163,7 @@ export interface ServerToClientEvents extends RouletteServerEvents {
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;
-  evening_turn: (payload: { action: "new" | "hide" | "show" }) => void;
+  evening_turn: (payload: { action: "new" | "hide" | "show" | "end" }) => void;
   night_choose: (payload: { mode: "points" | "tokens" }) => void;
   night_skip: (payload: Record<string, never>) => void;
   player_night_bet: (payload: { playerId: string; round: number } & NightBet) => void;

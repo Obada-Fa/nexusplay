@@ -9,5 +9,5 @@ export function Token({ className }: { className?: string }) {
 /** The two ways to play an evening, in the words of both screens. */
 export const MODES = [
   { mode: "points", name: "Just play", about: "Every game gives points. Nothing at stake." },
-  { mode: "tokens", name: "Token Night", about: "Everybody gets 50 tokens. Win more by playing, and bet on who wins." },
+  { mode: "tokens", name: "Token Night", about: "Everybody starts with 50 tokens. Win games and bets. Most tokens wins the night." },
 ] as const;

@@ -404,7 +404,7 @@ io.on("connection", (socket) => {
   // ── MAIN REMOTE: the score of the evening; the shared screen keeps it ──
   socket.on("evening_turn", ({ roomCode, action }) => {
     const room = rooms.get(roomCode);
-    if (!controls(room, socket) || !["new", "hide", "show"].includes(action)) return;
+    if (!controls(room, socket) || !["new", "hide", "show", "end"].includes(action) || (action === "end" && room.currentGame)) return;
     io.to(room.hostSocketId).emit("evening_turn", { action });
   });
   socket.on("host_evening", ({ games, hidden }) => {
