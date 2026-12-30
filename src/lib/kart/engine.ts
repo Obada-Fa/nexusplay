@@ -1,4 +1,4 @@
-import { BUTTONS, centre, half, heading, PINS, PLACES, road, TRACK, WIDE } from "./track.ts";
+import { BUTTONS, centre, half, heading, PINS, PLACES, road, TRACK, VERGE, WIDE } from "./track.ts";
 
 /** One kart per player colour of the server, in its order: red, blue, yellow, green, purple, orange, white, pink. */
 export const KARTS = ["trolley", "shoe", "banana", "snail", "toaster", "duck", "bath", "toilet"] as const;
@@ -7,7 +7,7 @@ const COLORS = ["#ff5a5f", "#3b9dff", "#ffe14d", "#2ed573", "#b66dff", "#ff9416"
 
 export const KART = {
   wins: 3, fill: 4, most: 8, firstReady: 3, ready: 1.6, rest: 2.6, again: 1.5, skip: 1.5,
-  top: 12, accel: 9, turn: 2.4, stop: 22, back: 3.4, tap: 0.25, press: 3.5, let: 10, cloth: 5.2, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 17, row: 2.9, gone: 0.35, pace: 0.92, easy: 0.5, wait: 10,
+  top: 12, accel: 9, turn: 2, stop: 22, back: 3.4, tap: 0.15, press: 2.6, let: 10, cloth: 5.2, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 17, row: 2.9, gone: 0.35, hurry: [12, 45, 5], pace: 0.92, easy: 0.5, wait: 10,
 };
 /** The picture, 1920 x 1080: the leader stands at midX, midY; the hem begins at floor. k: pixels per kart unit. */
 export const VIEW = { midX: 960, midY: 430, floor: 966, near: 56, far: 36, tilt: 0.8, rise: 0.6 };
@@ -32,7 +32,7 @@ export function thumb(now: number, want: number, dt: number) {
   if (!want || want * now < 0) return Math.abs(now) <= KART.let * dt ? 0 : now - Math.sign(now) * KART.let * dt;
   return want * Math.min(1, Math.max(KART.tap, Math.abs(now) + KART.press * dt));
 }
-const LANES: Record<number, number[]> = { 1: [0], 2: [-1.5, 1.5], 3: [-2.3, 0, 2.3], 4: [-2.9, -1, 1, 2.9] };
+const LANES: Record<number, number[]> = { 1: [0], 2: [-1.7, 1.7], 3: [-2.8, 0, 2.8], 4: [-3.75, -1.25, 1.25, 3.75] };
 /** No round starts in the zip, among the pins or at the spool: it starts just before them. */
 const BUSY = [[PLACES.zip[0] - 2, PLACES.zip[1] + 8], [PLACES.pins[0] - 6, PLACES.pins[1] + 8], [PLACES.spool - 6, PLACES.spool + 8]];
 export function startAt(s: number) { const l = TRACK.total, at = ((s % l) + l) % l, busy = BUSY.find(([a, b]) => at > a && at < b); return busy ? s - (at - busy[0]) : s; }
@@ -114,6 +114,9 @@ export class KartEngine {
   }
   standings() { return [...this.people, ...this.racers.map(r => r.seat).filter(s => s.cpu)].sort((a, b) => b.wins - a.wins); }
 
+  /** How far ahead wins the round: less and less when it goes on for long. */
+  get lead() { const [from, to, least] = KART.hurry; return KART.lead + (least - KART.lead) * clamp((this.clock - from) / (to - from), 0, 1); }
+
   // ── The picture ──
   view(x: number, y: number, z = 0): [number, number] {
     const c = this.cam, a = x - c.x, b = y - c.y, u = Math.cos(c.h), v = Math.sin(c.h);
@@ -163,12 +166,12 @@ export class KartEngine {
     const f = Math.exp(-(slippery ? 0.5 : 5.5 - 3 * Math.abs(k.steer) * clamp(sp / KART.top, 0, 1)) * dt); lx *= f; ly *= f;
     const gx = Math.sin(k.h), gy = Math.cos(k.h); k.vx = gx * sp + lx; k.vy = gy * sp + ly;
     const v = k.vx * gx + k.vy * gy; k.slip = (k.vx - gx * v) * gy - (k.vy - gy * v) * gx;
-    k.x += k.vx * dt; k.y += k.vy * dt; this.follow(k);
+    k.x += k.vx * dt; k.y += k.vy * dt; this.follow(k); this.rope(k, dt);
     if (k.safe) return;
     // The ball of a pin: one touch, and you are beside the track.
     for (const p of this.pins) {
       if (Math.hypot(k.x - p.x, k.y - p.y) > KART.ball + KART.reach) continue;
-      p.shake = 1; const h = heading(k.s), side = k.o >= p.o ? 1 : -1, across = side * (half(k.s) + 2.2 - side * k.o) / KART.flight;
+      p.shake = 1; const h = heading(k.s), side = k.o >= p.o ? 1 : -1, across = side * (half(k.s) + VERGE - 0.7 - side * k.o) / KART.flight;
       k.air = KART.flight; k.vz = KART.up; k.spin = side * 2 * Math.PI / KART.flight; k.vx = Math.cos(h) * across + Math.sin(h) * 2.5; k.vy = -Math.sin(h) * across + Math.cos(h) * 2.5;
       this.events.push({ kind: "pin", id: k.seat.id }); return;
     }
@@ -178,6 +181,14 @@ export class KartEngine {
       if (vn < 0) { k.vx -= 1.5 * vn * nx; k.vy -= 1.5 * vn * ny; }
       k.vx = (k.vx + Math.cos(h) * q.vo * 0.8) * 0.7; k.vy = (k.vy - Math.sin(h) * q.vo * 0.8) * 0.7; this.events.push({ kind: "spool", id: k.seat.id });
     }
+  }
+  /** The yarn rope beside the road gives a little and turns the kart along: nobody gets past it, and nobody gets stuck on it. */
+  private rope(k: Racer, dt: number) {
+    const most = half(k.s) + VERGE - 0.6, side = Math.sign(k.o); if (Math.abs(k.o) <= most) return;
+    const h = heading(k.s), nx = side * Math.cos(h), ny = -side * Math.sin(h), over = Math.abs(k.o) - most, out = k.vx * nx + k.vy * ny;
+    k.x -= nx * over; k.y -= ny * over; k.o = side * most;
+    if (out > 0) { k.vx -= out * 1.3 * nx; k.vy -= out * 1.3 * ny; if (out > 2.5) this.events.push({ kind: "bump", id: k.seat.id, other: k.seat.id }); }
+    const away = wrap(h - k.h); if (away * side < 0 && Math.abs(away) < 2) k.h += away * Math.min(1, 4 * dt);
   }
   private bumps() {
     const a = this.alive;
@@ -209,7 +220,7 @@ export class KartEngine {
       const l = this.leader;
       for (const k of this.alive) { if (k === l) continue; const [x, y] = this.view(k.x, k.y); k.gone = y > VIEW.floor + 30 || x < -40 || x > 1960 ? k.gone + dt : 0; if (k.gone > KART.gone) this.drop(k); }
       const a = this.alive.sort((p, q) => q.s - p.s);
-      if (a.length === 1 || a[0].s - a[1].s > KART.lead) { this.win(a[0].seat); return; }
+      if (a.length === 1 || a[0].s - a[1].s > this.lead) { this.win(a[0].seat); return; }
       // Only computers left: the rest of the round takes no time.
       if (!this.rushing && !a.some(k => !k.seat.cpu) && this.t - this.lastOut > KART.skip) this.rush();
     } else if (this.phase === "won" && this.clock > KART.rest) this.line(this.leader.s);

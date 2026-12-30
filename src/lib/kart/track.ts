@@ -1,6 +1,6 @@
 // The wool map: one closed loop, in kart units (a kart is about 2 long). Clockwise, with the start on the top straight.
 type Pt = [number, number];
-const POINTS: Pt[] = [[-38, 25], [-12, 26], [16, 26], [40, 25], [55, 15], [53, 1], [39, -5], [24, -1], [11, 1], [1, -6], [4, -17], [16, -20], [27, -16], [37, -15.5], [47, -16.5], [52, -24], [47, -31.5], [37, -33], [14, -32], [-12, -31], [-29, -25], [-33.5, -13], [-30.5, -3], [-37, 4], [-50, 5], [-59, 13], [-53, 23]];
+const POINTS: Pt[] = [[-40, 31.5], [-15, 32], [19, 32], [48, 31], [67, 20], [66, 2], [50, -5.5], [31, -1.5], [14, 1], [1.5, -7], [2, -21], [16, -27.5], [31, -24], [45, -22.5], [57, -24], [67.5, -30], [69, -39.5], [61, -47], [45, -48], [17, -45], [-15, -43.5], [-35, -36], [-43, -22], [-38, -6], [-44, 5], [-60, 5.5], [-73, 9.5], [-79, 20], [-72, 31], [-58, 33.5]];
 
 /** A smooth curve through the points, its corners rounded, measured along the road. */
 export const TRACK = (() => {
@@ -30,13 +30,15 @@ export function centre(s: number): Pt {
 /** Which way the road goes there: 0 is up the map, clockwise. */
 export function heading(s: number) { const a = centre(s - 0.4), b = centre(s + 0.4); return Math.atan2(b[0] - a[0], b[1] - a[1]); }
 
-export const PLACES = { start: 18, zip: [44, 72], buttons: 98, pins: [158, 178], spool: 272 };
+export const PLACES = { start: 18, zip: [56, 88], buttons: 113, pins: [190, 218], spool: 340 };
 /** Half the road. */
-export const WIDE = 4.2;
+export const WIDE = 5.4;
+/** Cloth beside the road, up to the rope. The rope is what makes the road the shortest way: across the cloth it was up to 7 seconds quicker. */
+export const VERGE = 2.2;
 /** Half the road at s: the zip squeezes it. */
 export function half(s: number) { const [a, b] = PLACES.zip, l = TRACK.total, t = ((((s % l) + l) % l) - a) / (b - a); return WIDE - (t > 0 && t < 1 ? 1.95 * Math.pow(Math.sin(Math.PI * t), 0.8) : 0); }
 export function road(s: number, o: number) { const c = centre(s), h = heading(s); return { x: c[0] + o * Math.cos(h), y: c[1] - o * Math.sin(h), h }; }
 
 /** What stands on the road: [distance after its place, sideways, radius] and [distance, sideways]. */
-export const BUTTONS = [[0, -2.1, 1.35], [4.6, 1.7, 1.5], [9.4, -1.4, 1.4]];
-export const PINS = Array.from({ length: 5 }, (_, i) => [PLACES.pins[0] + (PLACES.pins[1] - PLACES.pins[0]) * i / 4, i % 2 ? 1.9 : -1.9]);
+export const BUTTONS = [[0, -2.7, 1.45], [5, 2.3, 1.6], [10.4, -1.7, 1.5], [299, 2.5, 1.5], [304.5, -2, 1.6]];
+export const PINS = [-2.6, 2.6, 0, -3.1, 3.1, 0].map((o, i, all) => [PLACES.pins[0] + (PLACES.pins[1] - PLACES.pins[0]) * i / (all.length - 1), o]);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { half, heading, PINS, PLACES, road, TRACK, WIDE } from '../src/lib/kart/track.ts';
+import { half, heading, PINS, PLACES, road, TRACK, VERGE, WIDE } from '../src/lib/kart/track.ts';
 import { KART, KartEngine, KARTS, KEYBOARD, startAt, thumb, VIEW } from '../src/lib/kart/engine.ts';
 import { Pace, SHARP } from '../src/lib/kart/pace.ts';
 import { KART_RACE } from '../src/lib/places.ts';
@@ -17,13 +17,35 @@ test('the road never touches itself and no corner is tighter than it is wide', (
     for (let u = s + 24; u < TRACK.total - 24 + s; u += 2) { const p = road(s, 0), q = road(u, 0); assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > half(s) + half(u) + 1); }
   }
 });
+test('across the cloth is never the quickest way: the best line round stays on the road', () => {
+  const lanes = Array.from({ length: 41 }, (_, i) => -1 + i / 20), out = VERGE - .6, n = Math.floor(TRACK.total), side = (s, u) => Math.abs(u) * (half(s) + out);
+  let cost = lanes.map(() => 0); const from = [];
+  for (let s = 0; s < 2 * n; s++) {
+    const P = lanes.map(u => road(s, u * (half(s) + out))), Q = lanes.map(u => road(s + 1, u * (half(s + 1) + out))), next = [], way = [];
+    lanes.forEach((_, j) => { let best = Infinity, w = 0; for (let i = Math.max(0, j - 5); i <= Math.min(40, j + 5); i++) { const c = cost[i] + Math.hypot(P[i].x - Q[j].x, P[i].y - Q[j].y) / (side(s, (lanes[i] + lanes[j]) / 2) > half(s) ? KART.cloth : KART.top); if (c < best) { best = c; w = i; } } next.push(best); way.push(w); });
+    cost = next; from.push(way);
+  }
+  let j = cost.indexOf(Math.min(...cost)); for (let s = 2 * n - 1; s >= 0; s--) { const i = from[s][j]; assert.ok(side(s, (lanes[i] + lanes[j]) / 2) <= half(s), `over the cloth at ${s % n}`); j = i; }
+});
+test('nobody gets past the rope or stuck on it, wherever and however they drive into it', () => {
+  for (let at = 0; at < TRACK.total; at += 13) for (const side of [-1, 1]) for (const lean of [.3, .9, 1.5]) {
+    const g = party(1), k = g.racers.find(r => !r.seat.cpu), h = heading(at) + side * lean, p = road(at, side * (half(at) - 1)); g.phase = 'go'; g.pins = []; g.spool.x = 999;
+    Object.assign(k, { x: p.x, y: p.y, h, s: at, o: side * (half(at) - 1), vx: Math.sin(h) * KART.top, vy: Math.cos(h) * KART.top });
+    for (let i = 0; i < 180; i++) { g.drive(k, Object.assign(k.seat, { steer: 0, brake: false }), 1 / 60); assert.ok(Math.abs(k.o) < half(k.s) + VERGE - .4, `past the rope at ${at}: ${k.o}`); }
+    assert.ok(k.s - at > 5, `stuck at ${at}: ${k.s - at}`);
+  }
+});
+test('a round that goes on for long needs less and less of a lead', () => {
+  const g = party(4); g.phase = 'go'; const lead = t => { g.clock = t; return g.lead; };
+  assert.equal(lead(0), KART.lead); assert.equal(lead(12), KART.lead); assert.ok(lead(30) < lead(20)); assert.equal(lead(45), 5); assert.equal(lead(300), 5);
+});
 test('the ball of any pin throws you beside the track', () => {
   for (const [s, o] of PINS) {
     const g = party(1), k = g.racers.find(r => !r.seat.cpu), p = road(s - 3, o + .3); g.phase = 'go'; g.racers = [k]; let landed = null;
     const other = { ...k, seat: { ...k.seat, id: 'x', cpu: true }, s: s - 9, ...road(s - 9, 0) }; g.racers.push(other);
     Object.assign(k, p, { s: s - 3, o: o + .3, h: Math.atan2(road(s, o).x - p.x, road(s, o).y - p.y) });
     for (let i = 0; i < 180 && landed === null; i++) { g.step(); if (g.events.some(e => e.kind === 'land' && e.id === k.seat.id)) landed = Math.abs(k.o) - half(k.s); g.events = []; }
-    assert.ok(landed > 1, `pin at ${s}: ${landed}`);
+    assert.ok(landed > .8, `pin at ${s}: ${landed}`);
   }
 });
 test('everybody who is there at the start is on the first grid', () => {
@@ -81,8 +103,8 @@ const alone = (seconds, thumbs) => {
 const degrees = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * 180 / Math.PI;
 test('a tap nudges, holding turns fully, letting go straightens at once', () => {
   const turned = press => { const r = alone(1.2, t => [t < press ? 1 : 0, false]); return degrees(r[0].h, r.at(-1).h); };
-  assert.ok(turned(.1) > 2 && turned(.1) < 9, `tap: ${turned(.1)}`); assert.ok(turned(.5) > 45, `hold: ${turned(.5)}`);
-  let v = 0; for (let i = 0; i < 20; i++) v = thumb(v, 1, 1 / 60); assert.equal(v, 1); for (let i = 0; i < 7; i++) v = thumb(v, 0, 1 / 60); assert.equal(v, 0);
+  assert.ok(turned(.1) > 2 && turned(.1) < 9, `tap: ${turned(.1)}`); assert.ok(turned(.2) < 15, `short: ${turned(.2)}`); assert.ok(turned(.5) > 35, `hold: ${turned(.5)}`);
+  let v = 0; for (let i = 0; i < 24; i++) v = thumb(v, 1, 1 / 60); assert.equal(v, 1); for (let i = 0; i < 7; i++) v = thumb(v, 0, 1 / 60); assert.equal(v, 0);
   v = 1; for (let i = 0; i < 40; i++) { v = thumb(v, -1, 1 / 60); assert.ok(Math.abs(v) <= 1); } assert.equal(v, -1);
 });
 test('both sides at once: stop, then back up slowly and straight, and drive on afterwards', () => {

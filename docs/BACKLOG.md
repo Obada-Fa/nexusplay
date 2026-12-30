@@ -153,6 +153,10 @@ Owner feedback from playing it, 30 December 2026. We take these one by one, and 
 | K6 | Choose your own car instead of getting the one of your colour. | open | M |
 | K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
 | K8 | Boxes on the track. | open; what is in them to be agreed | L |
+| K9 | Driving across the cloth is quicker than the road, for example past the pins. | done: a rope lies along both sides of the road. Before, a cut could win up to 7 seconds; a test now checks that the quickest line stays on the road. | M |
+| K10 | Steering is still a little too aggressive. | done, to be felt on real phones: a short press turns about half as much as before. | S |
+| K11 | A wider road, above all with more than four. | done: 29% wider, on a longer loop with rounder bends. The lead that wins a round shrinks from second 12 on, so rounds stay short. | M |
+| K12 | The map needs more details and personality. | done, first go: a sewing table with a tape measure, scissors, pincushion, knitted sheep, one sock, and arrows before the bends. | M |
 
 ## Token Night, roulette and updates
 
@@ -163,7 +167,7 @@ Owner feedback of 29 and 30 December 2026. Nothing of this is built further unti
 | N1 | **Token Night**, a mode next to the evening score. Winning earns tokens (proposal: 30, second place 15 with three or more sides), partners split them, and your tokens stay yours. People sitting out bet on who wins. Decided by the owner: whoever has the fewest tokens picks a partner first, and people bet their own tokens too, not only free ones. Steps: tokens and payouts; line-up and betting; partners; a finale with double tokens. The hard part is the line-up, because each game now decides for itself who sits out. | planned, not built | L |
 | N2 | **Roulette** into the menu and onto the TV. The rules, the server and the phone are ready; the TV screen is missing. The owner loves the 3D look of the speed test of 24 December (wooden wheel, green table, chips, soft lights): keep it exactly, and finish the game with it. | next | L |
 | N3 | Roulette's phone screen may get another design later. Good for now. | later | M |
-| N4 | **A push to `main` reaches the TV by itself.** Today the TV package is built by a schedule that should run every 15 minutes, but GitHub starts it only every 4 to 9 hours, and then somebody still has to press Update now on the TV. Wanted: the push starts the package at once, and the TV installs it when nobody is using it. | open, to be planned with the TV's project | M |
+| N4 | **A push to `main` reaches the TV by itself.** Today the TV package is built by a schedule that should run every 15 minutes, but GitHub starts it only every 4 to 9 hours, and then somebody still has to press Update now on the TV. Wanted: the push starts the package at once, and the TV installs it when nobody is using it. | half done: the TV installs new games by itself when nobody has used it for 5 minutes. Open: a push that starts the package at once. That needs a key in this repository that may start the workflow in the TV's. | M |
 
 ## Questions for the owner
 
