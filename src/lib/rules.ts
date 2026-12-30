@@ -39,8 +39,8 @@ export const RULES: Record<string, Rules> = {
     left: "Drag to walk", right: "Drag to shine",
   },
   dots: {
-    lines: () => ["Tap a land: your army takes it.", "Lands give gold, food, steel and oil.", "Build, train, and own the most land."],
-    middle: "Turn the Earth, tap a land",
+    lines: () => ["Stand in a land to take it.", "Hit from behind: double.", "Take capitals. Most lands wins."],
+    left: "Drag to walk", right: "Tap or hold",
   },
   blocks: {
     lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],

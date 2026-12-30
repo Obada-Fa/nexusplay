@@ -62,7 +62,7 @@ export const GAMES: GameInfo[] = [
     id: "dots",
     name: "Dot World",
     icon: "",
-    description: "The whole Earth in dots. Choose your land, take its neighbours, build works, barracks and towers, and send your army until the world is yours.",
+    description: "Everybody on one big map on the TV. Walk your army of dots with your phone, take lands, hit armies from behind and go for the capitals. Most lands wins.",
     color: "#ffc933",
   },
   {

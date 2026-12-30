@@ -2,15 +2,15 @@ import { sound } from "@/lib/sound/console";
 import { note, Synth, type SoundName } from "@/lib/sound/effects";
 import type { DotsEngine, Happening } from "./engine";
 
-const SAME: Partial<Record<Happening["n"], [SoundName, number]>> = { sail: ["splash", 0.5], fallen: ["crash", 1], start: ["go", 1], pick: ["round", 1], win: ["win", 1], hurry: ["hurry", 1] };
+const SAME: Partial<Record<Happening["n"], [SoundName, number]>> = { start: ["go", 1], win: ["win", 1], hurry: ["hurry", 1] };
 /** The tune under the match: four bars, each with its bass note and the notes the melody may use, as steps of the console's scale. */
 const BARS = [{ bass: -10, notes: [0, 2, 3, 5] }, { bass: -8, notes: [2, 3, 5, 7] }, { bass: -11, notes: [-1, 1, 3, 4] }, { bass: -9, notes: [1, 2, 4, 6] }];
 const rand = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
 
-/** The sound of Dot World. The console has a few sounds already; everything about land, building and war is made here. */
+/** The sound of Dot World. The console has a few sounds already; everything about land and war is made here. */
 export class DotsAudio {
   private synth: Synth | null = null; private ctx: AudioContext | null = null;
-  private streak = 0; private lastPop = 0; private skip = 0;
+  private streak = 0; private lastPop = 0;
   private next = 0; private step = 0; private tense = 0;
 
   private get s() {
@@ -20,35 +20,53 @@ export class DotsAudio {
   }
   play(e: Happening, g: DotsEngine) {
     const known = SAME[e.n]; if (known) { sound.play(known[0], { v: known[1] }); return; }
-    const who = e.who !== undefined ? g.nations[e.who] : undefined, person = !!who && !who.cpu, now = this.ctx?.currentTime ?? 0;
+    const who = e.who !== undefined ? g.nations[e.who] : undefined, person = !!who && !who.cpu, now = this.ctx?.currentTime ?? 0, v = person ? 1 : 0.5;
+    // Left and right as on the map.
+    const pan = e.x !== undefined ? Math.max(-1, Math.min(1, e.x / g.world.w * 2 - 1)) : 0;
     if (e.n === "take") {
-      // Land pops into a colour, each dot a step higher than the one before. Computer nations pop too, but softly and not every dot.
-      if (!person && this.skip++ % 4) return; if (now - this.lastPop < 0.05 || !sound.fits("dots-pop")) return; const s = this.s; if (!s) return;
-      this.streak = now - this.lastPop < 0.4 ? Math.min(14, this.streak + 1) : 0; this.lastPop = now; const f = note(this.streak - 2);
-      s.tone(f, f * 1.25, 0.07, person ? 0.09 : 0.035, { type: "triangle" }); return;
+      // A land pops into a colour, each one a step higher than the one before. Computer nations pop softly.
+      if (now - this.lastPop < 0.05 || !sound.fits("dots-pop")) return; const s = this.s; if (!s) return;
+      this.streak = now - this.lastPop < 1.2 ? Math.min(12, this.streak + 1) : 0; this.lastPop = now; const f = note(this.streak - 2);
+      s.tone(f, f * 1.25, 0.1, 0.16 * v, { type: "triangle", pan }); s.tone(f * 2, f * 2, 0.06, 0.04 * v, { delay: 0.05, pan }); return;
     }
-    // What only one player needs to hear is left out for computer nations.
-    if (!person && (e.n === "making" || e.n === "ready" || e.n === "unit" || e.n === "march" || e.n === "won" || e.n === "lost" || e.n === "unlock" || e.n === "no")) return;
-    if (e.n === "no" || !sound.fits(`dots-${e.n}`, e.n === "burst" || e.n === "open" || e.n === "ready" || e.n === "built")) return; const s = this.s; if (!s) return;
-    const v = person ? 1 : 0.5;
-    if (e.n === "making") { for (const d of [0, 0.13]) s.puff(1300, 500, 0.05, 0.16, { type: "bandpass", q: 2, delay: d, attack: 0.002 }); }
-    else if (e.n === "ready") s.tune([2, 4, 7], 0.085, 0.2, 0.2);
-    else if (e.n === "built") { s.tone(150, 42, 0.3, 0.45 * v, { type: "triangle", attack: 0.004 }); s.puff(900, 110, 0.22, 0.3 * v, { attack: 0.004 }); s.tone(note(0), note(0), 0.16, 0.08 * v, { type: "triangle", delay: 0.05 }); }
-    else if (e.n === "unit") s.tone(note(4), note(5), 0.08, 0.1, { type: "triangle" });
-    else if (e.n === "march") { for (const d of [0, 0.14, 0.28]) s.tone(118, 84, 0.09, 0.22, { type: "triangle", delay: d, attack: 0.003 }); }
-    else if (e.n === "fight") { if (e.what === "tank") { s.tone(96, 38, 0.26, 0.3, { type: "triangle", attack: 0.004 }); s.puff(700, 120, 0.18, 0.2, { attack: 0.004 }); } for (const d of [0, 0.07, 0.15]) s.puff(2400, 1000, 0.035, 0.15, { type: "bandpass", q: 1.5, delay: d + Math.random() * 0.03, attack: 0.002, pan: Math.random() - 0.5 }); }
-    else if (e.n === "shot") { s.tone(880, 240, 0.12, 0.13, { type: "triangle", attack: 0.003 }); s.puff(3000, 900, 0.05, 0.12, { type: "bandpass", q: 2, attack: 0.002 }); }
-    else if (e.n === "burst") { const big = e.what === "hq" ? 1.6 : 1; s.puff(2200, 90, 0.5 * big, 0.42, { attack: 0.004 }); s.tone(170, 36, 0.45 * big, 0.38, { type: "triangle", attack: 0.004 }); for (const d of [0.12, 0.2, 0.31]) s.puff(1800, 600, 0.05, 0.12, { type: "bandpass", delay: d, pan: Math.random() - 0.5 }); }
-    else if (e.n === "won") s.tune([1, 4], 0.08, 0.16, 0.15);
-    else if (e.n === "lost") { s.tone(note(-2), note(-3), 0.2, 0.2, { type: "triangle", attack: 0.01 }); s.tone(note(-4), note(-5), 0.3, 0.2, { type: "triangle", delay: 0.18, attack: 0.01 }); }
-    else if (e.n === "unlock") s.tune([5, 7, 9], 0.055, 0.12, 0.13);
-    else if (e.n === "open") { for (const [d, f] of [[0, 196], [0.5, 196], [1, 262]] as const) { s.tone(f, f, d === 1 ? 0.9 : 0.4, 0.26, { type: "sawtooth", delay: d, attack: 0.04 }); s.tone(f * 1.5, f * 1.5, d === 1 ? 0.9 : 0.4, 0.1, { type: "triangle", delay: d, attack: 0.04 }); } }
+    if (e.n === "count") { this.s?.tone(note(0), note(0), 0.16, 0.2, { type: "triangle" }); return; }
+    if (e.n === "no") { if (person && sound.fits("dots-no")) this.s?.tone(180, 140, 0.09, 0.12, { type: "triangle" }); return; }
+    // What only matters to the two it happens to is heard when one of them is a person.
+    const ours = person || (e.by !== undefined && !g.nations[e.by]?.cpu);
+    if ((e.n === "wall" || e.n === "rush") && !person) return; if ((e.n === "charge" || e.n === "block" || e.n === "cut" || e.n === "cutoff") && !ours) return;
+    if (!sound.fits(`dots-${e.n}`, e.n === "beaten" || e.n === "crown" || e.n === "cannon" || e.n === "king" || e.n === "bounty" || e.n === "charge" || e.n === "block" || e.n === "cutoff")) return; const s = this.s; if (!s) return;
+    if (e.n === "fight") { for (const d of [0, 0.07, 0.15, 0.24]) s.puff(2400, 1000, 0.035, 0.15, { type: "bandpass", q: 1.5, delay: d + Math.random() * 0.03, attack: 0.002, pan: pan + Math.random() * 0.4 - 0.2 }); }
+    else if (e.n === "beaten") { s.puff(2200, 90, 0.5, 0.42, { attack: 0.004, pan }); s.tone(170, 36, 0.45, 0.38, { type: "triangle", attack: 0.004, pan }); for (const d of [0.12, 0.2, 0.31]) s.puff(1800, 600, 0.05, 0.12, { type: "bandpass", delay: d, pan: Math.random() - 0.5 }); }
+    else if (e.n === "back") s.tune([0, 2, 4], 0.07, 0.14, 0.14 * v);
+    else if (e.n === "lost") { s.puff(1800, 200, 0.25, 0.22 * v, { attack: 0.004, pan }); s.tone(150, 60, 0.25, 0.2 * v, { type: "triangle", attack: 0.004, pan }); }
+    // From behind: two hard, quick blows. Loud when a person is in it.
+    else if (e.n === "behind") { const mine = person || (e.by !== undefined && !g.nations[e.by]?.cpu), k = mine ? 1 : 0.35; for (const d of [0, 0.09]) { s.puff(3200, 700, 0.06, 0.3 * k, { type: "bandpass", q: 1.2, delay: d, attack: 0.002, pan }); s.tone(260, 90, 0.1, 0.22 * k, { type: "triangle", delay: d, attack: 0.002, pan }); } }
+    else if (e.n === "cannon") { s.tone(120, 28, 0.6, 0.5, { type: "triangle", attack: 0.003, pan }); s.puff(1400, 80, 0.55, 0.45, { attack: 0.003, pan }); }
+    // A capital falls: a long fall and three heavy notes.
+    else if (e.n === "crown") { s.tone(note(7), note(-5), 0.5, 0.2, { type: "triangle" }); s.tune([-7, -5, -3], 0.13, 0.3, 0.26); s.puff(1600, 100, 0.6, 0.3, { attack: 0.004, pan }); }
+    else if (e.n === "alarm") { for (const d of [0, 0.16, 0.32]) s.tone(note(6), note(6), 0.09, 0.14 * v, { type: "square", delay: d }); }
+    // Something comes down: a whistle that falls, and a soft thud.
+    else if (e.n === "drop") { s.tone(note(14), note(2), 0.45, 0.1, { type: "sine", pan }); s.tone(140, 70, 0.14, 0.2, { type: "triangle", delay: 0.42, attack: 0.004, pan }); }
+    else if (e.n === "pick") s.tune([2, 4, 7, 9], 0.06, 0.12, 0.16 * v);
+    // The crown changes heads: a short fanfare. Its wearer is beaten: coins.
+    else if (e.n === "king") s.tune([4, 4, 7, 11], 0.11, 0.24, 0.2);
+    else if (e.n === "bounty") s.tune([7, 11, 9, 14, 16], 0.055, 0.12, 0.2);
+    // The shield wall closes: wood on wood. A charge sets off: a rising rush. It hits: one heavy blow. It breaks on a wall: a ring of metal.
+    else if (e.n === "wall") { for (const d of [0, 0.06]) s.puff(700, 240, 0.07, 0.2, { type: "bandpass", q: 2, delay: d, attack: 0.002, pan }); s.tone(120, 80, 0.12, 0.18, { type: "triangle", attack: 0.003, pan }); }
+    else if (e.n === "rush") { s.puff(500, 2600, 0.4, 0.14, { type: "bandpass", q: 1.2, attack: 0.12, pan }); s.tone(note(-3), note(4), 0.35, 0.09, { type: "triangle", attack: 0.08, pan }); }
+    else if (e.n === "charge") { s.tone(150, 34, 0.4, 0.45, { type: "triangle", attack: 0.002, pan }); s.puff(2600, 160, 0.3, 0.4, { attack: 0.002, pan }); for (const d of [0.08, 0.15]) s.puff(3000, 900, 0.05, 0.16, { type: "bandpass", delay: d, pan }); }
+    else if (e.n === "block") { for (const [f, d] of [[note(9), 0], [note(13), 0.02]]) s.tone(f, f * 0.99, 0.5, 0.16, { type: "triangle", delay: d, attack: 0.002, pan }); s.puff(4200, 1800, 0.08, 0.3, { type: "bandpass", q: 3, attack: 0.001, pan }); }
+    // A line is cut: a quick snip. Lands are cut off: two notes that fall.
+    else if (e.n === "cut") { for (const d of [0, 0.05]) s.puff(5200, 2600, 0.025, 0.14, { type: "highpass", delay: d, attack: 0.001, pan }); }
+    else if (e.n === "cutoff") s.tune([5, 0, -4], 0.12, 0.26, 0.2);
+    else if (e.n === "send") { for (const d of [0, 0.1, 0.2]) s.tone(110, 70, 0.07, 0.2 * v, { type: "triangle", delay: d, attack: 0.003, pan }); }
+    else if (e.n === "guard") { s.tone(150, 60, 0.2, 0.3 * v, { type: "triangle", attack: 0.004, pan }); s.puff(900, 200, 0.12, 0.16 * v, { attack: 0.004, pan }); }
   }
 
   /** The music: a soft bass and a plucked tune that is written here, note by note. It gets faster and fuller when armies fight and near the end. */
   music(g: DotsEngine, dt: number) {
     const way = sound.way; if (!way || g.phase !== "playing") { this.next = 0; return; }
-    const fights = g.armies.reduce((n, a) => n + (a.hot > 0 ? 1 : 0), 0), end = g.clock < 60 ? 1 : g.clock < 180 ? 0.5 : 0, want = Math.min(1, Math.max(end, fights / 5, g.truce > 0 ? 0 : 0.25));
+    const fights = g.nations.reduce((n, a) => n + (a.hot > 0 ? 1 : 0), 0), end = g.clock < 30 ? 1 : g.clock < 60 ? 0.6 : 0, want = Math.min(1, Math.max(end, fights / 3, 0.3));
     this.tense += (want - this.tense) * Math.min(1, dt * 0.25);
     if (this.ctx !== way.ctx) { this.ctx = way.ctx; this.synth = new Synth(way.ctx, way.out); this.next = 0; }
     const s = this.synth!, now = way.ctx.currentTime, beat = 60 / (88 + this.tense * 44) / 2; if (this.next < now) this.next = now + 0.05;

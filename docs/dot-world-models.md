@@ -1,5 +1,9 @@
 # Dot World: models to make in Meshy
 
+> Not in use since 27 December 2026. The simple Dot World draws no models: every soldier is a plain dot and there are
+> no buildings. This page and `art/dots/` are kept in case models come back; the script that packed them,
+> `scripts/pack-dots.mjs`, and `src/lib/dots/models.*` are in the git history.
+
 Every model is optional. The game has a simple built-in shape for each one, and a file with the right name replaces it.
 On the Earth nothing is drawn as a 3D model: a Blender script turns each model into a cloud of coloured dots, in three
 sizes (far away, close up, the phone's build menu).
