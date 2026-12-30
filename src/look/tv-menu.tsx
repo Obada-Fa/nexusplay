@@ -22,8 +22,8 @@ export function TvMenu({ games, index, holder, reason, onChoose, onPlay }: { gam
       // The one just passed waits, unseen, on the disc: going back it is there at once, and going on it moves to the end of the row.
       const place = ahead(i, index, games.length), passed = place === games.length - 1, here = place === 0;
       return <li key={game.id}><button className={styles.game} tabIndex={-1} aria-label={here ? `Play ${game.name}` : game.name} aria-current={here || undefined} data-hidden={place > SEEN || passed}
-        style={{ ["--at" as string]: here || passed ? X : FIRST + (place - 1) * STEP, ["--scale" as string]: here || passed ? 1 : 0.62, color: here && !reason ? "var(--np-paper)" : undefined, ["--cut" as string]: here ? reason ? "var(--np-off)" : "var(--np-ink)" : undefined }}
-        onClick={e => { e.currentTarget.blur(); if (here) onPlay(); else onChoose(i); }}><GameSymbol id={game.id} name={game.name} /></button></li>;
+        style={{ ["--at" as string]: here || passed ? X : FIRST + (place - 1) * STEP, ["--scale" as string]: here || passed ? 1 : 0.62, color: here ? reason ? "var(--np-ink)" : "var(--np-paper)" : undefined, ["--cut" as string]: here ? reason ? "var(--np-off)" : "var(--np-ink)" : undefined }}
+        onClick={e => { e.currentTarget.blur(); if (here) onPlay(); else onChoose(i); }}><GameSymbol id={game.id} name={game.name} holes={!here} /></button></li>;
     })}</ul>
     {reason && <p className={styles.why} role="status" style={{ top: u(Y + R + 40) }}>{reason}</p>}
   </>;
