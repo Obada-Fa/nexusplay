@@ -5,13 +5,16 @@ import { useRouter } from "next/navigation";
 import { FORCE_HOST_PARAM, isController } from "@/lib/device";
 import { JoinCard } from "@/components/join-card";
 import { RhythmHost } from "@/components/rhythm-host";
+import { SlitherResults, type SlitherRow } from "@/components/slither-results";
 import { TowerHost } from "@/components/tower-host";
 import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
+import { groundOf, PAPER, TAB } from "@/look/grounds";
 import { TvBar } from "@/look/tv-bar";
+import { TvCorner } from "@/look/tv-corner";
 import { TvMoved, TvPause } from "@/look/tv-pause";
 import { TvRules } from "@/look/tv-rules";
 import { TvHome } from "@/look/tv-home";
@@ -29,20 +32,26 @@ import type { SnakeState } from "@/types/socket";
 
 import { createSnake, SlitherEngine } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
-import { PongEngine, PONG } from "@/lib/pong/engine";
-import { renderPong } from "@/lib/pong/render";
-import { DashEngine, DASH } from "@/lib/dash/engine";
-import { renderDash } from "@/lib/dash/render";
-import { PolarEngine, STAGES, CLASSES, RULES as POLAR_RULES } from "@/lib/polar/engine";
+import { PongEngine } from "@/lib/pong/engine";
+import { courtWidth, renderPong } from "@/lib/pong/render";
+import { phoneStatus } from "@/lib/pong/phone";
+import { otherLook, savedLook, saveLook, type PongLook } from "@/lib/pong/look";
+import { DashEngine } from "@/lib/dash/engine";
+import { courseWidth, renderDash } from "@/lib/dash/render";
+import { PolarEngine } from "@/lib/polar/engine";
 import { renderPolar } from "@/lib/polar/render";
 import { preloadBearSprites } from "@/lib/polar/bear-sprite";
+import { polarSnapshot, PolarTv, type PolarHud } from "@/components/polar-tv";
 import { WormsEngine, RULES as WORMS_RULES, type Key as WormsKey, type WormsSnapshot } from "@/lib/worms/engine";
+import { WormsTv } from "@/components/worms-tv";
 import { WormsRenderer } from "@/lib/worms/render";
 import { WormsAudio } from "@/lib/worms/audio";
-import { THEMES as WORMS_THEMES } from "@/lib/worms/terrain";
-import { WEAPONS, WEAPON } from "@/lib/worms/weapons";
+import { WEAPONS } from "@/lib/worms/weapons";
 import { DotsHost } from "@/components/dots/dots-host";
 import { GhostHost } from "@/components/ghost/ghost-host";
+import { KartHost } from "@/components/kart/kart-host";
+import { RouletteHost } from "@/components/roulette-host";
+import { ROULETTE_NAME } from "@/lib/roulette/constants";
 import { BlocksHost, forgetBest } from "@/components/blocks/blocks-host";
 
 // Host keyboard → WormBlitz keyboard team.
@@ -57,21 +66,6 @@ const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING
 const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
-
-type PolarHud = {
-  phase: string; stage: number; round: number; clock: number; timer: number; suddenDeath: boolean;
-  bears: { slot: number; name: string; color: string; cls: string; wins: number; stamina: number; alive: boolean; cpu: boolean; ready: boolean; power: boolean; knocks: number }[];
-  roundWinner: number | null; champion: number | null; feed: { text: string; color: string }[]; canRematch: boolean; humans: number; waiting: string[];
-};
-
-function polarSnapshot(g: PolarEngine): PolarHud {
-  return {
-    phase: g.phase, stage: g.stage, round: g.round, clock: Math.ceil(g.clock), timer: Math.ceil(g.timer), suddenDeath: g.suddenDeath,
-    bears: g.bears.map(b => ({ slot: b.slot, name: b.name, color: b.color, cls: b.cls, wins: b.wins, stamina: Math.round(b.stamina), alive: b.alive, cpu: !b.playerId, ready: b.ready, power: b.power > 0, knocks: b.knocks })),
-    roundWinner: g.roundWinner, champion: g.champion, feed: g.feed.map(f => ({ text: f.text, color: f.color })),
-    canRematch: g.phase === "matchover" && g.timer <= 0, humans: g.humans().length, waiting: g.upNext.map(p => p.name),
-  };
-}
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function HostPage() {
@@ -93,7 +87,6 @@ export default function HostPage() {
     return () => cancelAnimationFrame(frame);
   }, [router]);
   const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
-  const [leaderboard, setLeaderboard] = useState<{ id: string; name: string; score: number; color: string }[]>([]);
 
   // Gallery state
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -127,10 +120,14 @@ export default function HostPage() {
   const slitherRef = useRef<SlitherEngine | null>(null);
   const accumulatorRef = useRef(0);
   const hudTimeRef = useRef(0);
-  const [snakeHud, setSnakeHud] = useState({ phase: "waiting", remaining: 180, countdown: 3, again: 0, feed: [] as string[] });
+  const [snakeHud, setSnakeHud] = useState<{ phase: string; again: number; rows: SlitherRow[] }>({ phase: "waiting", again: 0, rows: [] });
   const lastTimeRef = useRef<number>(0);
 
   const pongRef = useRef<PongEngine | null>(null);
+  const [pongLook, setPongLook] = useState<PongLook>("box"), pongLookRef = useRef<PongLook>("box");
+  const showPongLook = useCallback((look: PongLook) => { pongLookRef.current = look; setPongLook(look); }, []);
+  const turnPongLook = useCallback(() => { if (activeGameRef.current !== "pong") return; const look = otherLook(pongLookRef.current); saveLook(look); showPongLook(look); sound.play("move"); }, [showPongLook]);
+  useEffect(() => { const frame = requestAnimationFrame(() => showPongLook(savedLook())); return () => cancelAnimationFrame(frame); }, [showPongLook]);
   const dashRef = useRef<DashEngine | null>(null);
   const dashBestRef = useRef(0);
   const [away, setAway] = useState<Player[]>([]);
@@ -180,6 +177,7 @@ export default function HostPage() {
     getSocket().emit("rules_done", {});
     begin(shown.index);
   }, [begin]);
+  const restartRoulette = useCallback(() => executeRef.current("restart"), []);
   const slitherAgain = useCallback(() => {
     if (!slitherRef.current?.rematch()) return;
     getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
@@ -220,7 +218,7 @@ export default function HostPage() {
   useEffect(() => {
     if (!room) return;
     const socket = getSocket();
-    let { reclaim } = room, interrupted = "";
+    let { reclaim } = room, interrupted = "", restore = false;
 
     socket.connect();
 
@@ -229,7 +227,7 @@ export default function HostPage() {
     });
 
     socket.on("room_created", ({ galleryIndex: index }) => {
-      reclaim = false; interrupted = "";
+      reclaim = false; interrupted = ""; restore = true;
       saveHostRoom(room);
       eveningRef.current.load(eveningText()); setScore(eveningRef.current.board()); // Another tab may have gone on with it.
       setGalleryIndex(index);
@@ -309,6 +307,8 @@ export default function HostPage() {
     });
 
     socket.on("session_state", (state) => {
+      // Roulette runs on the server, so it goes on after this page was reloaded. Never "game_started" here: that starts over.
+      if (restore) { restore = false; if (state.gameName === ROULETTE_NAME && !activeGameRef.current && !cardRef.current) { activeGameRef.current = "roulette"; setActiveGame("roulette"); } }
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
         pongRef.current?.release();
@@ -377,6 +377,7 @@ export default function HostPage() {
       else if (action.kind === "fuse") g.setFuse(playerId, action.value);
       else if (action.kind === "ready") g.toggleReady(playerId);
       else if (lead && action.what === "theme") g.setTheme(g.theme + action.dir);
+      else if (lead && action.what === "length") g.cycleLength();
       else if (lead && action.what === "worms") g.cycleWorms(action.dir);
       else if (lead && action.what === "time") g.cycleTime(action.dir);
       else if (lead && action.what === "cpus") g.setCpus(g.cpus + action.dir);
@@ -385,6 +386,8 @@ export default function HostPage() {
     socket.on("player_pong_move", ({ playerId, direction }) => {
       pongRef.current?.move(playerId, direction);
     });
+
+    socket.on("player_pong_look", turnPongLook);
 
     socket.on("player_dash_jump", ({ playerId }) => dashRef.current?.tap(playerId));
 
@@ -420,6 +423,7 @@ export default function HostPage() {
       socket.off("player_boost_end");
       socket.off("player_respawn_request");
       socket.off("player_pong_move");
+      socket.off("player_pong_look");
       socket.off("player_polar_action");
       socket.off("player_worms_input");
       socket.off("player_dash_jump");
@@ -427,7 +431,7 @@ export default function HostPage() {
       socket.off("host_moved");
       destroySocket();
     };
-  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore, turnPongLook]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -449,9 +453,9 @@ export default function HostPage() {
     renderSlither(ctx, game, canvas.width / dpr, canvas.height / dpr, timestamp / 1000);
     if (timestamp - hudTimeRef.current > 100) {
       hudTimeRef.current = timestamp;
-      setSnakeHud({ phase: game.phase, remaining: Math.ceil(game.remaining), countdown: Math.ceil(game.countdown), again: Math.ceil(game.pause), feed: game.feed.map(f => f.text) });
-      const ranking = game.rankings();
-      setLeaderboard(ranking.map(s => ({ id: s.player.id, name: s.player.name, score: s.bank, color: s.player.color })));
+      const ranking = game.rankings(), { phase } = game, again = Math.ceil(game.pause);
+      // Only the results are a page; everything else is on the canvas.
+      setSnakeHud(old => phase !== "finished" && old.phase === phase ? old : { phase, again, rows: phase === "finished" ? ranking.map(s => ({ id: s.player.id, name: s.player.name, color: s.player.color, score: s.bank, kills: s.kills })) : [] });
       ranking.forEach((s, i) => getSocket().emit("slither_status", {
         playerId: s.player.id, phase: game.phase, remaining: Math.ceil(game.remaining), score: s.bank,
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
@@ -468,6 +472,7 @@ export default function HostPage() {
     game.onDeath = s => getSocket().emit("player_died", { playerId: s.player.id, score: s.bank });
     game.onSound = sound.play;
     game.reset(); slitherRef.current = game;
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { slitherGame: game });
     lastTimeRef.current = 0; accumulatorRef.current = 0;
     animFrameRef.current = requestAnimationFrame(gameLoop);
     const visibility = () => {
@@ -486,6 +491,7 @@ export default function HostPage() {
     for (const id of awayRef.current) { pong?.setAway(id, true); dash?.setAway(id, true); }
     if (pong) pong.onSound = sound.play;
     if (dash) dash.onSound = sound.play;
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { pongGame: pong, dashGame: dash });
     pong?.start();
     if (dash) dash.best = dashBestRef.current;
     pongRef.current = pong; dashRef.current = dash;
@@ -494,29 +500,31 @@ export default function HostPage() {
       animFrameRef.current = requestAnimationFrame(frame);
       const canvas = canvasRef.current, ctx = canvas?.getContext("2d");
       if (pausedRef.current || !canvas || !ctx || canvas.height < 100) { last = 0; acc = 0; return; }
-      const width = canvas.width / canvas.height * (pong ? PONG.height : DASH.height);
+      const width = courtWidth(canvas.width, canvas.height);
       if (pong && Math.abs(pong.width - width) > 1) pong.resize(width);
-      if (dash) dash.width = width;
+      if (dash) dash.width = courseWidth(canvas.width, canvas.height);
       acc += last ? Math.min((ts - last) / 1000, 0.1) : 0;
       last = ts;
       while (acc >= 1 / 60) { pong?.step(); dash?.step(); acc -= 1 / 60; }
       settle(pong ? finishRef.current.once(PONG_ARENA, pong) : finishRef.current.once(DASH_ZONE, dash!));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (pong) renderPong(ctx, pong, canvas.width, canvas.height);
+      if (pong) renderPong(ctx, pong, canvas.width, canvas.height, pongLookRef.current);
       if (dash) { renderDash(ctx, dash, canvas.width, canvas.height); dashBestRef.current = dash.best; }
       if (ts - sentAt > 100) {
         sentAt = ts;
         setResting(pong ? pong.phase === "over" : dash!.phase === "matchover" || dash!.canRetry);
         const sock = getSocket();
         for (const id of playersRef.current.keys()) {
-          if (pong) sock.emit("pong_status", pong.status(id));
+          if (pong) sock.emit("pong_status", phoneStatus(pong, id));
           if (dash) sock.emit("dash_status", dash.status(id));
         }
       }
     };
     animFrameRef.current = requestAnimationFrame(frame);
     const onKey = (e: KeyboardEvent) => {
-      if (pausedRef.current || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
+      if (pausedRef.current || e.repeat) return;
+      if (pong && e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey) turnPongLook();
+      if (e.key !== "Enter" && e.key !== " ") return;
       pong?.rematch();
       if (dash?.phase === "solo") dash.tap(); else dash?.rematch();
     };
@@ -526,7 +534,7 @@ export default function HostPage() {
       window.removeEventListener("keydown", onKey);
       pongRef.current = null; dashRef.current = null;
     };
-  }, [activeGame, gameEpoch, settle]);
+  }, [activeGame, gameEpoch, settle, turnPongLook]);
 
   useEffect(() => { snakeLoopRef.current = gameLoop; }, [gameLoop]);
 
@@ -549,7 +557,7 @@ export default function HostPage() {
         settle(finishRef.current.once(POLAR_BASH, game));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000, hudScale());
+        renderPolar(ctx, game, canvas.width / dpr, canvas.height / dpr, ts / 1000);
         if (ts - hudAt > 100) {
           hudAt = ts;
           setPolarHud(polarSnapshot(game));
@@ -633,6 +641,7 @@ export default function HostPage() {
         if (!down) return;
         if (k === "ArrowLeft") game.setTheme(game.theme - 1);
         else if (k === "ArrowRight") game.setTheme(game.theme + 1);
+        else if (k === "l" || k === "L") game.cycleLength();
         else if (k === "ArrowUp") game.cycleWorms(1);
         else if (k === "ArrowDown") game.cycleWorms(-1);
         else if (k === "t" || k === "T") game.cycleTime(1);
@@ -752,34 +761,42 @@ export default function HostPage() {
   const home = activeGame === null && card === null, join = useJoinLink(roomCode, inviting || home);
   const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
+  // PackDrift fills the screen and has the room code on its cloth: the bar comes only when it has something to say.
+  const bare = activeGame === "kart" && now.server === "ok" && !now.soundOff && !now.lost.length && !session?.paused;
+  const ground = groundOf(activeGame ?? (card === null ? null : GAMES[card].id));
+
   return (
-    <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden">
-      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} zoom={hudZoom} />}
+    <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden" style={ground ? { ["--np-ground" as string]: ground, ...(ground === TAB && { ["--np-tab" as string]: PAPER }) } : undefined}>
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : 53 * hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
       {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && !ground && !bare && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (
         <div className="flex-1 relative bg-black" inert={Boolean(session?.paused)}>
           {/* CRT frame */}
-          {activeGame !== "blocks" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
+          {!ground && activeGame !== "blocks" && activeGame !== "kart" && activeGame !== "roulette" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className="absolute inset-0 p-4">
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
             <canvas
               ref={canvasRef}
               id="game-arena"
-              className="w-full h-full rounded-2xl"
-              style={{ background: "#0a0a14" }}
+              className={ground ? "w-full h-full" : "w-full h-full rounded-2xl"}
+              style={{ background: ground ?? "#0a0a14" }}
             />
+            {activeGame === "snake" && snakeHud.phase === "finished" && <SlitherResults rows={snakeHud.rows} again={snakeHud.again} onAgain={slitherAgain} />}
+            {activeGame === "worms" && wormsHud && <WormsTv h={wormsHud} roomCode={roomCode} game={wormsRef} />}
+            {activeGame === "polarbash" && polarHud && <PolarTv h={polarHud} roomCode={roomCode} game={polarRef} />}
           </div>}
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "absolute bottom-4 left-6 z-30" : activeGame === "rhythm" ? "absolute top-5 left-6 z-30" : `absolute top-6 ${activeGame === "pong" ? "left-28 right-28" : "left-6 right-6"} flex items-start justify-between z-20 pointer-events-none`}>
+          {!ground && activeGame !== "kart" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" && !resting ? "top-[46%]" : "bottom-4"}`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
@@ -788,186 +805,12 @@ export default function HostPage() {
                 ☰ Menu
               </button>
             </div>
-            <div className={activeGame === "snake" || activeGame === "polarbash" || activeGame === "worms" || activeGame === "rhythm" || activeGame === "tower" || activeGame === "ghost" || activeGame === "dots" || activeGame === "blocks" ? "hidden" : "flex flex-col items-end gap-2"}>
-              <span className="text-xs font-bold uppercase tracking-widest text-white/70 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/5">
-                {GAMES.find(g => g.id === activeGame)?.name ?? activeGame}
-              </span>
-
-            </div>
-          </div>
-
-          {activeGame === "polarbash" && polarHud && (() => {
-            const h = polarHud, stage = STAGES[h.stage];
-            const winner = h.roundWinner !== null ? h.bears[h.roundWinner] : null;
-            const champ = h.champion !== null ? h.bears[h.champion] : null;
-            return (
-              <>
-                <div className="polar-top">
-                  <div><span className="polar-eyebrow">NEXUS CLASSIC / POLAR PUSH</span><h1>{stage.name}</h1></div>
-                  {h.phase !== "lobby" && <div className={`polar-clock ${h.suddenDeath ? "sudden" : ""}`}>
-                    <span>{h.suddenDeath ? "SUDDEN DEATH" : `ROUND ${h.round}`}</span>
-                    <strong>{h.suddenDeath ? "MELT!" : `${Math.floor(h.clock / 60)}:${String(h.clock % 60).padStart(2, "0")}`}</strong>
-                  </div>}
-                  <div className="polar-room"><span>JOIN</span><strong>{roomCode}</strong></div>
-                </div>
-                <div className="polar-feed">{h.feed.map((f, i) => <div key={`${f.text}-${i}`} style={{ borderColor: f.color }}>{f.text}</div>)}</div>
-                <div className="polar-cards">
-                  {h.bears.map(b => {
-                    const c = CLASSES.find(k => k.id === b.cls)!;
-                    return (
-                      <div key={b.slot} className={`polar-card ${b.alive || h.phase === "lobby" ? "" : "out"}`} style={{ borderColor: b.color }}>
-                        <div className="polar-card-head"><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.cpu ? "CPU" : `P${b.slot + 1}`}</em></div>
-                        <div className="polar-card-cls">{c.icon} {c.name}</div>
-                        <div className="polar-trophies">{Array.from({ length: POLAR_RULES.winsNeeded }, (_, i) => <span key={i} className={i < b.wins ? "won" : ""}>🏆</span>)}</div>
-                        {h.phase !== "lobby" && <div className="polar-stamina"><i style={{ width: `${b.stamina}%`, background: b.power ? "#ffd76a" : b.stamina >= POLAR_RULES.dashCost ? "#7fe3ff" : "#5b7a95" }} /></div>}
-                        {!b.alive && h.phase !== "lobby" && <div className="polar-splash">SPLASH!</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-                {h.phase === "lobby" && <div className="polar-overlay">
-                  <div className="polar-modal">
-                    <span className="polar-eyebrow">PICK A STAGE · RIDE A BEAR · PUSH THEM IN</span>
-                    <div className="polar-stages">
-                      {STAGES.map((st, i) => <button key={st.id} className={i === h.stage ? "on" : ""} onClick={() => polarRef.current?.setStage(i)}><b>{st.name}</b><span>{st.blurb}</span></button>)}
-                    </div>
-                    <p>{h.humans ? `Pick your bear on your phone, then press READY.${h.humans < 4 ? ` ${4 - h.humans} CPU bear${h.humans === 3 ? " fills" : "s fill"} the rest.` : ""}` : `Join room ${roomCode} on your phone — or start with 4 CPU bears.`} First to {POLAR_RULES.winsNeeded} round wins takes the match.{h.waiting.length > 0 && ` Next match: ${h.waiting.join(", ")}.`}</p>
-                    <button className="polar-go" onClick={() => polarRef.current?.startMatch()}>{h.humans && h.bears.filter(b => !b.cpu).every(b => b.ready) ? "Starting…" : "Start now ↵"}</button>
-                  </div>
-                </div>}
-                {h.phase === "intro" && <div className="polar-banner"><span>ROUND {h.round}</span><strong>{stage.name}</strong></div>}
-                {h.phase === "countdown" && <div className="polar-banner big" key={h.timer}><strong>{h.timer}</strong></div>}
-                {h.phase === "playing" && h.clock > POLAR_RULES.roundTime - 1 && <div className="polar-banner big go"><strong>PUSH!</strong></div>}
-                {h.phase === "roundover" && <div className="polar-banner"><span>ROUND {h.round}</span><strong style={{ color: winner?.color }}>{winner ? `${winner.name} wins!` : "Draw!"}</strong></div>}
-                {h.phase === "matchover" && champ && <div className="polar-overlay">
-                  <div className="polar-modal">
-                    <span className="polar-eyebrow">KING OF THE ICE</span>
-                    <h2 style={{ color: champ.color }}>{champ.name} wins!</h2>
-                    <div className="polar-podium">
-                      {[...h.bears].sort((a, b) => b.wins - a.wins || b.knocks - a.knocks).map(b => <div key={b.slot}><b style={{ color: b.color }}>{b.name}</b><span>{b.wins} 🏆 · {b.knocks} push{b.knocks === 1 ? "" : "es"}</span></div>)}
-                    </div>
-                    {h.waiting.length > 0 && <p>The winner stays. Next in: {h.waiting.join(", ")}.</p>}
-                    <button className="polar-go" disabled={!h.canRematch} onClick={() => polarRef.current?.toLobby()}>Rematch ↵</button>
-                  </div>
-                </div>}
-              </>
-            );
-          })()}
-
-          {activeGame === "worms" && wormsHud && <WormsHudView h={wormsHud} roomCode={roomCode} game={wormsRef} />}
-
-          {activeGame === "snake" && (
-            <>
-              <div className="slither-top">
-                <div><span className="slither-eyebrow">NEXUS ORIGINAL / 01</span><h1>slither<span>play.</span></h1></div>
-                <div className="slither-clock"><span>{snakeHud.phase === "finished" ? "ROUND COMPLETE" : "MOST POINTS WINS"}</span><strong>{Math.floor(snakeHud.remaining / 60)}:{String(snakeHud.remaining % 60).padStart(2, "0")}</strong></div>
-                <div className="slither-room"><span>JOIN THE ARENA</span><strong>{roomCode}</strong></div>
-              </div>
-              <div className="slither-scores">
-                {leaderboard.map((entry, i) => <div key={entry.id} className="slither-score"><b style={{ color: entry.color }}>{String(i + 1).padStart(2, "0")}</b><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.score}</strong></div>)}
-              </div>
-              <div className="slither-feed">{snakeHud.feed.map((text, i) => <div key={`${text}-${i}`}>{text}</div>)}</div>
-              <div className="slither-help">EAT TO GROW <span>→</span> CUT OFF RIVALS <span>→</span> HOLD BOOST TO ESCAPE <span>·</span> +100 PER ELIMINATION</div>
-              {(snakeHud.phase === "countdown" || snakeHud.phase === "waiting" || snakeHud.phase === "finished") && <div className="slither-overlay">
-                <div className="slither-modal">
-                  <span className="slither-eyebrow">{snakeHud.phase === "finished" ? "THE GARDEN HAS A CHAMPION" : "SMALL ARENA. BIG RIVALRIES."}</span>
-                  <h2>{snakeHud.phase === "countdown" ? snakeHud.countdown : snakeHud.phase === "waiting" ? "Your crew. Your arena." : `${leaderboard[0]?.name ?? "Nobody"} wins!`}</h2>
-                  <p>{snakeHud.phase === "finished" ? "Collected points survive every crash. Ready for a rematch?" : snakeHud.phase === "waiting" ? `Join room ${roomCode} on your phone. Best with 2–4 friends, room for 8.` : "Eat glowing orbs. Avoid the edge and other snakes. You can cross your own tail."}</p>
-                  {snakeHud.phase === "finished" && <><div className="slither-podium">{leaderboard.slice(0, 3).map((p, i) => <div key={p.id}><b style={{ color: p.color }}>#{i + 1} {p.name}</b><strong>{p.score} pts</strong></div>)}</div><button disabled={snakeHud.again > 0} onClick={slitherAgain}>{snakeHud.again ? `Play another round in ${snakeHud.again}` : "Play another round ↵"}</button></>}
-                </div>
-              </div>}
-            </>
-          )}
+          </div>}
           </div>
         </div>
       ) : card !== null && (
-        <TvRules game={GAMES[card]} players={playerCount} held={paused} onDone={endCard} />
+        <TvRules game={GAMES[card]} players={playerCount} held={paused} bar={!ground} onDone={endCard} />
       )}
     </main>
-  );
-}
-
-// ─── WormBlitz HUD ─────────────────────────────────────────────────────────
-function WormsHudView({ h, roomCode, game }: { h: WormsSnapshot; roomCode: string; game: React.RefObject<WormsEngine | null> }) {
-  const theme = WORMS_THEMES[h.theme];
-  const team = h.teams[h.current];
-  const g = () => game.current;
-  if (h.phase === "lobby") {
-    const seated = h.humans.filter(x => x.seated);
-    return (
-      <div className="worms-overlay">
-        <div className="worms-modal">
-          <span className="worms-eyebrow">NEXUS ORIGINAL · TURN-BASED ARTILLERY</span>
-          <h2 className="worms-logo">Worm<span>Blitz</span></h2>
-          <div className="worms-themes">
-            {WORMS_THEMES.map((t, i) => (
-              <button key={t.id} className={i === h.theme ? "on" : ""} onClick={() => g()?.setTheme(i)} style={{ background: `linear-gradient(180deg, ${t.sky[0]}, ${t.sky[2]} 70%, ${t.water[1]} 70%)` }}>
-                <b>{t.name}</b><span>{t.blurb}</span>
-              </button>
-            ))}
-          </div>
-          <div className="worms-settings">
-            <div><span>WORMS / TEAM</span><div><button onClick={() => g()?.cycleWorms(-1)}>‹</button><b>{h.wormsPer}</b><button onClick={() => g()?.cycleWorms(1)}>›</button></div></div>
-            <div><span>TURN TIME</span><div><button onClick={() => g()?.cycleTime(-1)}>‹</button><b>{h.turnTime}s</b><button onClick={() => g()?.cycleTime(1)}>›</button></div></div>
-            <div><span>CPU TEAMS</span><div><button onClick={() => g()?.setCpus(h.cpus - 1)}>‹</button><b>{h.cpus}</b><button onClick={() => g()?.setCpus(h.cpus + 1)}>›</button></div></div>
-            <div><span>KEYBOARD TEAM</span><div><button className="wide" onClick={() => g()?.setKeyboard(!h.keyboard)}>{h.keyboard ? "ON" : "OFF"}</button></div></div>
-          </div>
-          <div className="worms-roster">
-            {seated.map(p => <div key={p.id} style={{ borderColor: p.color }}><i style={{ background: p.color }} /><b>{p.name}</b><em className={p.ready ? "ok" : ""}>{p.ready ? "READY" : "picking…"}</em></div>)}
-            {h.keyboard && <div style={{ borderColor: "#ffffff55" }}><i style={{ background: "#fff" }} /><b>Keyboard</b><em className="ok">HOST</em></div>}
-            {Array.from({ length: h.cpus }, (_, i) => <div key={i} style={{ borderColor: "#ffffff22" }}><i style={{ background: "#888" }} /><b>CPU {i + 1}</b><em>BOT</em></div>)}
-          </div>
-          {h.next.length > 0 && <p>Next battle: {h.next.join(", ")}</p>}
-          <p>{seated.length ? "Phones press READY to deploy." : `Join room ${roomCode} on your phone, or play on the keyboard.`} Keyboard: ←→ walk · ↑↓ aim · SPACE fire (hold) · ENTER jump · ⌫ backflip · Q/E weapon · 1–5 fuse</p>
-          <button className="worms-go" disabled={h.teamCount < 2} onClick={() => g()?.startMatch()}>Deploy {h.teamCount} teams ↵</button>
-        </div>
-      </div>
-    );
-  }
-  const wind = Math.round(h.wind * 100);
-  const maxHp = Math.max(...h.teams.map(t => t.max));
-  const weapon = WEAPON[h.weapon];
-  const ammo = h.ammo[h.weapon];
-  return (
-    <>
-      <div className="worms-top">
-        <div><span className="worms-eyebrow">WORMBLITZ · ROUND {h.round}{h.suddenDeath ? " · SUDDEN DEATH" : ""}</span><h1>{theme.name}</h1></div>
-        {team && <div className="worms-turn" style={{ ["--tc" as string]: team.color }}>
-          <div className={`worms-timer ${h.timer <= 5 && !h.retreat ? "hot" : ""} ${h.retreat ? "retreat" : ""}`}><strong>{h.phase === "turn" || h.phase === "retreat" ? h.timer : "–"}</strong><span>{h.retreat ? "RUN!" : "SEC"}</span></div>
-          <div className="worms-who"><b>{team.name}</b><span>{h.wormName}</span></div>
-          <div className="worms-wind"><span>WIND</span><div className="worms-wind-bar"><i className={wind < 0 ? "l" : "r"} style={{ width: `${Math.abs(wind) / 2}%` }} /></div><em>{wind === 0 ? "calm" : `${Math.abs(wind)} ${wind < 0 ? "◀" : "▶"}`}</em></div>
-        </div>}
-        <div className="worms-room"><span>JOIN</span><strong>{roomCode}</strong></div>
-      </div>
-      <div className="worms-feed">{h.feed.map((f, i) => <div key={`${f.text}-${i}`} style={{ borderColor: f.color }}>{f.text}</div>)}</div>
-      <div className="worms-teams">
-        {h.teams.map(t => (
-          <div key={t.idx} className={`${t.idx === h.current ? "on" : ""} ${t.alive ? "" : "out"}`}>
-            <b style={{ color: t.color }}>{t.name}</b>
-            <div className="worms-hpbar"><i style={{ width: `${(t.hp / maxHp) * 100}%`, background: t.color }} /></div>
-            <em>{t.hp}</em>
-          </div>
-        ))}
-      </div>
-      {team && h.phase !== "gameover" && <div className="worms-arsenal" style={{ ["--tc" as string]: team.color }}>
-        <div className="worms-current"><span className="icon">{weapon.icon}</span><div><b>{weapon.name}</b><span>{ammo < 0 ? "∞" : `×${ammo}`}{weapon.fuse ? ` · ${h.fuse}s fuse` : ""}{h.weapon === "shotgun" && h.shotsLeft ? " · 1 shot left" : ""}{h.jet > 0 ? ` · fuel ${h.jet.toFixed(1)}` : ""}</span></div></div>
-        <div className="worms-tray">
-          {WEAPONS.map(w => <i key={w.id} title={w.name} className={`${w.id === h.weapon ? "on" : ""} ${h.ammo[w.id] === 0 || w.delay >= h.round ? "off" : ""}`}>{w.icon}{h.ammo[w.id] > 0 && <sub>{h.ammo[w.id]}</sub>}{w.delay >= h.round && <sub>R{w.delay + 1}</sub>}</i>)}
-        </div>
-        {team.kind === "keyboard" && <p className="worms-hint">{h.targeting ? "Arrows move the cursor · SPACE to confirm" : weapon.hint}</p>}
-      </div>}
-      {h.banner && h.phase !== "gameover" && <div className="worms-banner" key={h.banner} style={{ color: h.bannerColor }}><strong>{h.banner}</strong></div>}
-      {h.phase === "gameover" && <div className="worms-overlay">
-        <div className="worms-modal">
-          <span className="worms-eyebrow">BATTLE OVER</span>
-          <h2 style={{ color: h.winner !== null ? h.teams[h.winner].color : "#fff" }}>{h.winner !== null ? `${h.teams[h.winner].name} ${h.teams[h.winner].kind === "cpu" ? "win" : "wins"}!` : "Mutual destruction!"}</h2>
-          <div className="worms-podium">
-            {[...h.teams].sort((a, b) => b.alive - a.alive || b.hp - a.hp || b.kills - a.kills).map(t => <div key={t.idx}><b style={{ color: t.color }}>{t.name}</b><span>{t.alive} alive · {t.kills} kill{t.kills === 1 ? "" : "s"} · {t.dealt} dmg</span></div>)}
-          </div>
-          {h.next.length > 0 && <p>The winner stays. Next in: {h.next.join(", ")}.</p>}
-          <button className="worms-go" disabled={!h.canRematch} onClick={() => g()?.toLobby()}>Back to the war room ↵</button>
-        </div>
-      </div>}
-    </>
   );
 }

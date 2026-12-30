@@ -14,9 +14,9 @@ the code. The other numbers come from the playtest only. The rows say what was f
 | D8 | DashZone: spikes are drawn as triangles but hit as rectangles (checked in the code), so 38 to 90% of the crashes on spikes don't touch what you see. Proposal: a hit area shaped like the spike. | done (branch pong-dash): a spike is hit as the triangle that is drawn, with the cube's hit box a little smaller than the picture | S |
 | P9 | PongArena one against one is far too slow: **the ball needs 4.0 s to cross at the serve and 2.0 s at top speed, reached after 15 hits** (checked). Players who follow the ball return 97 to 100%, so a match takes 9 minutes or never ends. Proposal: 2.5 times as fast one against one (1.6 s to cross), 1.5 times in teams; then party guests return about 80%. | done (branch pong-dash): 1.6 s to cross one against one, 1.8 s in teams (1.5 times), faster with every hit; the first serve waits longer and flies flatter. A held paddle speeds up after a moment. Simulated party guests return 83% (teams 75–77%), a match takes about 1 minute; two very good players can still rally for many minutes | S |
 | P11 | PongArena: the computer misses only 1% of the balls, so people practically never win (P7). On an upright phone, ▲ and ▼ are next to each other instead of above each other. Proposal: a computer that returns about 80%, and buttons above each other. | done (branch pong-dash): the computer returns about 80% and puts its paddle just past the ball when it misses; ▲ is above ▼ on an upright phone. The picture on the rules card still shows a phone held sideways | S |
-| W20 | WormBlitz is too long for a party: 21 minutes with four players, 92 s between your turns, 88% waiting; with two people a computer team joins by itself. Proposal: a short party setting (2 worms, 25 s turns, earlier sudden death) and no computer team from two people on. | proposed, do first | M |
-| W21 | WormBlitz: the Homing Missile hurts its shooter twice as much as the enemy (10.9 against 5.5). | proposed | S |
-| B20 | PolarBash: the third player gets the Trickster by default and wins about 40% of the games with four players (25% would be fair); with two people the computer bears win 92%. Proposal: everybody starts as All-Rounder, and computer bears stop preferring people. | proposed, do first | S |
+| W20 | WormBlitz is too long for a party: 21 minutes with four players, 92 s between your turns, 88% waiting; with two people a computer team joins by itself. Proposal: a short party setting (2 worms, 25 s turns, earlier sudden death) and no computer team from two people on. | done on branch fair-short: Party (default: 2 worms, 25 s, 80 hp, sudden death early) or Classic in the set-up; a computer team only joins one person. Measured: 2 people 11.7 to about 6 min, 4 people 21 to about 11 min. Shortened again: a worm trembling on a steep slope no longer holds up the turn for 14 s, crates fall during the next turn, shorter pauses. Simulated: 4 people about 6 min and 43 s between turns, 2 people about 3.5 min. Classic is unchanged | M |
+| W21 | WormBlitz: the Homing Missile hurts its shooter twice as much as the enemy (10.9 against 5.5). | done on branch fair-short: cause was the missile blowing up on terrain next to the shooter before it started to turn; it now flies clear for 0.3 s and turns after 0.15 s (own-team damage 10.7 to 0.2) | S |
+| B20 | PolarBash: the third player gets the Trickster by default and wins about 40% of the games with four players (25% would be fair); with two people the computer bears win 92%. Proposal: everybody starts as All-Rounder, and computer bears stop preferring people. | done on branch fair-short: everybody starts as All-Rounder, computer bears react slower and miss more, Trickster recovers 1.3 (was 1.6); two people against two computer bears: a person wins 49% (was 8%) | S |
 | S20 | SlitherPlay is the fairest game, but 3 minutes drag with two or three players. Proposal: 1.5 to 2 minutes for small groups, and a warning before the shield ends. | proposed | S |
 | A20 | ArrowJam: Pixel Panic on Hard has 319 arrows less than 0.25 s apart, too fast to swipe; Easy can score more than Hard; skipping the timing set-up costs party guests 16 points of accuracy. | proposed | M |
 | P10 | Themes for PongArena, chosen inside the game. The owner likes the three simple looks for this (box, giant letters, pixel characters as paddles; pictures from 24 December). | idea, after the playtest numbers | M |
@@ -138,6 +138,32 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 | A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
 | A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
 | A7 | StepMania and osu! arrow files. | not planned, see the design | L |
+
+## PackDrift
+
+Owner feedback from playing it, 30 December 2026. We take these one by one, and the owner says which is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| K1 | The computer karts win too much (noticed with the snail). | done, simulated players only: all computers were equally strong, and the one that won a round stayed in while the others changed. They now drive a little slower, and wait when they are far ahead of everybody who plays; the snail is the slowest. | S |
+| K2 | One press steers too far; it should be calmer. | done: a tap turns less than 9 degrees, holding builds up to the full turn. To be felt on real phones. | S |
+| K3 | Both arrows together: back up a little, to dodge somebody. | done, on phones and on the keyboard. | S |
+| K4 | Too few pictures a second on a friend's laptop. Comes before anything bigger. | done, still to be tried on that laptop: the ground is drawn once in squares (0.8 → 0.15 ms a picture on a fast graphics card), everything is ready before the start instead of when it is first seen, only the name that changed is sewn again, and a computer that is still too slow draws a smaller picture. | M |
+| K5 | The camera looks down too much from above. Tilt it back a little, so more of the road ahead and the karts' backs are seen. The owner had said so in the first planning chat already. Fine as it is until then. | open | M |
+| K6 | Choose your own car instead of getting the one of your colour. | open | M |
+| K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
+| K8 | Boxes on the track. | open; what is in them to be agreed | L |
+
+## Token Night, roulette and updates
+
+Owner feedback of 29 and 30 December 2026. Nothing of this is built further until the owner picks what is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| N1 | **Token Night**, a mode next to the evening score. Winning earns tokens (proposal: 30, second place 15 with three or more sides), partners split them, and your tokens stay yours. People sitting out bet on who wins. Decided by the owner: whoever has the fewest tokens picks a partner first, and people bet their own tokens too, not only free ones. Steps: tokens and payouts; line-up and betting; partners; a finale with double tokens. The hard part is the line-up, because each game now decides for itself who sits out. | planned, not built | L |
+| N2 | **Roulette** into the menu and onto the TV. The rules, the server and the phone are ready; the TV screen is missing. The owner loves the 3D look of the speed test of 24 December (wooden wheel, green table, chips, soft lights): keep it exactly, and finish the game with it. | next | L |
+| N3 | Roulette's phone screen may get another design later. Good for now. | later | M |
+| N4 | **A push to `main` reaches the TV by itself.** Today the TV package is built by a schedule that should run every 15 minutes, but GitHub starts it only every 4 to 9 hours, and then somebody still has to press Update now on the TV. Wanted: the push starts the package at once, and the TV installs it when nobody is using it. | open, to be planned with the TV's project | M |
 
 ## Questions for the owner
 

@@ -7,7 +7,7 @@ export interface Rules { lines: (players: number) => string[]; left?: string; ri
 // At most three lines, short enough to read from the sofa. The numbers are those of the engines (tests/rules.test.mjs compares them).
 export const RULES: Record<string, Rules> = {
   snake: {
-    lines: () => ["Eat orbs to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
+    lines: () => ["Eat to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
     left: "Drag to steer", right: "Hold to boost",
   },
   dash: {
@@ -23,7 +23,7 @@ export const RULES: Record<string, Rules> = {
     left: "Drag to walk", right: "Tap to ram",
   },
   worms: {
-    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins."],
+    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins. Party is short."],
     left: "Walk and aim", right: "Hold, then let go",
   },
   rhythm: {
@@ -45,6 +45,14 @@ export const RULES: Record<string, Rules> = {
   blocks: {
     lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],
     middle: "Swipe anywhere to turn",
+  },
+  kart: {
+    lines: () => ["Stay in the picture, or you're out.", "A pin's ball throws you off the road.", "Last one left wins. First to 3."],
+    left: "Hold to steer left", right: "Hold to steer right",
+  },
+  roulette: {
+    lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You get 50.", "Most chips after 8 rounds wins."],
+    middle: "Pick a chip, then tap your bets",
   },
 };
 

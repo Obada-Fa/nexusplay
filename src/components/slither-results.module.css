@@ -1,0 +1,12 @@
+/* SlitherPlay's results on the shared screen, in the look of the console (look/look.css). Sizes in --np-u. */
+.view { position: absolute; left: 0; right: 0; top: 50%; height: calc(1080 * var(--np-u)); transform: translateY(-50%); color: var(--np-ink); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1.1; }
+.view :is(h2, p, ol) { margin: 0; padding: 0; list-style: none; font-weight: 800; }
+.view h2 { position: absolute; left: var(--np-edge); top: calc(150 * var(--np-u)); transform: translateY(-50%); line-height: 1.05; white-space: nowrap; } .view h2 span { display: block; }
+.view ol { position: absolute; left: 0; top: calc(262 * var(--np-u)); width: calc(1270 * var(--np-u)); box-sizing: border-box; border: var(--np-outline) solid var(--np-ink); border-left: 0; }
+.view li { box-sizing: border-box; height: calc(130 * var(--np-u)); padding: 0 calc(34 * var(--np-u)) 0 var(--np-edge); display: grid; grid-template-columns: calc(130 * var(--np-u)) minmax(0, 1fr) auto calc(170 * var(--np-u)); align-items: center; column-gap: calc(24 * var(--np-u)); font-size: calc(64 * var(--np-u)); white-space: nowrap; }
+.view li + li { border-top: var(--np-outline) solid var(--np-ink); }
+.view li em { font-style: normal; } .view li b { overflow: hidden; text-overflow: ellipsis; } .view li span { font-size: var(--np-text); } .view li strong { text-align: right; font-variant-numeric: tabular-nums; }
+.view ol[data-many="true"] li { height: calc(96 * var(--np-u)); font-size: calc(56 * var(--np-u)); }
+.next { position: absolute; left: calc(1330 * var(--np-u)); right: calc(50 * var(--np-u)); top: calc(262 * var(--np-u)); display: grid; gap: calc(20 * var(--np-u)); }
+.next button { height: calc(120 * var(--np-u)); padding: 0; border: var(--np-outline) solid var(--np-ink); background: var(--np-tab); color: inherit; font: inherit; font-size: calc(60 * var(--np-u)); white-space: nowrap; cursor: pointer; }
+.next button:disabled { background: var(--np-off); cursor: default; } .next button:focus-visible { outline: calc(6 * var(--np-u)) solid var(--np-ink); outline-offset: calc(6 * var(--np-u)); }

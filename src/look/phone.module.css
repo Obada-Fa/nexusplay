@@ -14,6 +14,8 @@
 /* The bar. Above a game it is dark and has a fixed height: a game's buttons may not move when its words change. */
 .bar { flex: none; box-sizing: content-box; height: 48px; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 8px; font-size: 18px; white-space: nowrap; }
 .bar[data-game="true"] { height: 45px; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px; background: var(--np-ink); color: var(--np-paper); }
+/* A game that paints the whole phone in the player's colour (`data-paint`) gets the bar in it too, just as high. */
+.shell:has([data-paint]) .bar { background: var(--me); color: var(--np-ink); }
 .bar > [role="status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
 .bar button { flex: none; min-width: 48px; height: 48px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: none; border: 0; }
 .bar button:disabled { opacity: .5; }

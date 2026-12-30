@@ -15,7 +15,7 @@ export const CLASSES = [
   { id: "allround", name: "All-Rounder", icon: "⭐", speed: 1, push: 1, mass: 1, recover: 1, regen: 1 },
   { id: "heavy", name: "Heavyweight", icon: "🪨", speed: 0.85, push: 1.3, mass: 1.45, recover: 0.8, regen: 0.85 },
   { id: "speedy", name: "Speedster", icon: "💨", speed: 1.2, push: 0.8, mass: 0.8, recover: 1.1, regen: 1.25 },
-  { id: "tricky", name: "Trickster", icon: "🌀", speed: 1.08, push: 0.95, mass: 0.95, recover: 1.6, regen: 1.1 },
+  { id: "tricky", name: "Trickster", icon: "🌀", speed: 1.08, push: 0.95, mass: 0.95, recover: 1.3, regen: 1 },
 ] as const;
 export type ClassId = (typeof CLASSES)[number]["id"];
 
@@ -23,6 +23,9 @@ export const RULES = {
   tiles: 10, tile: 60, radius: 27, accel: 560, drag: 3.1, slideDrag: 2.4,
   dashSpeed: 480, dashTime: 0.26, dashCost: 42, regen: 46, hitStun: 0.42,
   winsNeeded: 3, roundTime: 75, fishEvery: 7, fishLife: 7, powerTime: 6, maxBears: 4,
+  // Computer bears play like party guests: they look up every `react` seconds, charge `dash` times a second
+  // when lined up and miss their charge by up to `aim` radians.
+  cpu: { react: 0.22, dash: 0.8, aim: 0.3 },
 };
 export const HALF = (RULES.tiles * RULES.tile) / 2;
 export const BEAR_COLORS = ["#ff5d5d", "#4db8ff", "#ffd23f", "#5ee07a"];
@@ -42,7 +45,7 @@ export interface Bear {
   alive: boolean; fallT: number; fallVx: number; fallVy: number;
   dashT: number; stamina: number; stun: number; power: number; wins: number;
   ready: boolean; knocks: number; lastHitBy: number; lastHitT: number; walk: number;
-  ai: { target: number; think: number; aim: number; jitter: number };
+  ai: { target: number; think: number; aim: number; jitter: number; wait: number };
 }
 export interface Tile { alive: boolean; crack: number } // crack > 0 → seconds until it sinks
 export interface Fish { x: number; y: number; life: number; bob: number }
@@ -84,10 +87,10 @@ export class PolarEngine {
   private makeBear(slot: number, player: Player | null): Bear {
     return {
       slot, playerId: player?.id ?? null, name: player?.name ?? AI_NAMES[slot], color: BEAR_COLORS[slot],
-      cls: CLASSES[slot % CLASSES.length].id, x: 0, y: 0, vx: 0, vy: 0, face: 0, input: null,
+      cls: "allround", x: 0, y: 0, vx: 0, vy: 0, face: 0, input: null,
       alive: true, fallT: 0, fallVx: 0, fallVy: 0, dashT: 0, stamina: 100, stun: 0, power: 0, wins: 0,
       ready: false, knocks: 0, lastHitBy: -1, lastHitT: -9, walk: 0,
-      ai: { target: -1, think: 0, aim: 0, jitter: this.random() },
+      ai: { target: -1, think: 0, aim: 0, jitter: this.random(), wait: 0 },
     };
   }
 
@@ -119,7 +122,7 @@ export class PolarEngine {
     if (next) this.addPlayer(next);
     else if (this.phase === "lobby") this.maybeStart(); // Everybody else may have been ready already.
   }
-  private free(bear: Bear) { bear.playerId = null; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false; }
+  private free(bear: Bear) { bear.playerId = null; bear.cls = "allround"; bear.name = AI_NAMES[bear.slot]; bear.input = null; bear.ready = false; }
   /** The champion stays; those with the fewest round wins make room, as many as there are people waiting. */
   private rotate() {
     const out = this.humans().filter(b => b.slot !== this.champion)
@@ -366,13 +369,15 @@ export class PolarEngine {
     const others = this.bears.filter(o => o !== b && o.alive);
     if (!others.length) { b.input = null; return; }
     b.ai.think -= dt;
+    if ((b.ai.wait -= dt) > 0) return;
+    b.ai.wait = RULES.cpu.react * (0.8 + this.random() * 0.4);
     if (b.ai.think <= 0 || !this.bears[b.ai.target]?.alive || b.ai.target === b.slot) {
       b.ai.think = 0.6 + this.random() * 0.8;
       // Prefer opponents who are close to us and close to the water.
       let best = others[0], score = -Infinity;
       for (const o of others) {
         const edge = this.edgeDistance(o.x, o.y);
-        const s = -Math.hypot(o.x - b.x, o.y - b.y) * 0.6 - edge * 1.2 + (o.playerId ? 40 : 0) + this.random() * 60;
+        const s = -Math.hypot(o.x - b.x, o.y - b.y) * 0.6 - edge * 1.2 + this.random() * 60;
         if (s > score) { score = s; best = o; }
       }
       b.ai.target = best.slot;
@@ -390,8 +395,8 @@ export class PolarEngine {
     b.input = dPos > 40 ? Math.atan2(py - b.y, px - b.x) : toT;
     const dist = Math.hypot(t.x - b.x, t.y - b.y);
     const aimErr = Math.abs(Math.atan2(Math.sin(toT - b.face), Math.cos(toT - b.face)));
-    if (dist < 130 && aimErr < 0.25 && b.stamina > RULES.dashCost + 20 && this.random() < dt * (0.35 + b.ai.jitter * 0.6)) {
-      b.input = toT; this.tryDash(b);
+    if (dist < 130 && aimErr < 0.25 && b.stamina > RULES.dashCost + 20 && this.random() < RULES.cpu.react * RULES.cpu.dash * (0.6 + b.ai.jitter * 0.8)) {
+      b.input = toT + (this.random() * 2 - 1) * RULES.cpu.aim; this.tryDash(b);
     }
   }
   private edgeDistance(x: number, y: number) {

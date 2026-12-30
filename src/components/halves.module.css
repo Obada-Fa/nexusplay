@@ -1,0 +1,12 @@
+/* The whole phone as a controller, in the look of the console: a stick wherever the left thumb lands, a button as large as the right half. */
+.halves { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.left, .right { position: relative; min-width: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.left { overflow: hidden; }
+.stick, .knob { box-sizing: border-box; border-radius: 50%; pointer-events: none; }
+/* Until a thumb comes down it waits in the middle, as an outline. */
+.stick { position: absolute; left: 50%; top: 60%; width: 148px; height: 148px; margin: -74px 0 0 -74px; display: grid; place-items: center; border: 6px solid var(--np-ink); }
+.stick[data-on="true"] { background: var(--np-paper); }
+.knob { width: 56px; height: 56px; background: var(--np-ink); }
+.right { padding: 0; border: 0; border-left: 6px solid var(--np-ink); border-radius: 0; background: none; color: var(--np-ink); font: inherit; font-size: 32px; }
+.right[data-held="true"] { background: var(--np-ink); color: var(--np-paper); }
+@media (orientation: landscape) { .stick { top: 50%; } }

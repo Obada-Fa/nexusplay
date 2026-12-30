@@ -1,3 +1,5 @@
+import { ARROW_PATH } from "@/lib/rhythm/render";
+import { groundOf } from "@/look/grounds";
 import styles from "./thumb-picture.module.css";
 
 /** Where the tip of the thumb rests, and which way it reaches from the edge of the phone. */
@@ -7,29 +9,34 @@ function Thumb({ x, y, from, className }: { x: number; y: number; from: "left" |
     <path d="M-10 0 v-3 a10 10 0 0 1 20 0 v3 q-10 7 -20 0z" fill="#fff" opacity=".75" />
   </g></g>;
 }
-const Label = ({ x, y, size, children }: { x: number; y: number; size: number; children: string }) => <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="900" fill="#fff">{children}</text>;
 const ARROW = "M0 -26 L24 0 H10 V26 H-10 V0 H-24z", UP = "M0 -15 L17 12 H-17z";
 
 function Stick() {
   return <><circle cx="104" cy="104" r="50" fill="#ffffff14" stroke="#ffffff50" strokeWidth="3" />
     <g className={styles.steer}><circle cx="104" cy="104" r="20" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={104} y={108} from="left" className="" /></g></>;
 }
-function Round({ label, size, slow = false, fill = "var(--gc)" }: { label: string; size: number; slow?: boolean; fill?: string }) {
-  return <><g className={slow ? styles.held : styles.pressed}><circle cx="296" cy="104" r="40" fill={fill} stroke="#fff" strokeWidth="3" /><Label x={296} y={96} size={size}>{label}</Label></g>
-    {slow && <circle cx="296" cy="104" r="48" fill="none" stroke="#ffd23f" strokeWidth="7" pathLength="100" strokeDasharray="100" transform="rotate(-90 296 104)" className={styles.fill} />}
-    <Thumb x={300} y={124} from="right" className={slow ? styles.hold : styles.tap} /></>;
+/** The two halves as the phone shows them (halves.tsx), the right one dark while it is held. */
+function Pair({ label, size }: { label: string; size: number }) {
+  return <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
+    <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
+    <g className={styles.half}><path d="M200 20H358a20 20 0 0 1 20 20V168a20 20 0 0 1 -20 20H200z" fill="transparent" /><path d="M200 20V188" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="64" textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{label}</text></g>
+    <Thumb x={300} y={124} from="right" className={styles.tap} /></>;
 }
 
 const PADS: Record<string, () => React.ReactNode> = {
-  snake: () => <><Stick /><Round label="⚡" size={34} /></>,
-  polarbash: () => <><Stick /><Round label="DASH" size={20} /></>,
+  snake: () => <Pair label="Boost" size={24} />,
+  polarbash: () => <Pair label="Ram" size={30} />,
+  // As the phone shows it: the cross on the left, Fire on the right, which fills up while it is held.
   worms: () => <>
-    {([[104, 62, 0], [62, 104, -90], [146, 104, 90], [104, 146, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" rx="10" fill="#ffffff1c" stroke="#ffffff50" strokeWidth="2.5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.7)`} fill="#fff" /></g>)}
-    <Thumb x={148} y={112} from="left" className={styles.tap} /><Round label="FIRE" size={22} slow fill="#d9621a" /></>,
-  // The one picture of an upright phone: the two buttons are above each other, up on top, and one thumb goes between them.
-  pong: () => <>{([[46, 0], [130, 180]] as const).map(([y, turn]) => <g key={turn} className={turn ? styles.second : styles.first}><rect x="152" y={y} width="96" height="76" rx="16" fill="color-mix(in srgb, var(--gc) 45%, #14101c)" stroke="var(--gc)" strokeWidth="4" /><path d={UP} transform={`translate(200 ${y + (turn ? 40 : 36)}) rotate(${turn}) scale(1.3)`} fill="#fff" /></g>)}
+    {([[104, 60, 0], [60, 104, -90], [148, 104, 90], [104, 148, 180]] as const).map(([x, y, turn]) => <g key={turn}><rect x={x - 20} y={y - 20} width="40" height="40" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="5" /><path d={UP} transform={`translate(${x} ${y}) rotate(${turn}) scale(.75)`} fill="var(--np-ink)" /></g>)}
+    <circle cx="296" cy="104" r="42" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><circle cx="296" cy="104" r="19.5" fill="none" stroke="var(--np-hot)" strokeWidth="39" pathLength="100" strokeDasharray="100" transform="rotate(-90 296 104)" className={styles.fill} />
+    <text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize="28" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Fire</text>
+    <Thumb x={148} y={112} from="left" className={styles.tap} /><Thumb x={300} y={124} from="right" className={styles.hold} /></>,
+  // The two buttons are above each other, up on top, and one thumb goes between them.
+  pong: () => <>{([[24, 0], [120, 180]] as const).map(([y, turn]) => <g key={turn} className={turn ? styles.lower : styles.upper}><rect x="153" y={y} width="94" height="90" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><path d={UP} transform={`translate(200 ${y + (turn ? 43 : 47)}) rotate(${turn}) scale(1.4)`} fill="var(--np-ink)" /></g>)}
     <Thumb x={222} y={92} from="right" className={styles.between} /></>,
-  dash: () => <><g className={styles.pressed}><circle cx="200" cy="104" r="64" fill="color-mix(in srgb, var(--gc) 55%, #14101c)" stroke="var(--gc)" strokeWidth="5" /><Label x={200} y={92} size={36}>TAP</Label></g><Thumb x={226} y={128} from="right" className={styles.tap} /></>,
+  dash: () => <><g className={styles.box}><rect x="153" y="26" width="94" height="184" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="200" y="100" textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Jump</text></g>
+    <Thumb x={222} y={156} from="right" className={styles.tap} /></>,
   tower: () => <>
     <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
@@ -40,19 +47,27 @@ const PADS: Record<string, () => React.ReactNode> = {
     {[[96, 128], [130, 128], [164, 128], [164, 94]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="30" height="30" fill="var(--gc)" stroke="#fff" strokeWidth="3" />)}
     <g className={styles.up}><path d={ARROW} transform="translate(179 56)" fill="#fff" /></g>
     <Thumb x={260} y={116} from="right" className={styles.swipe} /></>,
-  rhythm: () => <>
-    <g className={styles.up}><path d={ARROW} transform="translate(120 84) scale(1.25)" fill="#5fe07a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
-    <g className={styles.right}><path d={ARROW} transform="translate(280 84) rotate(90) scale(1.25)" fill="#ffb02e" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /></g>
-    <Thumb x={200} y={116} from="right" className={styles.swipe} /></>,
+  // A chip, then the field it goes on.
+  roulette: () => <>{([["#b3162b", 44], ["#15151c", 206]] as const).map(([c, x]) => <rect key={x} x={x} y="26" width="150" height="80" rx="8" fill={c} stroke="#fff" strokeWidth="3" />)}
+    {[84, 200, 316].map((x, i) => <circle key={x} cx={x} cy="152" r="26" fill={["#6d3a9c", "#1f5fae", "#2f7d42"][i]} stroke="#fff" strokeWidth="6" strokeDasharray="10 7" />)}
+    <Thumb x={119} y={82} from="left" className={styles.hold} /></>,
+  // Two patches of cloth: hold one to steer that way.
+  kart: () => <>{([[34, "M150 104 H72 M100 76 L70 104 L100 132"], [204, "M250 104 H328 M300 76 L330 104 L300 132"]] as const).map(([x, d]) => <g key={x}><rect x={x} y="32" width="162" height="144" rx="12" fill="#c5432e" /><path d={d} fill="none" stroke="#2f3a3c" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" /></g>)}
+    <Thumb x={104} y={122} from="left" className={styles.hold} /><Thumb x={296} y={122} from="right" className="" /></>,
+  // Swiped to the left, up and to the right, and the phone shows each.
+  rhythm: () => <>{([["left", -90], ["up", 0], ["right", 90]] as const).map(([way, turn]) => <path key={way} className={styles[`way-${way}`]} d={ARROW_PATH} transform={`translate(200 78) rotate(${turn}) scale(.8)`} fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="8" strokeLinejoin="round" />)}
+    <Thumb x={206} y={160} from="right" className={styles.ways} /></>,
 };
 
 /** What your thumbs do on the phone, drawn and moving. */
 export function ThumbPicture({ game, className }: { game: string; className?: string }) {
-  const upright = game === "pong";
+  // Like the phone in the hand: the games in the look of the console have it upright, in the colour of the first player.
+  // SlitherPlay, PolarBash and WormBlitz need both thumbs: there it lies on its side.
+  const ours = groundOf(game) !== undefined, upright = ours && !["snake", "polarbash", "worms"].includes(game);
   return <svg viewBox="0 0 400 236" className={`${styles.picture} ${className ?? ""}`} aria-hidden>
     <defs><clipPath id="thumbs"><path d="M0 0H400V236H0z" /></clipPath></defs>
-    <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill="#0c0a14" stroke="var(--np-ink)" strokeWidth="6" />
-    <rect x={upright ? 144 : 22} y={upright ? 16 : 20} width={upright ? 112 : 356} height={upright ? 204 : 168} rx="20" fill="color-mix(in srgb, var(--gc) 16%, #0a0912)" />
+    <rect x={upright ? 134 : 6} y={upright ? 4 : 6} width={upright ? 132 : 388} height={upright ? 228 : 196} rx={upright ? 28 : 34} fill={ours ? "var(--np-ink)" : "#0c0a14"} stroke="var(--np-ink)" strokeWidth="6" />
+    <rect x={upright ? 144 : 22} y={upright ? 16 : 20} width={upright ? 112 : 356} height={upright ? 204 : 168} rx={upright ? 16 : 20} fill={ours ? "#ff5a5f" : "color-mix(in srgb, var(--gc) 16%, #0a0912)"} />
     <g clipPath="url(#thumbs)">{PADS[game]?.()}</g>
   </svg>;
 }

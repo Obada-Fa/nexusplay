@@ -4,7 +4,7 @@ The approved full-body concept is preserved in `assets/polar/approved-concept.pn
 The implemented character is a set of illustrated sprites derived from that concept,
 not a rigged 3D mesh or a pixel-identical extraction. It keeps the white fur, expressive
 face, navy quilted saddle and gold trim. The scarf is recoloured live to each
-player's team colour, alongside the arena rings, name tags and HUD colors.
+player's team colour, like the disc the bear stands on, its bar and the dot beside its name.
 
 ## Assets and reproduction
 

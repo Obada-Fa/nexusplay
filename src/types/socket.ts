@@ -1,4 +1,5 @@
 // src/types/socket.ts — Shared event & data types for NexusPlay
+import type { RouletteClientEvents, RouletteServerEvents } from "../lib/roulette/types";
 
 export interface Player {
   id: string;
@@ -46,7 +47,7 @@ export type SongOffer = { ok: true; id: string; ticket: string } | { ok: false; 
 export interface SongState { state: "offered" | "sending" | "waiting" | "done" | "join"; why?: string; text?: string }
 export interface SongReady { id: string; key: string; from: string; name: string; size: number; modified: number }
 
-export interface ClientToServerEvents {
+export interface ClientToServerEvents extends RouletteClientEvents {
   // Music from a phone to the TV (src/lib/songs/relay.js). The file itself goes over HTTP.
   song_offer: (payload: { roomCode: string; name: string; size: number; modified: number }, ack: (answer: SongOffer) => void) => void;
   song_status: (payload: { id: string }, ack: (state: SongState) => void) => void;
@@ -67,6 +68,7 @@ export interface ClientToServerEvents {
   ghost_status: (payload: GhostStatus) => void;
   ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
+  kart_status: (payload: KartStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   dots_input: (payload: { roomCode: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -114,7 +116,10 @@ export interface ClientToServerEvents {
   game_started: (payload: { gameIndex: number; gameName: string; rules?: boolean }) => void;
 
   // Pong paddle movement (controller → host)
+  kart_input: (payload: { roomCode: string; steer: number; brake: boolean }) => void;
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
+  /** Main remote, in PongArena: draw the court in the other look. */
+  pong_look: (payload: { roomCode: string }) => void;
 
   // Host tells server the game ended (back to gallery)
   game_ended: (payload: { roomCode: string }) => void;
@@ -124,7 +129,7 @@ export interface ClientToServerEvents {
 }
 
 // ─── Server → Client events ───────────────────────────────────────────────────
-export interface ServerToClientEvents {
+export interface ServerToClientEvents extends RouletteServerEvents {
   song_incoming: (payload: { id: string; from: string }) => void;
   song_ready: (payload: SongReady) => void;
   /** complete: it had already arrived whole. */
@@ -137,6 +142,7 @@ export interface ServerToClientEvents {
   ghost_status: (payload: GhostStatus) => void;
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
+  kart_status: (payload: KartStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   player_dots_input: (payload: { playerId: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -186,7 +192,9 @@ export interface ServerToClientEvents {
   player_died: (payload: { score: number }) => void; // Tell phone they died
 
   // Pong paddle movement relayed (server → host)
+  player_kart_input: (payload: { playerId: string; steer: number; brake: boolean }) => void;
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
+  player_pong_look: (payload: Record<string, never>) => void;
 
   // Game ended (server → all players)
   game_ended: () => void;
@@ -245,6 +253,8 @@ export interface PongStatus {
   queue: number; waiting: number; gamesToGo: number;
   /** After a game: seconds until the next one starts by itself (0 if it waits for Rematch) and what you do in it. */
   nextIn: number; next: "stay" | "in" | "out" | null;
+  /** Not on the TV: the names in the queue, next one first, and whether another one of three plays alone after this game. A TV with an older version doesn't send them. */
+  line?: string[]; turns?: boolean;
 }
 
 export interface DashStatus {
@@ -321,7 +331,7 @@ export type WormsAction =
   | { kind: "weapon"; id: string }
   | { kind: "fuse"; value: number }
   | { kind: "ready" }
-  | { kind: "lobby"; what: "theme" | "worms" | "time" | "cpus"; dir: 1 | -1 };
+  | { kind: "lobby"; what: "theme" | "length" | "worms" | "time" | "cpus"; dir: 1 | -1 };
 
 // ─── Ghost House ────────────────────────────────────────────────────────────
 
@@ -330,6 +340,9 @@ export type GhostAction = import("@/lib/ghost/engine").GhostInput;
 
 // ─── Snake with square blocks ───────────────────────────────────────────────
 export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
+
+// ─── PackDrift ──────────────────────────────────────────────────────────────
+export type KartStatus = import("@/lib/kart/engine").KartStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────
 export type DotsStatus = import("@/lib/dots/engine").DotsStatus;
