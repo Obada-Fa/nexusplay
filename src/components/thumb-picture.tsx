@@ -15,11 +15,11 @@ function Stick() {
   return <><circle cx="104" cy="104" r="50" fill="#ffffff14" stroke="#ffffff50" strokeWidth="3" />
     <g className={styles.steer}><circle cx="104" cy="104" r="20" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={104} y={108} from="left" className="" /></g></>;
 }
-/** Stick and button as the phone shows them, the button dark while it is held. */
+/** The two halves as the phone shows them (halves.tsx), the right one dark while it is held. */
 function Pair({ label, size }: { label: string; size: number }) {
   return <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
     <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
-    <g className={styles.box}><circle cx="296" cy="104" r="42" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{label}</text></g>
+    <g className={styles.half}><path d="M200 20H358a20 20 0 0 1 20 20V168a20 20 0 0 1 -20 20H200z" fill="transparent" /><path d="M200 20V188" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="64" textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{label}</text></g>
     <Thumb x={300} y={124} from="right" className={styles.tap} /></>;
 }
 
@@ -33,10 +33,10 @@ const PADS: Record<string, () => React.ReactNode> = {
     <text x="296" y="92" textAnchor="middle" dominantBaseline="central" fontSize="28" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Fire</text>
     <Thumb x={148} y={112} from="left" className={styles.tap} /><Thumb x={300} y={124} from="right" className={styles.hold} /></>,
   // The two buttons are above each other, up on top, and one thumb goes between them.
-  pong: () => <>{([[42, 0], [130, 180]] as const).map(([y, turn]) => <g key={turn} className={turn ? styles.lower : styles.upper}><rect x="153" y={y} width="94" height="76" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><path d={UP} transform={`translate(200 ${y + (turn ? 36 : 40)}) rotate(${turn}) scale(1.4)`} fill="var(--np-ink)" /></g>)}
+  pong: () => <>{([[24, 0], [120, 180]] as const).map(([y, turn]) => <g key={turn} className={turn ? styles.lower : styles.upper}><rect x="153" y={y} width="94" height="90" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><path d={UP} transform={`translate(200 ${y + (turn ? 43 : 47)}) rotate(${turn}) scale(1.4)`} fill="var(--np-ink)" /></g>)}
     <Thumb x={222} y={92} from="right" className={styles.between} /></>,
-  dash: () => <><g className={styles.box}><rect x="153" y="82" width="94" height="126" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="200" y="118" textAnchor="middle" dominantBaseline="central" fontSize="36" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Tap</text></g>
-    <text x="200" y="50" textAnchor="middle" dominantBaseline="central" fontSize="44" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">12</text><Thumb x={222} y={156} from="right" className={styles.tap} /></>,
+  dash: () => <><g className={styles.box}><rect x="153" y="26" width="94" height="184" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" /><text x="200" y="100" textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">Jump</text></g>
+    <Thumb x={222} y={156} from="right" className={styles.tap} /></>,
   tower: () => <>
     <g transform="translate(236 92)"><circle r="30" fill="none" stroke="#ffffff50" strokeWidth="3" strokeDasharray="5 8" /><circle r="7" fill="#fff" /><path d="M0 0 L62 -34" stroke="var(--gc)" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" /></g>
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,

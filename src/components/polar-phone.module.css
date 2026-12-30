@@ -1,18 +1,5 @@
-/* PolarBash's phone in the look of the console (look/look.css). Stick and button lie and measure as they always did; what stands above them never moves them. */
+/* PolarBash's phone in the look of the console (look/look.css). While playing it is only the two halves (halves.module.css). */
 .pad.pad { position: relative; display: block; padding: 0; }
-.controls { position: absolute; inset: auto 16px 64.5px; max-width: 420px; margin: 0 auto; display: flex; align-items: flex-end; justify-content: space-between; }
-.stick, .ram, .knob { box-sizing: border-box; flex: none; border-radius: 50%; touch-action: none; }
-.stick { width: 156px; height: 156px; display: flex; align-items: center; justify-content: center; border: 6px solid var(--np-ink); background: var(--np-paper); }
-.knob { width: 64px; height: 64px; background: var(--np-ink); pointer-events: none; transition: transform 75ms cubic-bezier(.4, 0, .2, 1); }
-.ram { width: 112px; height: 112px; padding: 0; border: 6px solid var(--np-ink); background: var(--np-paper); color: var(--np-ink); font: inherit; font-size: 30px; }
-.ram[data-can="false"] { background: var(--np-off); } .ram[data-held="true"] { background: var(--np-ink); color: var(--np-paper); }
-
-.info { position: absolute; inset: 0 24px calc(64.5px + 156px + 12px); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; overflow: hidden; }
-.info > * { flex: none; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
-.wins { display: flex; gap: 10px; } .wins i { box-sizing: border-box; width: 26px; height: 26px; border: 4px solid var(--np-ink); border-radius: 50%; } .wins i[data-won="true"] { background: var(--np-ink); }
-.head { font-size: 38px; line-height: 1.1; } .head[data-short="true"] { font-size: 96px; line-height: 1; } .round { font-size: 24px; }
-.meter { box-sizing: border-box; width: min(100%, 240px); height: 30px; margin-top: 8px; padding: 4px; border: 5px solid var(--np-ink); background: var(--np-paper); }
-.meter i { display: block; height: 100%; background: var(--np-ink); transition: width .1s linear; } .meter i[data-weak="true"] { background: var(--np-hot); }
 .long { max-width: 460px; }
 
 /* Before a match, on every phone but the main remote. */
@@ -24,22 +11,12 @@
 .kinds [aria-pressed="true"] { background: var(--np-ink); color: var(--np-paper); }
 .setup .ready { border-width: 6px; } .setup .ready[aria-pressed="true"] { background: var(--np-ink); color: var(--np-paper); }
 
-/* Narrow phones: the words that used to stand here took two lines. */
-@media (orientation: portrait) and (max-width: 380px) { .controls { bottom: 81px; } .info { bottom: calc(81px + 156px + 8px); } }
 @media (orientation: portrait) and (max-height: 620px) {
-  .info { gap: 4px; } .head { font-size: 30px; } .head[data-short="true"] { font-size: 72px; }
   .setup { gap: 8px; } .setup h2 { font-size: 30px; } .setup .ready { min-height: 60px; } .kinds { gap: 8px; } .kinds button { min-height: 88px; padding: 4px; } .kinds b { font-size: 18px; }
 }
-/* Sideways: a thumb on each side, the words between them. */
-@media (orientation: landscape) {
-  .controls { inset: calc(50% + 26.8px - 78px) 16px auto; max-width: none; align-items: center; } .controls > * { pointer-events: auto; } .controls { pointer-events: none; }
-  .info { inset: 0 140px 0 184px; }
-}
 @media (orientation: landscape) and (max-height: 540px) {
-  .controls { left: 56px; right: 56px; } .info { inset: 0 184px 0 224px; }
   .setup { gap: 8px 24px; padding-top: 4px; } .setup h2 { font-size: 28px; } .setup .kinds { grid-template-columns: repeat(4, 1fr); width: 100%; max-width: 760px; } .kinds button { min-height: 92px; } .kinds b { font-size: 18px; } .setup .ready { min-height: 60px; }
 }
 @media (orientation: landscape) and (max-height: 340px) {
-  .controls { top: calc(50% + 28.5px - 78px); } .info { gap: 3px; font-size: 18px; } .head { font-size: 28px; } .head[data-short="true"] { font-size: 64px; } .round { font-size: 20px; }
   .kinds { gap: 6px; } .kinds button { min-height: 84px; padding: 2px; } .kinds b { font-size: 16px; } .kinds span { font-size: 14px; } .setup .ready { min-height: 52px; font-size: 22px; } .stage button { width: 44px; height: 44px; }
 }

@@ -31,7 +31,6 @@ import { Suspense } from "react";
 // ─── Controller Router ──────────────────────────────────────────────────────
 function Controller({ player, roomCode, initialGame, galleryIndex, lead, interrupted }: { interrupted: string; player: Player; roomCode: string; initialGame: string; galleryIndex: number; lead: string | null }) {
   const [dead, setDead] = useState(false);
-  const [finalScore, setFinalScore] = useState(0);
   const [gameActive, setGameActive] = useState(Boolean(initialGame));
   const [gameName, setGameName] = useState(initialGame);
   const [snakeStatus, setSnakeStatus] = useState<SlitherStatus | null>(null);
@@ -47,25 +46,22 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
     const onGameStarted = ({ gameName: gn }: { gameName: string }) => {
       setGameActive(true);
       setDead(false);
-      setFinalScore(0);
       setGameName(gn);
 
     };
 
-    const onDied = ({ score }: { score: number }) => {
-      setFinalScore(score);
+    const onDied = () => {
       setDead(true);
     };
 
     const onGameEnded = () => {
       setGameActive(false);
       setDead(false);
-      setFinalScore(0);
 
     };
 
     const onSnakeStatus = (data: SlitherStatus) => {
-      setSnakeStatus(data); setDead(data.dead); setFinalScore(data.score);
+      setSnakeStatus(data); setDead(data.dead);
     };
     socket.on("slither_status", onSnakeStatus);
     socket.on("polar_status", setPolarStatus);
@@ -129,7 +125,7 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
   }
 
   // ── SlitherPlay ───────────────────────────────────────────────────────
-  return <SlitherPhone player={player} roomCode={roomCode} status={snakeStatus} dead={dead} points={finalScore} main={!lead} />;
+  return <SlitherPhone player={player} roomCode={roomCode} status={snakeStatus} dead={dead} main={!lead} />;
 }
 
 // ─── Join Form ──────────────────────────────────────────────────────────────

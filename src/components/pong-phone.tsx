@@ -14,29 +14,16 @@ export function PaddleController({ player, roomCode, status }: { player: Player;
     {status.next === "in" ? <><h2 className={styles.wide}>You&apos;re up!</h2><p className={styles.huge}>{status.nextIn}</p><p>Get your thumbs ready.</p></>
       : <><h2 className={styles.wide}>{gamesText(status.gamesToGo)}</h2>
         {line.length > 0 && <ol className={styles.line} aria-label="Waiting">{line.map((name, i) => <li key={i} aria-current={i === status.queue - 1 || undefined}>{i + 1}. {name}</li>)}</ol>}</>}
-    <p>{status.winner ? `${status.winner} won this game.` : `${status.playing}, first to ${status.target}`}</p>
   </div>;
   if (status?.phase === "over") return <div className={styles.page} {...paint}>
-    <h2 className={styles.wide}>{status.won ? (status.partner ? `You and ${status.partner} win!` : "You win!") : `${status.winner} ${status.winner?.includes(" & ") ? "win" : "wins"}!`}</h2>
-    <p className={styles.huge}>{status.score} – {status.rivalScore}</p>
-    {status.next ? <><p>{status.next === "stay" ? "You stay on court." : "You go to the back of the queue."}<br />Next game in {status.nextIn}</p><p>Waiting: {line.join(", ")}</p></>
+    <h2 className={styles.wide}>Game over</h2>
+    {status.next ? <><p>{status.next === "stay" ? "You stay on court." : "You go to the back of the queue."}<br />Next game in {status.nextIn}</p></>
       : <><button className={styles.again} disabled={!status.canRematch} onClick={() => getSocket().emit("respawn_request", { roomCode })}>Rematch</button>
         {status.turns && <p>Somebody else plays alone next.</p>}</>}
   </div>;
 
-  const half = status?.spot ? `, ${status.spot} half` : "";
-  return <div className={styles.pad} {...paint}>
-    <div className={styles.info}>
-      <p className={styles.name}>{player.name}</p>
-      {status ? <>
-        <p className={styles.score}>{status.score} – {status.rivalScore}</p>
-        <p>First to {status.target}{line.length > 0 && `, ${line.length} waiting`}</p>
-        <p>{status.side === "left" ? "Left" : "Right"}{half}{status.partner && `, with ${status.partner}`}</p>
-        <p>{status.solo ? "Alone: longer, quicker paddle" : `Against ${status.rival}`}</p>
-      </> : <p>Waiting for the TV…</p>}
-    </div>
-    <PaddleButtons roomCode={roomCode} />
-  </div>;
+  // On court only the two buttons: score and names are on the TV.
+  return <div className={styles.pad} {...paint}><PaddleButtons roomCode={roomCode} /></div>;
 }
 
 /** In the bar of the main remote: the TV shows at once what it does. */

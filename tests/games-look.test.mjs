@@ -220,9 +220,11 @@ test('server: only the main remote changes the look, only in PongArena, and not 
 test("the phones of the games in the console's look are the player's colour, with nothing of the old dark look left", () => {
   const read = name => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
   for (const name of ['dash-phone.tsx', 'pong-phone.tsx', 'rhythm-phone.tsx', 'slither-phone.tsx', 'worms-phone.tsx', 'polar-phone.tsx']) { assert.match(read(name), /"data-paint": true, style: \{ background: (status\?\.color \?\? )?player\.color \}/, name); assert.doesNotMatch(read(name), /#[0-9a-f]{3,6}\b|boxShadow|gradient/i, name); }
-  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'slither-results.module.css', 'worms-phone.module.css', 'worms-tv.module.css', 'polar-phone.module.css', 'polar-tv.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
+  for (const name of ['paint-phone.module.css', 'rhythm-phone.module.css', 'rhythm-host.module.css', 'add-music.module.css', 'slither-phone.module.css', 'halves.module.css', 'slither-results.module.css', 'worms-phone.module.css', 'worms-tv.module.css', 'polar-phone.module.css', 'polar-tv.module.css']) assert.doesNotMatch(read(name), /#[0-9a-f]{3,8}\b|gradient|shadow|blur/i, name);
   // SlitherPlay: only the main remote can end the game, so only it has the button.
   assert.match(read('slither-phone.tsx'), /\{main && <button className=\{styles\.lobby\} onClick=\{\(\) => getSocket\(\)\.emit\("gallery_back"/);
+  // Playing, the phone is only a controller: everything else is on the TV.
+  for (const name of ['slither-phone.tsx', 'polar-phone.tsx', 'pong-phone.tsx', 'dash-phone.tsx']) assert.doesNotMatch(read(name), /status\??\.(score|rivalScore|kills|remaining|boost|players|wins|stamina|clock|best|round|table)\b/, name);
   // DashZone: the whole phone jumps, the moment a finger comes down.
   assert.match(read('dash-phone.tsx'), /styles\.jump\}`\} \{\.\.\.paint\} onPointerDown=\{jump\}/);
 });

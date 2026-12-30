@@ -20,6 +20,8 @@
 .box :is(rect, circle) { animation: boxed 1.3s linear infinite; } .box text { animation: word 1.3s linear infinite; }
 @keyframes boxed { 0%, 42%, 60%, 100% { fill: var(--np-paper); } 45%, 57% { fill: var(--np-ink); } }
 @keyframes word { 0%, 42%, 60%, 100% { fill: var(--np-ink); } 45%, 57% { fill: var(--np-paper); } }
+.half path:first-child { animation: halved 1.3s linear infinite; } .half text { animation: word 1.3s linear infinite; }
+@keyframes halved { 0%, 42%, 60%, 100% { fill: transparent; } 45%, 57% { fill: var(--np-ink); } }
 .ways { animation: ways 3.6s ease-in-out infinite; }
 @keyframes ways { 0%, 6% { transform: translate(24px, 0); } 16%, 26% { transform: translate(-28px, 0); } 36%, 40% { transform: translate(0, 26px); } 50%, 60% { transform: translate(0, -30px); } 70%, 74% { transform: translate(-24px, 0); } 84%, 92% { transform: translate(28px, 0); } 100% { transform: translate(24px, 0); } }
 .way-left { animation: way 3.6s steps(1, end) infinite; } .way-up { animation: way 3.6s steps(1, end) -2.4s infinite; } .way-right { animation: way 3.6s steps(1, end) -1.2s infinite; }
