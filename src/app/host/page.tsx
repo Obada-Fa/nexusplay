@@ -158,7 +158,8 @@ export default function HostPage() {
   const [night, setNight] = useState<NightView | null>(null);
   const showNight = useCallback(() => {
     const flow = nightRef.current, at = performance.now();
-    setNight({ ...flow.view([...playersRef.current.keys()], at), at, index: flow.index, playing: flow.playing() });
+    const who = [...playersRef.current.values()].map(({ id, name, color }) => ({ id, name, color, here: !awayRef.current.has(id) }));
+    setNight({ ...flow.view(who.map(w => w.id), at), at, index: flow.index, playing: flow.playing(), who });
   }, []);
   const showScore = useCallback(() => {
     const { evening } = nightRef.current;

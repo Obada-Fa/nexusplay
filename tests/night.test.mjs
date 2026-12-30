@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import ts from 'typescript';
 registerHooks({
-  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/lib/') && /^\.\.?\//.test(id) && !/\.(ts|js)$/.test(id) ? `${id}.ts` : id, ctx),
-  load: (url, ctx, next) => !url.includes('/src/lib/') || url.endsWith('.js') ? next(url, ctx) : { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText },
+  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/l') && /^\.\.?\//.test(id) && !/\.(ts|js)$/.test(id) ? `${id}.ts` : id, ctx),
+  load: (url, ctx, next) => !url.includes('/src/l') || url.endsWith('.js') ? next(url, ctx) : { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText },
 });
 const { Betting, earnings, inLine, NIGHT, payout, pays, seatsOf, totalOf } = await import('../src/lib/night.ts');
 const { Evening } = await import('../src/lib/evening.ts');
@@ -120,4 +120,11 @@ test('one game of the night on the TV: bets, who backs whom, the game, its resul
   flow.open(4, 'worms', people, none, 0); assert.deepEqual(flow.playing(), ['e', 'a', 'b', 'c'], 'whoever sat out is first'); assert.ok(flow.view(all, 0).round > first.round, 'an old bet can not end up here'); assert.equal(flow.bet('d', { round: first.round, on: 'e', own: 0, done: true }), false);
   assert.ok(flow.bet('d', { round: flow.view(all, 0).round, on: 'e', own: 5, done: true })); flow.skip(1000); flow.skip(2000); flow.lobby(3000); assert.deepEqual([flow.phase, total(flow.evening).d, flow.settle('WormBlitz', solo('a'), 4000)], ['', 50, false], 'a stopped game costs nothing');
   flow.open(1, 'dash', people, none, 0); assert.equal(flow.playing(), null, 'everybody'); assert.equal(flow.skip(1000), 'start', 'no bets, nothing to show'); assert.equal(flow.settle('DashZone', solo('a', 'b'), 5000), true, 'and it still earns'); assert.equal(total(flow.evening).a, 95);
+});
+test('the words: signs, what a bet can do, and what a game changed for you', async () => {
+  const { signed, stakes, story, tokens } = await import('../src/look/night-words.ts'), bet = (outcome, own, net, name = 'Mia') => ({ name, own, net, outcome });
+  assert.deepEqual([signed(5), signed(-5), signed(0), tokens(1), tokens(0)], ['+5', '−5', '0', '1 token', '0 tokens']); assert.equal(stakes(3, 2), 'Right: +13. Wrong: −3.'); assert.equal(stakes(0, 3), 'Right: +15. Wrong: you lose nothing.');
+  assert.deepEqual(story(null, 'Bo'), ['You sat this one out, without a bet.']); assert.deepEqual(story({ earned: 15, place: 1, bet: bet('won', 5, 15, 'Bo') }, 'Bo'), ['1st place: +15.', 'Your bet on yourself was right: +15.']);
+  assert.deepEqual(story({ earned: 0, place: 0, bet: bet('lost', 3, -3) }, 'Bo'), ['Your bet on Mia was wrong: −3.']); assert.deepEqual(story({ earned: 0, place: 0, bet: bet('lost', 0, 0) }, 'Bo'), ['Your bet on Mia was wrong: it was a free one.']);
+  assert.deepEqual(story({ earned: 15, place: 1, bet: bet('back', 5, 0, 'Bo') }, 'Bo'), ['1st place: +15.', "Your bet on yourself doesn't count. You keep your tokens."]); assert.deepEqual(story({ earned: 0, place: 3, bet: null }, 'Bo'), ['3rd place: no tokens.']);
 });

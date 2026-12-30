@@ -44,7 +44,7 @@ export function earnings(sides: Side[]): Map<string, number> {
 export type Outcome = "won" | "lost" | "back";
 /** What a game changed for one person: earned by playing, and by the bet, if there was one. */
 export interface Change { earned: number; place: number; bet: null | { on: string; own: number; outcome: Outcome; net: number } }
-export const totalOf = (c: Change) => c.earned + (c.bet?.net ?? 0);
+export const totalOf = (c: { earned: number; bet: { net: number } | null }) => c.earned + (c.bet?.net ?? 0);
 
 /** Everybody who earned something or had a bet. Stakes are only taken here, so a game that is stopped costs nobody anything. */
 export function payout(sides: Side[], bets: ReadonlyMap<string, Taken>, rate: number): Map<string, Change> {

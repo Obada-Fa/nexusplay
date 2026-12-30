@@ -20,6 +20,8 @@ export class NightFlow {
   readonly evening: Evening;
   private betting: Betting | null = null;
   private rate = 2;
+  /** Who has a seat; null: everybody. */
+  private seated: string[] | null = null;
   private round = 0;
   private until = 0;
   private since = 0;
@@ -61,7 +63,7 @@ export class NightFlow {
     this.until = now; return this.tick(now);
   }
   private close(now: number): NightStep {
-    const { bets, order } = this.betting!.close(); this.taken = bets; this.order = order; this.betting = null; this.since = now;
+    this.seated = this.playing(); const { bets, order } = this.betting!.close(); this.taken = bets; this.order = order; this.betting = null; this.since = now;
     if (!bets.size) { this.phase = ""; return "start"; }
     this.phase = "reveal"; this.until = now + NIGHT.reveal * 1000; return "changed";
   }
@@ -81,7 +83,7 @@ export class NightFlow {
     this.phase = "payout"; this.since = now; this.until = now + NIGHT.payout * 1000;
   }
   /** Nobody loses anything: stakes are only taken by `settle`. */
-  clear() { this.phase = ""; this.betting = null; this.taken = new Map(); this.changes = new Map(); this.order = []; }
+  clear() { this.phase = ""; this.betting = null; this.taken = new Map(); this.changes = new Map(); this.order = []; this.seated = null; }
 
   /** Everything the phones and the TV's own page need to know. */
   view(ids: string[], now: number): NightState {
@@ -99,6 +101,6 @@ export class NightFlow {
       }),
     };
   }
-  /** Who plays, as long as people bet on it. null: everybody. */
-  playing(): string[] | null { return this.betting ? seatsOf(this.betting.game) === Infinity ? null : this.betting.playing : null; }
+  /** Who gets a seat, until the game starts. null: everybody plays. */
+  playing(): string[] | null { return !this.betting ? this.seated : seatsOf(this.betting.game) === Infinity ? null : this.betting.playing; }
 }

@@ -14,7 +14,7 @@ import { message, type Happening } from "./status";
 import { HelpPanel, SoundPanel } from "./tv-panels";
 import { TvMenu } from "./tv-menu";
 import { countPlayers, Loudness, Message, Qr } from "./tv-parts";
-import { TvChoose, type NightView } from "./tv-night";
+import { TvBets, TvChoose, TvPayout, type NightView } from "./tv-night";
 import { TvScores } from "./tv-scores";
 import { TvStart } from "./tv-start";
 import styles from "./tv.module.css";
@@ -49,7 +49,8 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     else if (was.hidden !== board.hidden) setScores(!board.hidden); // the main remote's "Show it on the TV"
     else setScores(false); // a swipe goes on to the next game
   }
-  const view = night === "choose" ? "choose" : scores && !board.hidden ? "scores" : awake ? "menu" : "start";
+  const phase = night && night !== "choose" ? night.phase : "";
+  const view = night === "choose" ? "choose" : phase === "bets" || phase === "reveal" ? "bets" : phase === "payout" ? "payout" : scores && !board.hidden ? "scores" : awake ? "menu" : "start";
 
   const buttons = () => [...root.current?.querySelectorAll<HTMLElement>(panel ? "[role=dialog] :is(button, a)" : "[data-stop]") ?? []];
   const toMenu = () => { setAwake(true); setScores(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); };
@@ -61,6 +62,7 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     if (arrow) e.preventDefault(); else if (e.key !== "Enter" || at >= 0) return; // Enter on a button presses it
     if (panel) { if (arrow) all[around(Math.max(at, 0), at < 0 ? 0 : by, all.length)]?.focus(); return; }
     if (view === "choose") { if (arrow) all[at < 0 ? 0 : around(at, by, all.length)]?.focus(); return; }
+    if (view === "bets" || view === "payout") { if (!arrow && !e.repeat) onSkip(); return; }
     if (view === "scores") { if (!e.repeat) toMenu(); return; }
     if (at >= 0) { if (e.key === "ArrowUp") all[at].blur(); else if (e.key !== "ArrowDown") all[around(at, by, all.length)].focus(); return; }
     if (e.key === "ArrowDown") { all[0]?.focus(); return; }
@@ -86,15 +88,17 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
   return <div className={styles.home} ref={root}>
     {view === "menu" && <Backdrop games={games} index={index} />}
     <div className={styles.view} style={on} inert={panel !== ""} onClick={e => { if ((view === "start" || view === "scores") && !(e.target as Element).closest("button")) toMenu(); }}>
-      {view === "start" ? <TvStart link={join.link} roomCode={roomCode} /> : view === "choose" ? <TvChoose holder={holder} onMode={onMode} /> : view === "scores" ? <TvScores board={board} />
+      {view === "start" ? <TvStart link={join.link} roomCode={roomCode} /> : view === "choose" ? <TvChoose holder={holder} onMode={onMode} /> : view === "bets" ? <TvBets night={night as NightView} game={games[(night as NightView).index]} /> : view === "payout" ? <TvPayout night={night as NightView} />
+        : view === "scores" ? <TvScores board={board} />
         : <TvMenu games={games} index={index} holder={holder} reason={reason} onChoose={choose} onPlay={play} />}
       <div className={styles.foot}>
-        {view === "start" ? help : view !== "choose" && <>
+        {view === "start" ? help : (view === "menu" || view === "scores") && <>
           {!board.hidden && <button className={styles.button} data-stop="scores" key="scores" onClick={press(() => setScores(!scores))}>{scores ? "Games" : "Scores"}</button>}
           {view === "menu" && <button className={`${styles.button} ${styles.speaker}`} data-stop="sound" key="sound" aria-label="Sound" onClick={open("sound")}><Speaker off={sound.muted} /></button>}
         </>}
       </div>
       {(view === "menu" || view === "choose") && <div className={styles.join}><div><p><b>{roomCode}</b></p>{players > 0 && <p>{countPlayers(players)}</p>}{help}</div><Qr link={join.link} roomCode={roomCode} /></div>}
+      {view === "bets" && <div className={styles.join}><Qr link={join.link} roomCode={roomCode} /></div>}
     </div>
     {panel === "help" && <HelpPanel join={join} roomCode={roomCode} onClose={() => setPanel("")} />}
     {panel === "sound" && <SoundPanel sound={sound} turn={turn} onClose={() => setPanel("")} />}

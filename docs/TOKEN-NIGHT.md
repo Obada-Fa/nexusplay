@@ -68,7 +68,7 @@ ignore rematch requests, leave the game's own results up for about 4 s, then do 
 | `player_night_bet` | server to TV | The same with `playerId`. The TV checks the rules again. |
 | `night_skip` | main remote to server to TV | Start now. |
 | `host_night` | TV to server | Only from the room's TV. Whole state after each change, checked and cut to size; the server keeps it for phones that reload. |
-| `night_state` | server to one phone | Mode, phase (`choose`, `bets`, `payout` or none), round, game, `msLeft`, pays, whom this phone may back, its own bet, balance and result. |
+| `night_state` | server to one phone | Mode, phase (`choose`, `bets`, `reveal`: who backs whom, `over`: the game's own results, `payout`, or none), round, game, `msLeft`, pays, whom this phone may back, its own bet, balance and result. |
 
 Who has bet is visible on the TV at once; on whom only when the betting closes. Times are sent as `msLeft`, clocks are never compared.
 When the TV goes away the phase ends and nobody loses anything.
@@ -93,12 +93,14 @@ another session is changing them. Then merge that work into this branch and:
 
 1. Rules and tokens, with tests. 2. The choice at the start. 3. Betting and payout. 4. Roulette. One local commit per step.
 
-- [ ] Tests for every row of the rules table, saved data that was tampered with, and the messages (a stranger, a wrong round, too many taps).
-- [ ] The five games with four seats take the line-up the console gives them.
-- [ ] A simulated evening with 8 phones, headless, on private ports: PongArena, a game for everybody, a stopped game, a phone that drops while betting, a TV reload.
-- [ ] Just play is the same as before.
-- [ ] Look at the screens at 1920x1080, and phones upright and sideways.
-- [ ] `npm test`, `npm run lint`, `npm run build`.
+- [x] Tests for every row of the rules table, saved data that was tampered with, and the messages (a stranger, a wrong round, too many taps).
+- [x] The five games with four seats take the line-up the console gives them.
+- [x] A simulated evening with 8 phones, headless, on private ports: PongArena, a game for everybody, a stopped game, a phone that drops while betting, a TV reload.
+- [x] Just play is the same as before.
+- [x] Look at the screens at 1920x1080, and phones upright and sideways.
+- [x] `npm test`, `npm run lint`, `npm run build`.
+- [ ] Roulette with the same tokens (step 4), waiting for the roulette branch.
+- [ ] A headless run with tokens of the other games. Only PongArena, DashZone and a stopped WormBlitz were run; the rest go through the same `settle`, but nobody has watched them do it.
 - [ ] Real phones and the real TV: only the owner can do this.
 
 ## Where it stands
@@ -114,3 +116,8 @@ Update this after every finished step, so another session can go on from here.
   `src/app/host/page.tsx`, but its screens are step 3. Until roulette is done (step 4), SpinRoyale in a Token Night is played with its own chips and changes no tokens.
 - Testing by hand or headless: the page always looks for the game server on port 3001. If another Nexus Play runs there, a test page joins **that** one. Map the port in the test browser
   (`--host-resolver-rules="MAP night.localhost:3001 127.0.0.1:<own port>"`) and open `http://night.localhost:<page port>`.
+- 30 December 2026: **step 3 done**: betting, reveal, payout and standings on the TV (`tv-night.tsx`) and the phone (`phone-night.tsx`), wording in `src/look/night-words.ts`. Simulated headless with 8 phones: PongArena
+  with a phone that drops and comes back while betting, DashZone for everybody, a TV reload while betting, a stopped WormBlitz. Just play was run with 5 phones. Phones were simulated at 390x844, 844x390 and 320x568 among others.
+- 30 December 2026: **step 4 not started**: `claude/roulette-table-5885b3` has no commits of its own yet and `origin/main` doesn't have that work. Once it is merged: merge `origin/main` here and build the section "Roulette" above.
+  Until then SpinRoyale in a Token Night starts without bets, uses its own chips and changes no tokens.
+- When testing headless, run one simulated evening at a time and not next to the test suite: with two at once the waits run out.
