@@ -115,7 +115,7 @@
 
 /* Token Night */
 .modes { position: absolute; left: var(--np-edge); right: var(--np-edge); top: calc(310 * var(--np-u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(50 * var(--np-u)); }
-.modes button { height: calc(380 * var(--np-u)); padding: calc(44 * var(--np-u)) calc(40 * var(--np-u)); display: flex; flex-direction: column; gap: calc(26 * var(--np-u)); text-align: left; text-wrap: balance; background: var(--np-paper); border: var(--np-outline) solid var(--np-ink); }
+.modes button { height: calc(400 * var(--np-u)); padding: calc(36 * var(--np-u)) calc(40 * var(--np-u)); display: flex; flex-direction: column; gap: calc(22 * var(--np-u)); text-align: left; text-wrap: balance; background: var(--np-paper); border: var(--np-outline) solid var(--np-ink); }
 .modes button:focus-visible, .modes button:hover { outline: none; background: var(--np-tab); --cut: var(--np-tab); }
 .modes b { display: flex; align-items: center; gap: calc(24 * var(--np-u)); font-size: calc(104 * var(--np-u)); line-height: 1; white-space: nowrap; }
 .modes svg { flex: none; width: calc(100 * var(--np-u)); height: calc(100 * var(--np-u)); }
