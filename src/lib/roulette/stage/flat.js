@@ -9,13 +9,16 @@ export function createFlat(canvas) {
   const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); };
   const text = (t, x, y, size) => { g.fillStyle = "#fff"; g.font = `800 ${size}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, x, y); };
   const box = (cx, cz, w, h, c, t, size) => { const x = LX + cx * CELL * .8, y = LY + cz * CELL; g.fillStyle = c; g.fillRect(x, y, w * CELL * .8, h * CELL); g.strokeStyle = "#e9c46a"; g.lineWidth = 3; g.strokeRect(x, y, w * CELL * .8, h * CELL); text(t, x + w * CELL * .4, y + h * CELL / 2, size); };
-  let state = [0, true];
+  let state = [0, true], stale = true;
   return {
     quality() {}, dispose() {},
-    number(n) { spin = plan(n); },
-    table(who, _, golden) { players = who; gold = golden; },
-    update(t, bets) { state = [t, bets]; },
+    number(n) { spin = plan(n); stale = true; },
+    table(who, golden) { players = who; gold = golden; stale = true; },
+    update(t, bets) { stale ||= !bets && t !== state[0] || bets !== state[1]; state = [t, bets]; },
+    /** Only when something has changed; the wheel stands still while people bet. */
     render() {
+      if (!stale) return false;
+      stale = false;
       const [t] = state; g.fillStyle = "#0a4a36"; g.fillRect(0, 0, 1920, 1080); disc(4.4 * R, "#4a1509"); disc(3.7 * R, "#7a3014"); disc(2.62 * R, "#e9c46a");
       const turn = spin.wheel(t);
       ORDER.forEach((n, i) => { const a = turn + i * POCKET; g.fillStyle = CLOTH[colorOf(n)]; g.beginPath(); g.moveTo(X, Y); g.arc(X, Y, 2.58 * R, a - POCKET / 2, a + POCKET / 2); g.fill(); g.save(); g.translate(X + Math.cos(a) * 2.33 * R, Y + Math.sin(a) * 2.33 * R); g.rotate(a + Math.PI / 2); text(n, 0, 0, 26); g.restore(); });
@@ -27,6 +30,7 @@ export function createFlat(canvas) {
       [["Low", "#0c5c44"], ["Red", CLOTH.red], ["Black", CLOTH.black], ["High", "#0c5c44"]].forEach(([l, c], i) => box(1 + i * 3, 4, 3, 1, c, l, 40));
       const seen = new Map();
       for (const p of players) for (const { bet } of p.bets) { const [cx, cz] = field(bet), k = seen.get(bet) ?? 0; seen.set(bet, k + 1); g.fillStyle = p.color; g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc(LX + cx * CELL * .8 + (k % 4 - 1) * 22, LY + cz * CELL + 20 + Math.floor(k / 4) * 16, 15, 0, 7); g.fill(); g.stroke(); }
+      return true;
     },
   };
 }

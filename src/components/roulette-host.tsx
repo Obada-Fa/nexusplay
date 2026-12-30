@@ -13,7 +13,8 @@ import s from "./roulette-host.module.css";
 type Bets = { color: string; chips: number; bets: { bet: string; amount: number }[] }[];
 interface Stage {
   quality(width: number, height: number, effects: boolean): void; number(n: number): void; update(t: number, bets: boolean, time: number): void;
-  render(): void; dispose(): void; table(players: Bets, winners: string[], gold: number[]): void;
+  /** True when it drew: a picture in which nothing moves is not drawn again. */
+  render(): boolean; dispose(): void; table(players: Bets, gold: number[]): void;
 }
 /** 720p is enough for the 3D picture; the words above it stay sharp. A slow computer first loses the glow, then sharpness. */
 const LOOKS: Record<string, [number, number, boolean]> = { "1": [1280, 720, true], "0.75": [1280, 720, false], "0.55": [960, 540, false] };
@@ -58,18 +59,16 @@ export function RouletteHost({ roomCode, onRest, onFinish, onAgain }: { roomCode
     const frame = (ts: number) => {
       raf = requestAnimationFrame(frame); const now = latest.current; if (!stage || !now) { last = 0; return; }
       if (last && pace.frame(ts - last)) look();
-      last = ts;
       const st = now.state, left = Math.max(0, st.paused ? st.msLeft : st.msLeft - (performance.now() - now.at)) / 1000, bets = st.phase === "bets";
       const t = bets ? Math.min(20, 14 + (st.msTotal / 1000 - left)) : st.phase === "closed" ? -left : st.phase === "spin" ? TIMES.spin / 1000 - left : st.phase === "result" ? (TIMES.spin + st.msTotal) / 1000 - left : 14;
       if (st !== drawn) {
         drawn = st; const key = `${st.gameId}:${st.round}`, paid = st.phase === "result" || st.phase === "finished";
         if (st.number !== null && planned !== key) { planned = key; stage.number(st.number); }
-        const winners = paid ? st.players.filter(p => p.won > 0) : [];
-        stage.table(st.players.filter(p => !p.gone || p.bets.length).map(p => ({ color: p.color, chips: p.chips, bets: paid && !(p.won > 0) ? [] : st.phase === "finished" ? [] : p.bets })), winners.map(p => p.color), st.phase === "finished" ? [] : st.gold);
+        stage.table(st.players.filter(p => !p.gone || p.bets.length).map(p => ({ color: p.color, chips: p.chips, bets: paid && !(p.won > 0) ? [] : st.phase === "finished" ? [] : p.bets })), st.phase === "finished" ? [] : st.gold);
       }
       if (st.phase === "spin") { for (const c of CLACKS) if (heard < c && t >= c) sound.play("wall"); heard = t; } else heard = 99;
       const text = String(Math.ceil(left)); if (clock.current && clock.current.textContent !== text) clock.current.textContent = text;
-      stage.update(t, bets, ts / 1000); stage.render();
+      stage.update(t, bets, ts / 1000); last = stage.render() ? ts : 0; // only pictures that were drawn say how fast this computer is
     };
     void open(); raf = requestAnimationFrame(frame);
     return () => { gone = true; cancelAnimationFrame(raf); stage?.dispose(); };
