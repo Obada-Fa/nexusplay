@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions */
-// The wool map, moving. The ground is live thread, so it stays sharp when it turns; the karts are sewn once and then reused:
-// sewing them anew takes 62 ms a picture.
+// The wool map, moving. Everything is sewn once and then reused, the ground in squares: drawing its thread anew for every
+// picture took 21 ms on a fast graphics card, and sewing the karts 62 ms.
 import { KART, KARTS, VIEW } from "./engine.ts";
 import { BUTTONS, half, PLACES, road, TRACK, WIDE } from "./track.ts";
 import { at, ball, circle, ell, fill, flat, K, line, loft, look, mix, place, plain, reseed, rnd, rr, seg, sew, sewable, solid, st, stem, stitch, width, wool, write } from "./sew.js";
@@ -12,7 +12,11 @@ export function makeArt(calm=false){
 reseed(7);
 const FELT='#34444a',DARK='#212a2d',LINEN='#d8c9a4',SEAM='#f1e6cb',CLOTH={linen:LINEN,knit:'#c7a489',cord:'#a3ac8f',felt:'#9aa9ae'};
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
-// ── The world as thread, in squares, so only what is in the picture is drawn
+/** Drawn here and now. A plain canvas is only really drawn when it is first seen, and that is a jolt in the middle of a race. */
+const done=(w,h,f,o)=>{if(typeof OffscreenCanvas==='undefined'){const c=canvas(w,h);f(c.getContext('2d',o));return c}const c=new OffscreenCanvas(w,h);f(c.getContext('2d',o));return latest=c.transferToImageBitmap()};
+/** Waits until the graphics card has drawn it too; otherwise its queue runs on into the race. */
+let latest=null;const probe=canvas(1,1).getContext('2d',{willReadFrequently:true}),settle=()=>{if(latest){probe.drawImage(latest,0,0,1,1);probe.getImageData(0,0,1,1);latest=null}};
+// ── The world as thread, in squares
 const SQ=16,squares=new Map(),styles=[];
 const style=(layer,c,w,cap='butt')=>{styles.push({layer,c,w,cap});return styles.length-1};
 const thread=(st,x,y,X,Y)=>{const i=Math.floor((x+X)/2/SQ),j=Math.floor((y+Y)/2/SQ),k=i+','+j;let q=squares.get(k);if(!q)squares.set(k,q={x:(i+.5)*SQ,y:(j+.5)*SQ,p:[]});const p=q.p[st]||(q.p[st]=new Path2D());p.moveTo(x,y);p.lineTo(X,Y)};
@@ -35,35 +39,46 @@ const ring=grow=>{const p=new Path2D();p.addPath(loop(1,grow));p.addPath(loop(-1
  const t=style(4,'#cfc6ad',.5);for(const o of[-1,1])for(let s=PLACES.zip[0];s<=PLACES.zip[1];s+=.95){const h=half(s)*o,a=road(s,h-.45*o),b=road(s,h+.4*o);thread(t,a.x,a.y,b.x,b.y)}
  const gi=[style(4,'#7d8a86',1.2),style(4,SEAM,1.2)],w=2*WIDE/14;for(let i=0;i<14;i++)for(let j=0;j<3;j++){const o=-WIDE+(i+.5)*w,a=road(PLACES.start+j*.6-.3,o-w/2),b=road(PLACES.start+j*.6-.3,o+w/2);styles[gi[0]].w=styles[gi[1]].w=.6;thread(gi[(i+j)%2],a.x,a.y,b.x,b.y)}}
 const order=styles.map((s,i)=>i).sort((a,b)=>styles[a].layer-styles[b].layer);
+// Each square as a picture. FINE: pixels per unit, between the near and the far camera; EDGE: they overlap, so no seam shows.
+const FINE=48,EDGE=2,ground=new Map(),stroke=(g,near)=>{for(const[col,p]of patches){g.fillStyle=col;g.fill(p)}
+ let layer=0;for(const i of order){const s=styles[i];if(s.layer>=3&&layer<3){g.fillStyle=mix(FELT,'#1b1410',.25);g.fill(under,'evenodd');g.fillStyle=FELT;g.fill(felt,'evenodd')}layer=s.layer;g.strokeStyle=s.c;g.lineWidth=s.w;g.lineCap=s.cap;for(const q of near)if(q.p[i])g.stroke(q.p[i])}};
+const tile=(i,j)=>{const key=i+','+j;let c=ground.get(key);if(c)return c;const n=SQ*FINE+2*EDGE,near=[];
+ // A thread belongs to the square of its middle, so the neighbours reach in
+ for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const q=squares.get((i+a)+','+(j+b));if(q)near.push(q)}
+ c=done(n,n,g=>{g.setTransform(FINE,0,0,-FINE,EDGE-i*SQ*FINE,n-EDGE+j*SQ*FINE);stroke(g,near)},{alpha:false});ground.set(key,c);return c};
+/** The squares in the picture of camera c, and `more` units around it. */
+const inView=(c,more=0)=>{const u=Math.cos(c.h),v=Math.sin(c.h),r=SQ/2*(Math.abs(u)+Math.abs(v))+more,side=W/2/c.k+r,ahead=VIEW.midY/c.k/TILT+r,back=(VIEW.floor-VIEW.midY)/c.k/TILT+r,far=Math.hypot(side,back),out=[];
+ for(let i=Math.floor((c.x-far)/SQ);i<=(c.x+far)/SQ;i++)for(let j=Math.floor((c.y-far)/SQ);j<=(c.y+far)/SQ;j++){const a=(i+.5)*SQ-c.x,b=(j+.5)*SQ-c.y,f=a*v+b*u;if(Math.abs(a*u-b*v)<side&&f<ahead&&f>-back)out.push([i,j])}return out};
 // ── Things sewn once
 const KS=VIEW.near,TURNS=24,SIZE=290,AX=145,AY=155;
 const upright=()=>{look(P=>[AX+P[0]*KS,AY-(P[1]*TILT+P[2]*RISE)*KS,KS],P=>P[1]*RISE-P[2]*TILT)};
 const above=c=>{look(P=>[c+P[0]*KS,c-P[1]*KS,KS],P=>-P[2])};
-const sewn=(w,h,f)=>{const c=canvas(w,h);f(c.getContext('2d'));return c};
 const button=(c,r)=>[loft(ell(r,r),0,ell(r,r),.16,c,mix(c,'#2b2430',.4)),flat(at(ell(r*.74,r*.74),.165),mix(c,'#2b2430',.16),.1),...[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>flat(at(ell(r*.1,r*.1,x*r*.24,y*r*.24,14),.17),DARK,.3)),line([[-r*.24,-r*.24,.2],[r*.24,r*.24,.2]],r*.11,SEAM,.5),line([[r*.24,-r*.24,.2],[-r*.24,r*.24,.2]],r*.11,SEAM,.5)];
 const cyl=(x0,x1,r,c)=>solid([x0,x1].flatMap(x=>Array.from({length:22},(_,i)=>[x,r*Math.cos(i/22*6.2832),1.05+r*Math.sin(i/22*6.2832)])),c),reel=[cyl(-1.35,-1.05,1.05,'#b08a58'),cyl(-1.05,1.05,.86,'#5f8d86'),...[-.7,-.35,0,.35,.7].map(x=>line(Array.from({length:9},(_,i)=>[x,.87*Math.cos(i/8*3.14),1.05+.87*Math.sin(i/8*3.14)]),.06,'#3f6661',.5)),cyl(1.05,1.35,1.05,'#c79d66')];
+const need=new Map();for(let s=0;s<L;s+=2){const p=road(s,0);for(const q of inView({x:p.x,y:p.y,h:p.h,k:VIEW.far},2))need.set(q.join(),q)}
 const kartPics=Object.fromEntries(KARTS.map(id=>[id,[]])),jobs=[];let buttons,pinPic,reelPics=[],tag,mothPic;
-for(let t=0;t<TURNS;t++)for(const id of KARTS)jobs.push(()=>{upright();kartPics[id][t]=sewn(SIZE,SIZE,x=>sew(x,place(K[id](st),{x:0,y:0,h:t/TURNS*2*Math.PI,size:.95})))});
-jobs.push(()=>{above(100);buttons=BUTTONS.map(([,,r],i)=>sewn(200,200,x=>sew(x,button(i===1?'#8a6248':'#cdbf9f',r))))});
-jobs.push(()=>{upright();pinPic=sewn(SIZE,SIZE,x=>sew(x,[line([[0,0,0],[.04,0,1.0]],.14,'#c9ccc4'),ball(.05,0,1.35,KART.ball,'#efe6d0',.3)]));for(let t=0;t<12;t++)reelPics[t]=sewn(SIZE,SIZE,x=>sew(x,place(reel,{x:0,y:0,h:t/12*Math.PI})))});
-jobs.push(()=>{above(170);tag=sewn(340,340,x=>sew(x,[solid([...at(rr(1.5,2,.4),0),...at(rr(1.3,1.8,.4),.3)],'#a79c80'),flat(at(rr(.7,1.1,.25),.31),'#cfc6ad',.2),line([[0,.9,.3],[0,2.2,.1]],.42,'#a79c80',.1),line([[0,2.1,.1],[0,2.6,.1]],.8,'#cfc6ad',.2)]));
- mothPic=sewn(340,340,x=>{const P=(a,b)=>[120+a*42,190-b*42],hole=Array.from({length:40},(_,i)=>{const t=i/40*6.2832,r=1.5*(1+.13*Math.sin(t*3+1)+.09*Math.sin(t*7));return P(r*Math.cos(t),r*.85*Math.sin(t))});fill(x,hole,'#4a3a33');x.lineCap='round';for(let i=1;i<40;i+=4){const a=hole[i],c=P(0,0);seg(x,...a,a[0]+(c[0]-a[0])*.24,a[1]+(c[1]-a[1])*.22,4,'#b9c3c4')}for(const s of[-1,1])fill(x,[[0,.5],[.3*s,.62],[.95*s,-.55],[.7*s,-.85],[.1*s,-.6]].map(([a,b])=>P(a+2.35,b+.2)),s<0?'#8d7a63':'#a08c72');fill(x,[[-.16,.55],[.16,.55],[.13,-.5],[-.13,-.5]].map(([a,b])=>P(a+2.35,b+.2)),'#6d5b49');fill(x,circle(...P(2.35,.85),9),'#6d5b49');for(const s of[-1,1])seg(x,...P(2.35+.08*s,.95),...P(2.35+.42*s,1.45),3,'#6d5b49')})});
+for(let t=0;t<TURNS;t++)for(const id of KARTS)jobs.push(()=>{upright();kartPics[id][t]=done(SIZE,SIZE,x=>sew(x,place(K[id](st),{x:0,y:0,h:t/TURNS*2*Math.PI,size:.95})))});
+jobs.push(()=>{above(100);buttons=BUTTONS.map(([,,r],i)=>done(200,200,x=>sew(x,button(i===1?'#8a6248':'#cdbf9f',r))))});
+jobs.push(()=>{upright();pinPic=done(SIZE,SIZE,x=>sew(x,[line([[0,0,0],[.04,0,1.0]],.14,'#c9ccc4'),ball(.05,0,1.35,KART.ball,'#efe6d0',.3)]));for(let t=0;t<12;t++)reelPics[t]=done(SIZE,SIZE,x=>sew(x,place(reel,{x:0,y:0,h:t/12*Math.PI})))});
+jobs.push(()=>{above(170);tag=done(340,340,x=>sew(x,[solid([...at(rr(1.5,2,.4),0),...at(rr(1.3,1.8,.4),.3)],'#a79c80'),flat(at(rr(.7,1.1,.25),.31),'#cfc6ad',.2),line([[0,.9,.3],[0,2.2,.1]],.42,'#a79c80',.1),line([[0,2.1,.1],[0,2.6,.1]],.8,'#cfc6ad',.2)]));
+ mothPic=done(340,340,x=>{const P=(a,b)=>[120+a*42,190-b*42],hole=Array.from({length:40},(_,i)=>{const t=i/40*6.2832,r=1.5*(1+.13*Math.sin(t*3+1)+.09*Math.sin(t*7));return P(r*Math.cos(t),r*.85*Math.sin(t))});fill(x,hole,'#4a3a33');x.lineCap='round';for(let i=1;i<40;i+=4){const a=hole[i],c=P(0,0);seg(x,...a,a[0]+(c[0]-a[0])*.24,a[1]+(c[1]-a[1])*.22,4,'#b9c3c4')}for(const s of[-1,1])fill(x,[[0,.5],[.3*s,.62],[.95*s,-.55],[.7*s,-.85],[.1*s,-.6]].map(([a,b])=>P(a+2.35,b+.2)),s<0?'#8d7a63':'#a08c72');fill(x,[[-.16,.55],[.16,.55],[.13,-.5],[-.13,-.5]].map(([a,b])=>P(a+2.35,b+.2)),'#6d5b49');fill(x,circle(...P(2.35,.85),9),'#6d5b49');for(const s of[-1,1])seg(x,...P(2.35+.08*s,.95),...P(2.35+.42*s,1.45),3,'#6d5b49')})});
+for(const q of need.values())jobs.push(()=>{tile(...q)});
 // ── The hem: everybody's name, and the rounds they won
-const hem=canvas(W,H-VIEW.floor+10),cellOf=(n,over)=>(W-80-(over?290:0))/Math.max(4,n);let hemKey='';
+const hem=canvas(W,H-VIEW.floor+10),cellOf=(n,over)=>(W-80-(over?290:0))/Math.max(4,n);let hemKey='',cells=[];
 const names=(g,name,x,y,room,c)=>{let t=plain(name);if(!sewable(t)){g.fillStyle=c;g.textBaseline='top';for(let size=56;;size-=4){g.font=`800 ${size}px system-ui, sans-serif`;if(size<=48||g.measureText(name).width<=room)break}let cut=[...name];while(cut.length>1&&g.measureText(cut.join('')).width>room)cut.pop();g.fillText(cut.join(''),x,y-4);return}
  // Smaller, then narrower, and only then cut off
  let h=42;while(h>37&&width(t,h)>room)h--;while(t.length>1&&width(t,h)*.7>room)t=t.slice(0,-1).trimEnd();g.save();g.translate(x,y+(42-h)/2);g.scale(Math.min(1,room/width(t,h)),1);write(g,t,0,0,h,c,6.5);g.restore()};
-const drawHem=S=>{const seats=S.shown,over=S.phase==='over'&&S.people.length<KART.most,key=JSON.stringify([S.champion?.id,over,seats.map(s=>[s.id,s.name,s.kart,s.wins,s.away,S.racers.some(r=>r.seat===s&&!r.out)])]);if(key===hemKey)return;hemKey=key;reseed(99);const g=hem.getContext('2d'),cell=cellOf(seats.length,over); // the card with the QR code stands on the right after a match
- g.fillStyle=LINEN;g.fillRect(0,5,W,H);stem(g,[[-20,6],[W+20,6]],wool.dark,9,15);
- seats.forEach((s,i)=>{const X=62+i*cell,room=Math.min(330,cell-44),e=X+room,y=82,there=S.champion?S.champion===s:S.racers.some(r=>r.seat===s&&!r.out),soft=mix(LINEN,wool.dark,.45),c=WOOL[s.kart];names(g,s.cpu?s.kart:s.name,X,26,room,there&&!s.cpu?wool.dark:there?mix(LINEN,wool.dark,.75):soft);stitch(g,[[X-4,y],[e,y],[e,y+24],[X-4,y+24]],there?c:mix(c,LINEN,.55),0,4,20);
+/** Sewn anew only where something changed: all eight names take a laptop longer than one picture may. */
+const drawHem=S=>{const seats=S.shown,over=S.phase==='over'&&S.people.length<KART.most,g=hem.getContext('2d'),cell=cellOf(seats.length,over),key=seats.length+','+over; // the card with the QR code stands on the right after a match
+ if(key!==hemKey){hemKey=key;cells=[];reseed(99);g.fillStyle=LINEN;g.fillRect(0,5,W,H);stem(g,[[-20,6],[W+20,6]],wool.dark,9,15)}
+ seats.forEach((s,i)=>{const there=S.champion?S.champion===s:S.racers.some(r=>r.seat===s&&!r.out),own=[s.id,s.name,s.kart,s.wins,there].join();if(cells[i]===own)return;cells[i]=own;reseed(99+i*7);
+  const X=62+i*cell,room=Math.min(330,cell-44),e=X+room,y=82,soft=mix(LINEN,wool.dark,.45),c=WOOL[s.kart];g.fillStyle=LINEN;g.fillRect(X-16,18,cell,H);names(g,s.cpu?s.kart:s.name,X,26,room,there&&!s.cpu?wool.dark:there?mix(LINEN,wool.dark,.75):soft);stitch(g,[[X-4,y],[e,y],[e,y+24],[X-4,y+24]],there?c:mix(c,LINEN,.55),0,4,20);
   for(let j=0;j<KART.wins;j++){const cx=X+22+j*36,cy=y+12;if(j>=s.wins){fill(g,circle(cx,cy,4),there?wool.dark:soft);continue}for(const a of[-9,9]){g.lineCap='round';seg(g,cx+a,cy-8,cx-a,cy+8,5.5,wool.dark)}}})};
-const labels=new Map(),label=t=>{if(!labels.has(t)){reseed(31);labels.set(t,sewn(250,112,x=>{x.fillStyle='#efe4c8';x.fillRect(0,0,250,112);x.lineCap='round';for(const[a,b]of[[8,30],[220,242]])for(const v of[10,102])seg(x,a,v,b,v,6,wool.teal);write(x,t,(250-width(t,48))/2,32,48,wool.dark,7)}))}return labels.get(t)};
-const world=()=>{const c=aim,u=Math.cos(c.h),v=Math.sin(c.h),a=u*c.k,b=-v*TILT*c.k,d=-u*TILT*c.k,e=-v*c.k;ctx.setTransform(a,b,e,d,VIEW.midX-c.x*a-c.y*e,VIEW.midY-c.x*b-c.y*d)},screen=()=>ctx.setTransform(1,0,0,1,0,0);
+const labels=new Map(),label=t=>{if(!labels.has(t)){reseed(31);labels.set(t,done(250,112,x=>{x.fillStyle='#efe4c8';x.fillRect(0,0,250,112);x.lineCap='round';for(const[a,b]of[[8,30],[220,242]])for(const v of[10,102])seg(x,a,v,b,v,6,wool.teal);write(x,t,(250-width(t,48))/2,32,48,wool.dark,7)}))}return labels.get(t)};
+const world=()=>{const c=aim,u=Math.cos(c.h),v=Math.sin(c.h),a=u*c.k,b=-v*TILT*c.k,d=-u*TILT*c.k,e=-v*c.k;ctx.setTransform(a*Q,b*Q,e*Q,d*Q,(VIEW.midX-c.x*a-c.y*e)*Q,(VIEW.midY-c.x*b-c.y*d)*Q)},screen=()=>ctx.setTransform(Q,0,0,Q,0,0);
 const flatPic=(pic,x,y,h,k=1/KS)=>{ctx.save();ctx.translate(x,y);ctx.rotate(-h);ctx.scale(k,-k);ctx.drawImage(pic,-pic.width/2,-pic.height/2);ctx.restore()};
 const moth={x:-46,y:-19},slider=(()=>{const m=(PLACES.zip[0]+PLACES.zip[1])/2,p=road(m,-half(m)-1.6);return{...p,h:p.h-Math.PI/2}})();
-const paint=(S,{code,hint})=>{const c=S.cam;aim=c;world();for(const[col,p]of patches){ctx.fillStyle=col;ctx.fill(p)}
- const R=1000/c.k+SQ*.75,D=720/c.k/TILT+SQ*.75,u=Math.cos(c.h),v=Math.sin(c.h),seen=[...squares.values()].filter(q=>{const a=q.x-c.x,b=q.y-c.y;return Math.abs(a*u-b*v)<R&&Math.abs(a*v+b*u)<D});
- let layer=0;for(const i of order){const s=styles[i];if(s.layer>=3&&layer<3){ctx.fillStyle=mix(FELT,'#1b1410',.25);ctx.fill(under,'evenodd');ctx.fillStyle=FELT;ctx.fill(felt,'evenodd')}layer=s.layer;ctx.strokeStyle=s.c;ctx.lineWidth=s.w;ctx.lineCap=s.cap;for(const q of seen)if(q.p[i])ctx.stroke(q.p[i])}
+const paint=(S,{code,hint})=>{const c=S.cam;aim=c;world();const e=EDGE/FINE;for(const[i,j]of inView(c)){ctx.save();ctx.translate(i*SQ-e,(j+1)*SQ+e);ctx.scale(1/FINE,-1/FINE);ctx.drawImage(tile(i,j),0,0);ctx.restore()}
  flatPic(tag,slider.x,slider.y,slider.h);flatPic(mothPic,moth.x,moth.y,-.5,1/30);
  S.buttons.forEach((b,i)=>{ctx.fillStyle=DARK;ctx.beginPath();ctx.arc(b.x-Math.sin(c.h)*.18,b.y-Math.cos(c.h)*.18,b.r,0,7);ctx.fill();flatPic(buttons[i],b.x,b.y,b.h)});
  // Lint, where somebody is sliding or off the road
@@ -86,11 +101,11 @@ const paint=(S,{code,hint})=>{const c=S.cam;aim=c;world();for(const[col,p]of pat
  for(const k of S.racers)if(k.out){const t=(S.t-k.when)/1.1;if(t>=1)continue;const i=Math.max(0,S.shown.indexOf(k.seat)),X=62+i*cellOf(S.shown.length)+80,Y=VIEW.floor+100,[x,y]=k.last,at=u=>{const e=u*u*(3-2*u);return[x+(X-x)*e+Math.sin(u*17)*46*(1-u),y+(Y-y)*e-Math.sin(u*Math.PI)*90]},a=Math.max(0,t*1.5-.5),b=Math.min(1,t*1.5);ctx.strokeStyle=WOOL[k.seat.kart];ctx.lineWidth=11;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();for(let j=0;j<=26;j++){const p=at(a+(b-a)*j/26);j?ctx.lineTo(...p):ctx.moveTo(...p)}ctx.stroke()}
  drawHem(S);ctx.drawImage(hem,0,VIEW.floor-6);if(code)ctx.drawImage(label(code),1630,40);
  if(hint){ctx.lineCap=ctx.lineJoin='round';for(const s of[-1,1]){const x=960+s*760,y=800;for(const[w,col]of[[34,wool.dark],[18,SEAM]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x-s*55,y);ctx.lineTo(x+s*55,y);ctx.moveTo(x+s*15,y-42);ctx.lineTo(x+s*57,y);ctx.lineTo(x+s*15,y+42);ctx.stroke()}}}};
-let ctx=null,aim=null,puffs=[];const hits=new Map(),total=jobs.length;
+let ctx=null,aim=null,Q=1,puffs=[];const hits=new Map(),total=jobs.length;
 return{
- use(context){ctx=context},
+ use(context){ctx=context;Q=context.canvas.width/W},
  /** Sews for about `ms`, and says how far it is: 0 to 1. */
- work(ms){const until=performance.now()+ms;while(jobs.length&&performance.now()<until)jobs.shift()();return 1-jobs.length/total},
+ work(ms){const until=performance.now()+ms;while(jobs.length&&performance.now()<until)jobs.shift()();settle();return 1-jobs.length/total},
  /** One running stitch shows how far the sewing is. */
  waiting(f){screen();ctx.fillStyle=LINEN;ctx.fillRect(0,0,W,H);ctx.strokeStyle=wool.dark;ctx.lineWidth=12;ctx.lineCap='round';for(let i=0;i<24;i++)if(i/24<f){ctx.beginPath();ctx.moveTo(480+i*40,540);ctx.lineTo(502+i*40,540);ctx.stroke()}},
  fresh(){puffs=[];hits.clear();hemKey=''},

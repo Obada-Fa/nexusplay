@@ -5,6 +5,7 @@ import { getSocket } from "@/lib/socket";
 import type { Player } from "@/types/socket";
 import { KartEngine, KEYBOARD, type KartEvent } from "@/lib/kart/engine";
 import { makeArt } from "@/lib/kart/render";
+import { Pace } from "@/lib/kart/pace";
 import { sound } from "@/lib/sound/console";
 import { Finish, type Side } from "@/lib/evening";
 import { KART_RACE } from "@/lib/places";
@@ -24,7 +25,7 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d", { alpha: false }); if (!ctx) return;
-    const pictures = art ??= makeArt(window.matchMedia("(prefers-reduced-motion: reduce)").matches), game = new KartEngine(), finish = new Finish(), sock = getSocket();
+    const pictures = art ??= makeArt(window.matchMedia("(prefers-reduced-motion: reduce)").matches), game = new KartEngine(), finish = new Finish(), pace = new Pace(), sock = getSocket();
     for (const p of players.current.values()) game.addPlayer(p);
     for (const id of away.current) game.setAway(id, true);
     pictures.use(ctx); pictures.fresh();
@@ -47,6 +48,7 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       if (paused.current) { stopped = true; last = 0; return; }
       // A thumb may have come up during the pause; phones say again what they hold.
       if (stopped) { stopped = false; down.clear(); game.release(); }
+      if (last && pace.frame(ts - last)) { ctx.canvas.width = Math.round(1920 * pace.sharp); ctx.canvas.height = Math.round(1080 * pace.sharp); pictures.use(ctx); }
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts; acc += dt;
       while (acc >= 1 / 60 - 1e-4) { game.step(); acc -= 1 / 60; }
       const events = game.events; game.events = [];
@@ -70,7 +72,8 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       e.preventDefault(); if (e.repeat) return;
       if (e.type === "keydown") { down.add(what); steered = Boolean(game.seat(KEYBOARD)); } else down.delete(what);
       if (!game.seat(KEYBOARD)) game.addPlayer({ id: KEYBOARD, name: "You", color: "#F1F5F9" });
-      game.input(KEYBOARD, Number(down.has("right")) - Number(down.has("left")), down.has("brake"));
+      const left = down.has("left"), right = down.has("right"); // both arrows: back up, as on the phone
+      game.input(KEYBOARD, Number(right) - Number(left), (left && right) || down.has("brake"));
     };
     sock.on("player_joined", joined); sock.on("player_left", left); sock.on("player_away", gone); sock.on("player_back", back); sock.on("player_kart_input", steer); sock.on("player_respawn_request", again);
     window.addEventListener("keydown", key); window.addEventListener("keyup", key);

@@ -139,6 +139,21 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 | A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
 | A7 | StepMania and osu! arrow files. | not planned, see the design | L |
 
+## PackDrift
+
+Owner feedback from playing it, 30 December 2026. We take these one by one, and the owner says which is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| K1 | The computer karts win too much (noticed with the snail). | done, simulated players only: all computers were equally strong, and the one that won a round stayed in while the others changed. They now drive a little slower, and wait when they are far ahead of everybody who plays; the snail is the slowest. | S |
+| K2 | One press steers too far; it should be calmer. | done: a tap turns less than 9 degrees, holding builds up to the full turn. To be felt on real phones. | S |
+| K3 | Both arrows together: back up a little, to dodge somebody. | done, on phones and on the keyboard. | S |
+| K4 | Too few pictures a second on a friend's laptop. Comes before anything bigger. | done, still to be tried on that laptop: the ground is drawn once in squares (0.8 → 0.15 ms a picture on a fast graphics card), everything is ready before the start instead of when it is first seen, only the name that changed is sewn again, and a computer that is still too slow draws a smaller picture. | M |
+| K5 | The camera looks down too much from above. Tilt it back a little, so more of the road ahead and the karts' backs are seen. The owner had said so in the first planning chat already. Fine as it is until then. | open | M |
+| K6 | Choose your own car instead of getting the one of your colour. | open | M |
+| K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
+| K8 | Boxes on the track. | open; what is in them to be agreed | L |
+
 ## Questions for the owner
 
 1. Answered: sound is made in code. Still open: background music for the games without any.

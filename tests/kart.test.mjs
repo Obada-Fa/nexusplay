@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { half, heading, PINS, PLACES, road, TRACK, WIDE } from '../src/lib/kart/track.ts';
-import { KART, KartEngine, KARTS, KEYBOARD, startAt, VIEW } from '../src/lib/kart/engine.ts';
+import { KART, KartEngine, KARTS, KEYBOARD, startAt, thumb, VIEW } from '../src/lib/kart/engine.ts';
+import { Pace, SHARP } from '../src/lib/kart/pace.ts';
 import { KART_RACE } from '../src/lib/places.ts';
 
 const COLORS = ['#FF5A5F', '#3B9DFF', '#FFE14D', '#2ED573', '#B66DFF', '#FF9416', '#F1F5F9', '#FF8AC4'];
 const seeded = seed => { let r = seed; return () => (r = (r * 16807) % 2147483647) / 2147483647; };
 const party = (n, seed = 5) => { const g = new KartEngine(seeded(seed)); for (let i = 0; i < n; i++) g.addPlayer({ id: `p${i}`, name: `P${i}`, color: COLORS[i] }); return g; };
 /** People who drive like the computer. */
-const race = (g, seconds, each) => { for (let i = 0; i < seconds * 60; i++) { for (const p of g.people) { const k = g.racers.find(r => r.seat === p && !r.out); if (k) { const want = g.think(k); g.input(p.id, Math.abs(want.steer) > .25 ? want.steer : 0, want.brake); } } g.step(); if (each?.(g) === false) return; g.events = []; } };
+const race = (g, seconds, each) => { for (let i = 0; i < seconds * 60; i++) { for (const p of g.people) { const k = g.racers.find(r => r.seat === p && !r.out); if (k) { const want = g.think(k); g.input(p.id, Math.abs(want.steer) > .25 ? want.steer : 0, want.brake && Math.hypot(k.vx, k.vy) > 4); } } g.step(); if (each?.(g) === false) return; g.events = []; } };
 
 test('the road never touches itself and no corner is tighter than it is wide', () => {
   for (let s = 0; s < TRACK.total; s += 2) {
@@ -69,4 +70,34 @@ test('the keyboard gives way to the first phone, and input is only ever left, ri
   const g = new KartEngine(seeded(1)); assert.equal(g.phase, 'waiting'); g.step(); g.addPlayer({ id: KEYBOARD, name: 'You', color: COLORS[2] }); assert.equal(g.people.length, 1);
   g.addPlayer({ id: 'a', name: 'A', color: COLORS[0] }); assert.deepEqual(g.people.map(p => p.id), ['a']); assert.equal(g.phase, 'ready');
   g.input('a', 99, false); assert.equal(g.seat('a').steer, 1); g.input('a', NaN, false); assert.equal(g.seat('a').steer, 0); g.input('nobody', 1, false);
+});
+/** One kart alone on the straight, driven by `thumbs(second)`; far behind it a computer, so the round goes on. */
+const alone = (seconds, thumbs) => {
+  const g = party(1), k = g.racers.find(r => !r.seat.cpu), at = 120; g.phase = 'go'; g.racers = [k];
+  Object.assign(k, road(at, 0), { s: at, o: 0, vx: Math.sin(heading(at)) * KART.top, vy: Math.cos(heading(at)) * KART.top });
+  const seen = []; for (let i = 0; i < seconds * 60; i++) { const [steer, brake] = thumbs(i / 60); g.drive(k, Object.assign(k.seat, { steer, brake }), 1 / 60); seen.push({ h: k.h, s: k.s, speed: k.vx * Math.sin(k.h) + k.vy * Math.cos(k.h) }); }
+  return seen;
+};
+const degrees = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * 180 / Math.PI;
+test('a tap nudges, holding turns fully, letting go straightens at once', () => {
+  const turned = press => { const r = alone(1.2, t => [t < press ? 1 : 0, false]); return degrees(r[0].h, r.at(-1).h); };
+  assert.ok(turned(.1) > 2 && turned(.1) < 9, `tap: ${turned(.1)}`); assert.ok(turned(.5) > 45, `hold: ${turned(.5)}`);
+  let v = 0; for (let i = 0; i < 20; i++) v = thumb(v, 1, 1 / 60); assert.equal(v, 1); for (let i = 0; i < 7; i++) v = thumb(v, 0, 1 / 60); assert.equal(v, 0);
+  v = 1; for (let i = 0; i < 40; i++) { v = thumb(v, -1, 1 / 60); assert.ok(Math.abs(v) <= 1); } assert.equal(v, -1);
+});
+test('both sides at once: stop, then back up slowly and straight, and drive on afterwards', () => {
+  const r = alone(3, t => [0, t < 1.5]), low = Math.min(...r.map(x => x.speed)), far = Math.max(...r.slice(0, 90).map(x => x.s)), back = r[89].s;
+  assert.ok(Math.abs(low + KART.back) < .01, `backwards: ${low}`); assert.ok(r[40].speed < 0, 'soon'); assert.ok(far - back > 1.5 && far - back < 5, `back by ${far - back}`);
+  assert.ok(degrees(r[0].h, r[89].h) < .01); assert.ok(r.at(-1).speed > 8);
+});
+test('computers brake at the spool but never back up, and wait when they are far ahead of everybody who plays', () => {
+  const g = party(1), k = g.racers.find(r => r.seat.cpu); g.phase = 'go'; for (let i = 0; i < 120; i++) g.drive(k, { steer: 0, brake: true }, 1 / 60);
+  assert.ok(k.vx * Math.sin(k.h) + k.vy * Math.cos(k.h) > 3); g.best = k.s; assert.equal(g.easy(k), 1); g.best = k.s + 5; assert.equal(g.easy(k), 1); g.best = k.s - KART.wait; assert.ok(Math.abs(g.easy(k) - 1 + KART.easy) < 1e-9);
+});
+test('the picture gets smaller only where that helps', () => {
+  const run = (p, ms, n = 90) => { let changed = 0; for (let i = 0; i < n; i++) changed += p.frame(ms(p)); return changed; };
+  const good = new Pace(); run(good, () => 16.7, 900); assert.equal(good.sharp, 1);
+  const slow = new Pace(); run(slow, p => 40 * p.sharp ** 2, 900); assert.equal(slow.sharp, SHARP[1]);
+  const tv = new Pace(); run(tv, () => 33.3, 90); assert.equal(tv.sharp, SHARP[1]); run(tv, () => 33.3, 900); assert.equal(tv.sharp, 1, 'a screen with 30 pictures a second');
+  const away = new Pace(); run(away, () => 5000, 200); assert.equal(away.sharp, 1); // another tab
 });

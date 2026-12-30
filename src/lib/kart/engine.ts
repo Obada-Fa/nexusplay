@@ -7,7 +7,7 @@ const COLORS = ["#ff5a5f", "#3b9dff", "#ffe14d", "#2ed573", "#b66dff", "#ff9416"
 
 export const KART = {
   wins: 3, fill: 4, most: 8, firstReady: 3, ready: 1.6, rest: 2.6, again: 1.5, skip: 1.5,
-  top: 12, accel: 9, turn: 2.5, cloth: 5.2, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 17, row: 2.9, gone: 0.35,
+  top: 12, accel: 9, turn: 2.4, stop: 22, back: 3.4, tap: 0.25, press: 3.5, let: 10, cloth: 5.2, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 17, row: 2.9, gone: 0.35, pace: 0.92, easy: 0.5, wait: 10,
 };
 /** The picture, 1920 x 1080: the leader stands at midX, midY; the hem begins at floor. k: pixels per kart unit. */
 export const VIEW = { midX: 960, midY: 430, floor: 966, near: 56, far: 36, tilt: 0.8, rise: 0.6 };
@@ -27,6 +27,11 @@ export type Phase = "waiting" | "ready" | "go" | "won" | "over";
 export type KartEvent = { kind: "tick" | "go" | "round" | "match" } | { kind: "pin" | "land" | "spool" | "out"; id: string } | { kind: "bump"; id: string; other: string };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** A tap nudges, holding turns: pressing builds up, letting go straightens at once. */
+export function thumb(now: number, want: number, dt: number) {
+  if (!want || want * now < 0) return Math.abs(now) <= KART.let * dt ? 0 : now - Math.sign(now) * KART.let * dt;
+  return want * Math.min(1, Math.max(KART.tap, Math.abs(now) + KART.press * dt));
+}
 const LANES: Record<number, number[]> = { 1: [0], 2: [-1.5, 1.5], 3: [-2.3, 0, 2.3], 4: [-2.9, -1, 1, 2.9] };
 /** No round starts in the zip, among the pins or at the spool: it starts just before them. */
 const BUSY = [[PLACES.zip[0] - 2, PLACES.zip[1] + 8], [PLACES.pins[0] - 6, PLACES.pins[1] + 8], [PLACES.spool - 6, PLACES.spool + 8]];
@@ -50,7 +55,7 @@ export class KartEngine {
   cam = { x: 0, y: 0, h: 0, k: VIEW.near };
   private cpus = new Map<KartId, Seat>();
   private random: () => number;
-  private front = 0; private lastOut = 0; private rushing = false;
+  private front = 0; private best = 0; private lastOut = 0; private rushing = false;
 
   constructor(random: () => number = Math.random) { this.random = random; this.moveSpool(); this.lookAt(PLACES.start - 2); }
 
@@ -94,7 +99,7 @@ export class KartEngine {
     const grid = this.mixed(who);
     this.racers = grid.map((seat, i): Racer => {
       const row = i >> 2, inRow = Math.min(4, grid.length - row * 4), o = LANES[inRow][i % 4], s = s0 - row * KART.row, p = road(s, o);
-      return { seat, ...p, vx: 0, vy: 0, s, o, z: 0, vz: 0, air: 0, spin: 0, safe: 0, steer: 0, slip: 0, land: 0, off: false, out: false, gone: 0, when: 0, last: [0, 0], lane: o, care: 0.68 + this.random() * 0.3, pace: 0.93 + this.random() * 0.06, dodge: new Map() };
+      return { seat, ...p, vx: 0, vy: 0, s, o, z: 0, vz: 0, air: 0, spin: 0, safe: 0, steer: 0, slip: 0, land: 0, off: false, out: false, gone: 0, when: 0, last: [0, 0], lane: o, care: 0.68 + this.random() * 0.3, pace: KART.pace - (seat.kart === "snail" ? 0.02 : 0) + this.random() * 0.06, dodge: new Map() };
     });
     this.round++; this.phase = "ready"; this.clock = 0; this.wait = this.round === 1 ? KART.firstReady : KART.ready; this.winner = null; this.lookAt(s0);
   }
@@ -140,6 +145,8 @@ export class KartEngine {
     const m = half(k.s + ahead) - 0.95, p = road(k.s + ahead, clamp(o, -m, m));
     return { steer: clamp(wrap(Math.atan2(p.x - k.x, p.y - k.y) - k.h) * 2.4, -1, 1), brake };
   }
+  /** A computer in front of every person takes it easier, so the race stays one. */
+  private easy(k: Racer) { return 1 - KART.easy * clamp((k.s - this.best) / KART.wait, 0, 1); }
   private drive(k: Racer, inp: { steer: number; brake: boolean }, dt: number) {
     k.land = Math.max(0, k.land - dt); k.safe = Math.max(0, k.safe - dt);
     if (k.air > 0) {
@@ -148,12 +155,12 @@ export class KartEngine {
       this.follow(k); return;
     }
     const fx = Math.sin(k.h), fy = Math.cos(k.h); let sp = k.vx * fx + k.vy * fy, lx = k.vx - fx * sp, ly = k.vy - fy * sp;
-    const slippery = this.buttons.some(b => Math.hypot(k.x - b.x, k.y - b.y) < b.r + 0.25); k.off = Math.abs(k.o) > half(k.s);
+    const person = inp === k.seat, slippery = this.buttons.some(b => Math.hypot(k.x - b.x, k.y - b.y) < b.r + 0.25); k.off = Math.abs(k.o) > half(k.s);
     // Behind the leader is a little faster, for everybody alike.
-    const top = KART.top * (k.seat.cpu ? k.pace : 1) * (1 + 0.05 * clamp((this.front - k.s) / 10, 0, 1)), goal = inp.brake ? 3.5 : k.off ? KART.cloth : top;
-    sp += clamp(goal - sp, -(k.off || inp.brake ? 15 : 4) * dt, KART.accel * dt); k.steer += (inp.steer - k.steer) * Math.min(1, dt * 12);
+    const top = KART.top * (k.seat.cpu ? k.pace * this.easy(k) : 1) * (1 + 0.05 * clamp((this.front - k.s) / 10, 0, 1)), goal = inp.brake ? (person ? -KART.back : 3.5) : k.off ? KART.cloth : top;
+    sp += clamp(goal - sp, -(inp.brake ? KART.stop : k.off ? 15 : 4) * dt, KART.accel * dt); k.steer = person ? thumb(k.steer, inp.steer, dt) : k.steer + (inp.steer - k.steer) * Math.min(1, dt * 12);
     k.h += k.steer * KART.turn * clamp(sp / 5, 0, 1) * (slippery ? 0.4 : 1) * dt;
-    const f = Math.exp(-(slippery ? 0.5 : 5.5 - 3 * Math.abs(k.steer) * Math.min(1, sp / KART.top)) * dt); lx *= f; ly *= f;
+    const f = Math.exp(-(slippery ? 0.5 : 5.5 - 3 * Math.abs(k.steer) * clamp(sp / KART.top, 0, 1)) * dt); lx *= f; ly *= f;
     const gx = Math.sin(k.h), gy = Math.cos(k.h); k.vx = gx * sp + lx; k.vy = gy * sp + ly;
     const v = k.vx * gx + k.vy * gy; k.slip = (k.vx - gx * v) * gy - (k.vy - gy * v) * gx;
     k.x += k.vx * dt; k.y += k.vy * dt; this.follow(k);
@@ -194,7 +201,7 @@ export class KartEngine {
       return;
     }
     if (!this.alive.length) { this.line(PLACES.start - 2); return; }
-    this.front = this.leader.s;
+    this.front = this.leader.s; this.best = Math.max(...this.alive.filter(k => !k.seat.cpu && !k.seat.away).map(k => k.s), -Infinity); if (!Number.isFinite(this.best)) this.best = this.front;
     // After the finish everybody drives on by themselves, and so does a kart whose phone is gone.
     for (const k of this.alive) this.drive(k, k.seat.cpu || k.seat.away || this.phase !== "go" ? this.think(k) : k.seat, dt);
     this.bumps(); this.camera(dt);

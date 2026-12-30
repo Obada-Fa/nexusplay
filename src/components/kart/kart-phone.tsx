@@ -7,7 +7,7 @@ import { WOOL } from "@/lib/kart/colours";
 import { useStayOnPage } from "@/components/swipe-area";
 import s from "./kart.module.css";
 
-/** Left half and right half steer, both together brake. The kart goes by itself. */
+/** Left half and right half steer, both together brake and then back up. The kart goes by itself. */
 export function KartPhone({ player, roomCode }: { player: Player; roomCode: string }) {
   const [st, setSt] = useState<KartStatus | null>(null), was = useRef<KartStatus | null>(null);
   useStayOnPage();
@@ -61,8 +61,8 @@ function Halves({ roomCode }: { roomCode: string }) {
       window.removeEventListener("keydown", key); window.removeEventListener("keyup", key); window.removeEventListener("blur", clear); document.removeEventListener("visibilitychange", clear);
     };
   }, [roomCode]);
-  return <div ref={area} className={s.halves} role="application" aria-label="Hold the left half to steer left, the right half to steer right, both to brake">
+  return <div ref={area} className={s.halves} role="application" aria-label="Hold the left half to steer left, the right half to steer right, both to brake and back up">
     {(["left", "right"] as const).map(side => <div key={side} className={s.patch} data-held={held[side]}><svg viewBox="0 0 100 100" aria-hidden><path d={side === "left" ? "M88 50 H16 M44 20 L14 50 L44 80" : "M12 50 H84 M56 20 L86 50 L56 80"} /></svg></div>)}
-    <p>Both: brake</p>
+    <p>Both: back up</p>
   </div>;
 }
