@@ -1,6 +1,7 @@
 // What the server and the two screens of roulette say to each other. Explained in docs/ROULETTE.md.
 
-export type BetId = "red" | "black" | "low" | "high" | "dozen1" | "dozen2" | "dozen3" | `n${number}`;
+/** On numbers: "n" and the numbers from small to large, as in "n17", "n17-20", "n1-2-4-5". All of them are in ./table.js. */
+export type BetId = "red" | "black" | "low" | "high" | "odd" | "even" | `dozen${1 | 2 | 3}` | `col${1 | 2 | 3}` | `n${number}` | `n${number}-${string}`;
 export interface Bet { bet: BetId; amount: number }
 export type Phase = "bets" | "closed" | "spin" | "result" | "finished";
 export type Chaos = "golden" | "lastspin" | null;

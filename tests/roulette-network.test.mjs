@@ -67,7 +67,7 @@ test('eight phones play all eight rounds; the number stays secret, places are of
     assert.equal(open.gold.length, open.chaos === 'golden' ? 3 : 0);
     await Promise.all(phones.map(async (p, i) => {
       const me = (await until(p, s => s.round === round && s.phase === 'bets')).me;
-      const answer = await bet(p, round, ['red', 'black', 'low', 'high', 'dozen1', 'dozen2', 'dozen3', 'n7'][i], Math.max(1, me.mustStake || Math.min(5, me.chips)));
+      const answer = await bet(p, round, ['red', 'odd', 'col2', 'n17-20', 'n0-1-2-3', 'n4-5-6', 'n31-32-33-34-35-36', 'n7'][i], Math.max(1, me.mustStake || Math.min(5, me.chips)));
       assert.deepEqual(answer, { ok: true });
       assert.deepEqual(await ask(p, 'roulette_done', { roomCode: p.room, round }), { ok: true });
     }));

@@ -1,6 +1,7 @@
 // The rules of roulette, with no clock, socket or dice of its own: the caller passes the time (ms) and `random`.
 // Plain JavaScript, like server.js, which runs it. Types: ./types.ts
 import { RULES_OF_PLAY, TIMES } from "./constants.js";
+import { RED, SPOTS, spot } from "./table.js";
 
 /** @typedef {import("./types.ts").BetId} BetId */
 /** @typedef {import("./types.ts").Bet} Bet */
@@ -15,21 +16,14 @@ import { RULES_OF_PLAY, TIMES } from "./constants.js";
  * }} Seat
  */
 
-export const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+export { RED };
 /** Every bet there is. Anything else is refused. */
-export const BETS = new Set(/** @type {BetId[]} */ ([
-  "red", "black", "low", "high", "dozen1", "dozen2", "dozen3",
-  ...Array.from({ length: 37 }, (_, n) => `n${n}`),
-]));
+export const BETS = new Set(SPOTS.keys());
 
-/** @param {BetId} bet @param {number} number @returns {"even" | "dozen" | "number" | null} null: the bet lost */
+/** @param {BetId} bet @param {number} number @returns {import("./table.js").Kind | null} null: the bet lost */
 export function wins(bet, number) {
-  if (bet === "red") return RED.has(number) ? "even" : null;
-  if (bet === "black") return number > 0 && !RED.has(number) ? "even" : null;
-  if (bet === "low") return number >= 1 && number <= 18 ? "even" : null;
-  if (bet === "high") return number >= 19 ? "even" : null;
-  if (bet.startsWith("dozen")) return number > 0 && Math.ceil(number / 12) === Number(bet.slice(5)) ? "dozen" : null;
-  return bet === `n${number}` ? "number" : null;
+  const { kind, numbers } = spot(bet);
+  return numbers.includes(number) ? kind : null;
 }
 /** Chips that come back for one bet. @param {Bet} bet @param {number} number @param {number[]} gold */
 export function payout({ bet, amount }, number, gold, rules = RULES_OF_PLAY) {

@@ -1,24 +1,18 @@
 import {
-  AdditiveBlending, BackSide, BufferAttribute, CubeCamera, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoToneMapping,
-  PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLCubeRenderTarget, WebGLRenderTarget, WebGLRenderer, LinearSRGBColorSpace, Quaternion, Euler, NormalBlending,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CubeCamera, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoToneMapping,
+  PerspectiveCamera, PlaneGeometry, Points, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLCubeRenderTarget, WebGLRenderTarget, WebGLRenderer, LinearSRGBColorSpace, Quaternion, Euler, NormalBlending,
 } from "three";
 import { Shape, place, rounded } from "./build.js";
 import { chipPicture, clothPicture, layoutPicture, random, ringPicture, woodPicture } from "./paint.js";
-import { BETS, follow, stand } from "./camera.js";
+import { spot } from "../table.js";
+import { BETS, CELL, LAYOUT, follow, stand } from "./camera.js";
+import { piles } from "./chips.js";
 import { BALL, POCKET, plan } from "./spin.js";
 
 // The table, the wheel and the light of SpinRoyale. Made for the speed test of 24 December 2026; the owner loves this look, so keep it.
-const TABLE = { x: 5.6, z: 0, w: 12.4, d: 6.9, r: 4.4 }, CELL = .74, LAYOUT = { x: 5.75, z: -2.35 };
+const TABLE = { x: 5.6, z: 0, w: 12.4, d: 6.9, r: 4.4 };
 /** The most chips drawn at once. */
 const MOST = 700, SEATS = 8;
-/** Where a bet lies, in cells of the betting table, and how wide its field is. */
-export function field(bet) {
-  if (bet === "n0") return [.5, 1.5, 1];
-  if (bet[0] === "n") { const n = Number(bet.slice(1)); return [1.5 + Math.floor((n - 1) / 3), 2.5 - (n - 1) % 3, 1]; }
-  if (bet.startsWith("dozen")) return [3 + 4 * (Number(bet.slice(5)) - 1), 3.5, 4];
-  return [{ low: 2.5, red: 5.5, black: 8.5, high: 11.5 }[bet], 4.5, 3];
-}
-
 /* ---------- shaders: one small lit material for everything solid ---------- */
 
 const ROOM = `
@@ -197,7 +191,10 @@ export function createStage(canvas) {
   under.frustumCulled = false; under.renderOrder = 2; scene.add(under);
   // Golden pockets: a light on their fields.
   const goldLook = new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { time: clock }, vertexShader: "varying vec2 v; void main() { v = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform float time; varying vec2 v; void main() { float e = max(abs(v.x), abs(v.y)) * 2.; gl_FragColor = vec4(vec3(1., .66, .16) * (.35 + .75 * smoothstep(.62, .95, e)) * (.8 + .2 * sin(time * 3.)), 1.); }" });
-  const golden = [0, 1, 2].map(() => { const m = new Mesh(flat, goldLook); m.renderOrder = 1.5; m.visible = false; scene.add(m); return m; });
+  // The fields that won are brighter, and stay lit until the next round.
+  const wonLook = goldLook.clone(); wonLook.uniforms.time = clock; wonLook.fragmentShader = "uniform float time; varying vec2 v; void main() { float e = max(abs(v.x), abs(v.y)) * 2.; gl_FragColor = vec4(vec3(1., .74, .26) * (.55 + .9 * smoothstep(.55, .95, e)) * (.85 + .15 * sin(time * 6.)), 1.); }";
+  const plate = look => { const m = new Mesh(flat, look); m.renderOrder = 1.5; m.visible = false; scene.add(m); return m; };
+  const golden = [0, 1, 2].map(() => plate(goldLook)), lit = Array.from({ length: 6 }, () => plate(wonLook));
   const ballShade = new Mesh(flat, spotLook); ballShade.renderOrder = 2; scene.add(ballShade);
 
   /* ---------- the room behind ---------- */
@@ -214,6 +211,36 @@ export function createStage(canvas) {
     const m = new Mesh(cone(.3, 3.4, 9.5), beamLook(tint, "gl_FragColor = vec4(tint * k * k * pow(1. - v.y, 1.5) * 1.1, 1.);")); m.position.set(x, .05, z); m.rotation.z = lean; m.renderOrder = 6; beams.add(m);
   }
   const pillar = new Mesh(cone(.20, .15, 3.2), beamLook([1, .78, .34], "gl_FragColor = vec4(tint * k * k * pow(v.y, 1.6) * 1.25 * clamp(win * 3., 0., 1.) * (.86 + .14 * sin(win * 14.)), 1.);")); pillar.renderOrder = 6; wheel.add(pillar);
+
+  /* ---------- the splash when somebody wins: flying chips and a burst of sparks, only made once it is switched on ---------- */
+  const FLY = 160, SPARKS = 1400; let splash = null;
+  function makeSplash() {
+    const r = random(2026), flying = chips(FLY), g = new BufferGeometry(), seeds = new Float32Array(SPARKS * 4).map(() => r());
+    const flights = Array.from({ length: FLY }, () => ({ a: r() * 6.3, out: 1.2 + r() * 5.5, up: 5 + r() * 5.5, wait: r() * .7, sx: 4 + r() * 9, sz: 3 + r() * 8, x: r() * 6 }));
+    g.setAttribute("position", new BufferAttribute(new Float32Array(SPARKS * 3), 3)); g.setAttribute("seed", new BufferAttribute(seeds, 4));
+    const burst = new Points(g, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { size, win }, vertexShader: `attribute vec4 seed; uniform float win; uniform vec2 size; varying vec4 c;
+      void main() { float t = win - seed.w * .55, a = seed.x * 6.283, v = 2.2 + seed.y * 5.2; vec3 p = vec3(cos(a) * v * (.25 + seed.z * .55), v * 1.35, sin(a) * v * (.25 + seed.z * .55)) * t; p.y += .6 - 4.6 * t * t;
+        float life = clamp(1. - t / (1.1 + seed.z * .9), 0., 1.); c = vec4(mix(vec3(1., .60, .16), vec3(1., .92, .66), seed.z), t > 0. ? life * (.65 + .35 * sin(t * 40. + a * 9.)) * step(-.1, p.y) : 0.);
+        vec4 m = viewMatrix * vec4(p, 1.); gl_Position = t > 0. && life > 0. ? projectionMatrix * m : vec4(2., 2., 2., 1.); gl_PointSize = size.y * (.075 + .075 * seed.y) / max(1.2, -m.z); }`,
+      fragmentShader: "varying vec4 c; void main() { float d = length(gl_PointCoord - .5) * 2.; float k = max(0., 1. - d); gl_FragColor = vec4(c.rgb * (k * k * k * 1.6 + smoothstep(.22, .0, d)) * c.a, 1.); }" }));
+    burst.frustumCulled = false; burst.renderOrder = 5; scene.add(burst); flying.visible = burst.visible = false;
+    const none = new Matrix4().makeScale(0, 0, 0), big = new Vector3(1.25, 1.25, 1.25);
+    return {
+      /** Chips in the colours of the winners. */
+      paint(colors) { const f = flying.geometry.getAttribute("tint"); for (let i = 0; i < FLY; i++) tintOf(colors[i % colors.length]).toArray(f.array, i * 3); f.needsUpdate = true; },
+      /** `w`: seconds since the ball lay still. All of them have landed after three. */
+      move(w) {
+        flying.visible = burst.visible = w > 0 && w < 3.2; if (!flying.visible) return;
+        for (let i = 0; i < FLY; i++) {
+          const f = flights[i], s = w - f.wait, h = .6 + f.up * s - 5.2 * s * s;
+          if (s <= 0 || h < 0) { flying.setMatrixAt(i, none); continue; }
+          const o = f.out * s; flying.setMatrixAt(i, m4.compose(pos.set(Math.cos(f.a) * o + s * 1.5, h, Math.sin(f.a) * o), q.setFromEuler(euler.set(f.x + s * f.sx, 0, s * f.sz)), big));
+        }
+        flying.instanceMatrix.needsUpdate = true;
+      },
+      dispose() { scene.remove(flying, burst); flying.geometry.dispose(); flying.dispose(); g.dispose(); burst.material.dispose(); },
+    };
+  }
 
   /* ---------- effects: smooth edges and glow ---------- */
   const screen = new Mesh(new PlaneGeometry(2, 2)), flatScene = new Scene(), flatCamera = new PerspectiveCamera(); screen.frustumCulled = false; flatScene.add(screen);
@@ -233,8 +260,8 @@ export function createStage(canvas) {
   }
   const draw = (material, target) => { screen.material = material; renderer.setRenderTarget(target); renderer.render(flatScene, flatCamera); };
 
-  let spin = plan(0), shot = follow(spin), from = BETS, now = BETS, mode = "", since = 0, turns = 0, still = false, stale = true, seen = NaN, drawn = 0;
-  const m4 = new Matrix4(), pos = new Vector3(), euler = new Euler(), look = new Vector3(), small = new Vector3(.72, .72, .72);
+  let spin = plan(0), shot = follow(spin), from = BETS, now = BETS, mode = "", since = 0, turns = 0, still = false, stale = true, seen = NaN, drawn = 0, paid = [];
+  const m4 = new Matrix4(), pos = new Vector3(), euler = new Euler(), look = new Vector3(), small = new Vector3(.6, .6, .6);
   /** `t`: seconds of the spin, below 0 before it starts. `bets`: the camera stands over the table. `time` only ever grows. */
   function update(t, bets, time) {
     const changed = mode !== String(bets); if (changed) { mode = String(bets); from = now; since = time; }
@@ -248,7 +275,7 @@ export function createStage(canvas) {
     now = to.map((v, i) => { const goal = i ? v : v + turns; return from[i] + (goal - from[i]) * k0; });
     const fov = now[6]; camera.position.set(...stand(now)); camera.lookAt(look.set(now[1], now[3], now[2]));
     if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    pillar.visible = win.value > 0;
+    pillar.visible = win.value > 0; splash?.move(paid.length ? win.value : 0);
   }
   /**
    * Draws the picture and says whether it did. While people bet or the game stands still nothing moves, and that is most of an evening:
@@ -266,28 +293,27 @@ export function createStage(canvas) {
     soften(a, b, 1, 0); soften(b, a, 0, 1); soften(a, d, 1.6, 0); soften(d, c, 0, 1.6); soften(c, d, 2.6, 0); soften(d, c, 0, 2.6);
     join.uniforms.a.value = full.texture; join.uniforms.b.value = a.texture; join.uniforms.c.value = c.texture; draw(join, null); return true;
   }
-  /** Every chip: [color, bets, chips in hand] for each player. A chip on the table stands for 5, in hand for 10. */
-  function table(players, gold) {
-    stale = true; const dummy = random(7), seen = new Map(), tint = lying.geometry.getAttribute("tint"); let n = 0, spots = 0;
-    const stack = (x, z, count, color, size) => {
+  /** Every chip: color, bets and chips in hand of each player. A chip on the table stands for 5, in hand for 10. `winning`: the fields that won, at the end of a round. `winners`: the colours of who won, for the splash. */
+  function table(players, gold, winning = [], winners = []) {
+    stale = true; paid = winners; if (paid.length) splash?.paint(paid); const dummy = random(7), tint = lying.geometry.getAttribute("tint"); let n = 0, spots = 0;
+    const stack = (x, z, count, color, size, below = 0) => {
       const t = tintOf(color);
-      if (spots < 220) { const w = (.82 + Math.min(count, 8) * .045) * size; under.setMatrixAt(spots++, m4.makeScale(w, 1, w).setPosition(x + .05, .012, z + .07)); }
-      for (let i = 0; i < count && n < MOST; i++, n++) { lying.setMatrixAt(n, m4.compose(pos.set(x + (dummy() - .5) * .045, (i * .1 + .008) * size, z + (dummy() - .5) * .045), q.setFromEuler(euler.set(0, dummy() * 6.3, 0)), size === 1 ? one : small)); t.toArray(tint.array, n * 3); }
+      if (!below && spots < 220) { const w = (.82 + Math.min(count, 8) * .045) * size; under.setMatrixAt(spots++, m4.makeScale(w, 1, w).setPosition(x + .05, .012, z + .07)); }
+      for (let i = 0; i < count && n < MOST; i++, n++) { lying.setMatrixAt(n, m4.compose(pos.set(x + (dummy() - .5) * .045, ((i + below) * .1 + .008) * size, z + (dummy() - .5) * .045), q.setFromEuler(euler.set(0, dummy() * 6.3, 0)), size === 1 ? one : small)); t.toArray(tint.array, n * 3); }
     };
-    for (const p of players) for (const { bet, amount } of p.bets) {
-      const [cx, cz, wide] = field(bet), k = seen.get(bet) ?? 0; seen.set(bet, k + 1);
-      // Side by side, and in a second row when it gets full
-      const row = wide === 1 ? 2 : wide * 2 - 1, step = wide === 1 ? .34 : .36, dx = (((k % row) + 1 >> 1) * (k % 2 ? 1 : -1)) * step + (wide === 1 ? .16 : 0), dz = wide === 1 ? (Math.floor(k / 2) % 4 - .5) * .30 : (Math.floor(k / row) % 3) * .30 - .10;
-      stack(LAYOUT.x + cx * CELL + dx, LAYOUT.z + cz * CELL + dz, Math.min(12, Math.max(1, Math.ceil(amount / 5))), p.color, .72);
-    }
+    for (const { x, y, color, below, count } of piles(players)) stack(LAYOUT.x + x * CELL, LAYOUT.z + y * CELL, count, color, .6, below);
     players.slice(0, SEATS).forEach((p, i) => { let left = Math.min(40, Math.ceil(p.chips / 10)); for (let k = 0; left > 0; k++) { const c = Math.min(10, left); left -= c; stack(6.2 + i * 1.32 + (k % 2) * .64, 3.35 + Math.floor(k / 2) * .64, c, p.color, 1); } });
     lying.count = n; under.count = spots; lying.instanceMatrix.needsUpdate = under.instanceMatrix.needsUpdate = tint.needsUpdate = true;
-    golden.forEach((m, i) => { m.visible = i < gold.length; if (m.visible) { const [cx, cz] = field(`n${gold[i]}`); m.scale.set(CELL, 1, gold[i] ? CELL : CELL * 3); m.position.set(LAYOUT.x + cx * CELL, .009, LAYOUT.z + cz * CELL); } });
+    const light = (m, bet) => { m.visible = Boolean(bet); if (bet) { const f = spot(bet); m.scale.set(f.w * CELL, 1, f.h * CELL); m.position.set(LAYOUT.x + f.x * CELL, .009, LAYOUT.z + f.y * CELL); } };
+    // Once the number has fallen only what won is lit.
+    golden.forEach((m, i) => light(m, !winning.length && i < gold.length && `n${gold[i]}`)); lit.forEach((m, i) => light(m, winning[i]));
   }
   return {
     gl, quality, render, table, update,
     /** The number is known before the ball starts; its whole way is planned from there. */
     number(n) { spin = plan(n); shot = follow(spin); stale = true; pillar.position.set(Math.cos(spinPocket()) * 1.8, .05, Math.sin(spinPocket()) * 1.8); },
+    /** The splash. Off: nothing of it exists. */
+    extras(on) { if (on === Boolean(splash)) return; if (on) { splash = makeSplash(); if (paid.length) splash.paint(paid); } else { splash.dispose(); splash = null; } stale = true; },
     dispose() { drop(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   function spinPocket() { return spin.ball(20).angle - spin.wheel(20); }
