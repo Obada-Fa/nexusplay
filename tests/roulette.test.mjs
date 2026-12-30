@@ -7,19 +7,19 @@ import { SPOTS, betAt } from '../src/lib/roulette/table.js';
 
 const who = (id, here = true) => ({ id, name: id.toUpperCase(), color: '#fff', here });
 /** A table with a clock of its own. `numbers`: what the wheel shows, round by round; golden pockets take theirs from `gold`. */
-function table(ids = ['a', 'b'], { numbers = [], gold = [], rules = RULES_OF_PLAY } = {}) {
+function table(ids = ['a', 'b'], { numbers = [], gold = [], rules, brought } = {}) {
   let at = 1000, tap = 0, game = null, goldLeft = [];
   const people = ids.map(id => who(id)), draws = [];
   // The wheel is also what picks the golden pockets, at the start of a round.
   const random = n => {
     assert.equal(n, 37);
-    if (game?.chaos() === 'golden' && game.gold.length < rules.golden.pockets) {
+    if (game?.chaos() === 'golden' && game.gold.length < game.rules.golden.pockets) {
       if (!goldLeft.length) goldLeft = [...gold.length ? gold : [30, 31, 32]];
       return goldLeft.shift();
     }
     draws.push(game?.round); return numbers.length ? numbers.shift() : 0;
   };
-  game = new Roulette({ id: 'g1', players: people, now: at, random, rules });
+  game = new Roulette({ id: 'g1', players: people, now: at, random, rules, brought });
   const t = {
     g: game, people, draws,
     get now() { return at; },
@@ -410,4 +410,30 @@ test('many random games: the total is chips, plus unpaid bets, minus the loan, a
     }
     for (let i = 0; i < 6; i++) change();
   }
+});
+
+// ─── With the tokens of a Token Night ────────────────────────────────────────
+const bring = (chips, more = {}) => table(['a', 'b', 'c'], { brought: new Map(Object.entries(chips)), ...more });
+
+test('tokens: everybody has what they brought, whoever brought nothing or comes later watches', () => {
+  const t = bring({ a: 25, b: 7 }); assert.deepEqual(['a', 'b', 'c'].map(id => [t.chips(id), t.seat(id).playing]), [[25, true], [7, true], [0, false]]);
+  assert.equal(t.g.tvState(t.now).tokens, true); assert.equal(table().g.phoneState('a', 0).tokens, false); assert.equal(t.bet('c', 'red', 1), 'phase');
+  t.set(p => p.push(who('d'))); assert.deepEqual([t.chips('d'), t.seat('d').playing], [0, false]); t.nextRound(); assert.deepEqual([t.chips('c'), t.chips('d'), t.seat('d').playing], [0, 0, false]);
+  t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a'))); assert.equal(t.chips('a'), 25, 'back with the same chips');
+});
+test('tokens: no loan, no bet by the house and no forced last spin; the payouts stay', () => {
+  const t = bring({ a: 25, b: 7 }, { numbers: [17, 1, 1, 1, 1, 1, 1, 1] }); assert.equal(t.bet('a', 'n17', 2), null); t.until('result'); assert.equal(t.chips('a'), 23 + 72); assert.deepEqual([t.chips('b'), t.seat('b').auto, t.seat('b').bets.length], [7, 0, 0]);
+  t.nextRound(); t.bet('b', 'black', 7); t.nextRound(); assert.deepEqual([t.chips('b'), t.seat('b').loan], [0, 0]); while (t.g.round < 8) t.nextRound();
+  assert.equal(t.g.chaos(), null); assert.equal(t.seat('a').mustStake, 0); assert.equal(t.done('a'), null); t.until('finished'); assert.deepEqual([t.chips('a'), t.chips('b')], [95, 0]);
+  const { final } = t.g.tvState(t.now); assert.deepEqual(final, { places: [{ ids: ['a'], place: 1 }, { ids: ['b'], place: 2 }], report: false }, 'no points for the places');
+});
+test('tokens: a golden number still pays 72x', () => {
+  const t = bring({ a: 10 }, { numbers: [0, 0, 30] }); t.nextRound(); t.nextRound(); assert.equal(t.g.chaos(), 'golden'); t.bet('a', 'n30', 10); t.until('result'); assert.equal(t.chips('a'), 720);
+});
+test('tokens: the game ends when nobody has chips left, and never begins without any', () => {
+  const t = bring({ a: 5, b: 5 }, { numbers: [1, 1] }); t.bet('a', 'black', 5); t.nextRound(); assert.equal(t.g.round, 2); assert.equal(t.bet('a', 'red', 1), 'chips');
+  t.bet('b', 'black', 5); assert.equal(t.done('b'), null); assert.equal(t.g.msLeft(t.now), TIMES.done, 'nobody waits for a, who has nothing'); t.until('result'); t.wait(TIMES.result); assert.equal(t.g.phase, 'finished'); assert.equal(t.g.round, 2);
+  assert.equal(bring({}).g.phase, 'finished'); assert.equal(bring({ a: 0 }).g.phase, 'finished'); assert.equal(bring({ stranger: 9 }).g.phase, 'finished');
+  const left = bring({ a: 5 }); left.set(p => p.splice(0, 1)); assert.equal(left.g.msLeft(left.now), TIMES.done, 'a table everybody left'); left.until('finished'); assert.equal(left.g.tvState(left.now).players[0].total, 5, 'their chips are still theirs');
+  const away = bring({ a: 5 }); away.set(p => { p[0].here = false; }); assert.equal(away.g.msLeft(away.now), TIMES.bets, 'a phone that dropped gets its time');
 });

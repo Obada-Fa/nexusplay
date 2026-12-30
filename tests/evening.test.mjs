@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import ts from 'typescript';
 registerHooks({
-  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/lib/') && /^\.\.?\//.test(id) && !id.endsWith('.ts') ? `${id}.ts` : id, ctx),
+  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/lib/') && /^\.\.?\//.test(id) && !/\.(ts|js)$/.test(id) ? `${id}.ts` : id, ctx),
   load: (url, ctx, next) => !url.includes('/src/lib/') ? next(url, ctx) : { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText },
 });
 const { Evening, Finish, placesOf, points, RULE, POINTS } = await import('../src/lib/evening.ts');

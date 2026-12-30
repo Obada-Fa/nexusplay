@@ -21,7 +21,7 @@ function advice({ note, online, amount, lent }: Look, state: PhoneState, me: Pho
   if (!me.chips) return ["All your chips are on the table", "Press Done, or Undo to take some back"];
   if (me.staked) return [`Tap again to add ${amount}`, zoomed ? back : "Pinch for a closer look"];
   if (lent) return [`The house lent you ${RULES_OF_PLAY.loan} chips`, "Tap a bet and win it back"];
-  return [`Tap a number or a line to bet ${amount}`, zoomed ? back : `No bet? ${Math.min(RULES_OF_PLAY.autoBet, me.chips)} go on Red`];
+  return [`Tap a number or a line to bet ${amount}`, zoomed ? back : state.tokens ? "No bet? You keep your chips" : `No bet? ${Math.min(RULES_OF_PLAY.autoBet, me.chips)} go on Red`];
 }
 
 export function Betting({ look, state, me, table }: { look: Look; state: PhoneState; me: PhonePlayer; table: PhoneTable }) {

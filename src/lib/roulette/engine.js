@@ -1,6 +1,6 @@
 // The rules of roulette, with no clock, socket or dice of its own: the caller passes the time (ms) and `random`.
 // Plain JavaScript, like server.js, which runs it. Types: ./types.ts
-import { RULES_OF_PLAY, TIMES } from "./constants.js";
+import { RULES_OF_PLAY, TIMES, TOKEN_RULES } from "./constants.js";
 import { RED, SPOTS, spot } from "./table.js";
 
 /** @typedef {import("./types.ts").BetId} BetId */
@@ -41,11 +41,12 @@ function summed(bets) {
 
 export class Roulette {
   /**
-   * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY }} options
+   * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY, brought?: Map<string, number> | null }} options
+   * `brought`: a Token Night; what each player brings to the table, by id. Whoever isn't in it watches.
    * `random(n)` gives a whole number from 0 to n-1, each as likely.
    */
-  constructor({ id, players, now, random, times = TIMES, rules = RULES_OF_PLAY }) {
-    this.id = id; this.random = random; this.times = times; this.rules = rules;
+  constructor({ id, players, now, random, times = TIMES, brought = null, rules = brought ? TOKEN_RULES : RULES_OF_PLAY }) {
+    this.id = id; this.random = random; this.times = times; this.rules = rules; this.brought = brought;
     /** @type {Map<string, Seat>} */ this.seats = new Map();
     /** @type {Phase} */ this.phase = "bets";
     /** @type {Paused} */ this.paused = null;
@@ -59,6 +60,7 @@ export class Roulette {
     /** @type {number | null} */ this.doneEnd = null;
     this.setPlayers(players, now);
     this.startRound(now);
+    if (brought && !this.holders().length) this.phase = "finished";
   }
 
   // ─── Money ─────────────────────────────────────────────────────────────────
@@ -87,7 +89,7 @@ export class Roulette {
     if (this.phase === "bets") this.close(now);
     else if (this.phase === "closed") this.enter("spin", now);
     else if (this.phase === "spin") this.settle(now);
-    else if (this.round < this.rules.rounds) this.startRound(now);
+    else if (this.round < this.rules.rounds && !(this.brought && !this.holders().length)) this.startRound(now);
     else { this.phase = "finished"; this.doneEnd = null; }
     return true;
   }
@@ -112,8 +114,14 @@ export class Roulette {
     for (const s of this.seats.values()) if (!s.playing && !s.gone) this.seat(s);
     for (const s of this.seats.values()) if (s.playing) { s.fromStart = true; this.ready(s); }
   }
+  /** With tokens: who still has any, of those who are in the room. Everybody else watches. */
+  holders() { return [...this.seats.values()].filter(s => s.playing && !s.gone && this.total(s) > 0); }
   /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
   seat(seat) {
+    if (this.brought) { // Tokens: with what they brought, and only from the start.
+      seat.chips = this.round === 1 ? this.brought.get(seat.id) ?? 0 : 0; seat.playing = seat.chips > 0;
+      return;
+    }
     const others = [...this.seats.values()].filter(s => s !== seat && s.playing && !s.gone);
     const last = others.sort((a, b) => this.total(a) - this.total(b))[0];
     seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips;
@@ -169,7 +177,7 @@ export class Roulette {
       }
       if (this.phase === "finished") continue;
       if (this.seats.size >= this.rules.maxPlayers) {
-        const spare = [...this.seats.values()].find(s => s.gone && !s.bets.length);
+        const spare = [...this.seats.values()].find(s => s.gone && !s.bets.length && !(this.brought && s.chips));
         if (!spare) continue;
         this.seats.delete(spare.id);
       }
@@ -184,8 +192,10 @@ export class Roulette {
   /** Everybody who can bet pressed Done: a few seconds are left. Somebody changing their mind gives the time back. @param {number} now */
   hurry(now) {
     if (this.phase !== "bets") return;
-    const there = [...this.seats.values()].filter(s => s.playing && s.here && !s.gone);
-    if (!there.length || !there.every(s => s.done)) this.doneEnd = null;
+    const can = this.brought ? this.holders() : [...this.seats.values()].filter(s => s.playing && !s.gone), there = can.filter(s => s.here);
+    // With tokens nobody waits for people who have none, nor for a table that everybody left.
+    const empty = !there.length && !(this.brought && !can.length);
+    if (empty || !there.every(s => s.done)) this.doneEnd = null;
     else this.doneEnd ??= (this.paused ? 0 : now) + this.times.done;
   }
 
@@ -254,14 +264,14 @@ export class Roulette {
   }
   /** Those whose places count: at the end, whoever had chips on the table at least once. */
   standings() {
-    return this.ranked([...this.seats.values()].filter(s => this.phase === "finished" ? s.played : s.playing));
+    return this.ranked([...this.seats.values()].filter(s => this.phase === "finished" && !this.brought ? s.played : s.playing));
   }
   /** The TV took the places for the score of the evening. */
   scored() { if (this.phase === "finished") this.reported = true; }
   /** @param {number} now */
   common(now) {
     return {
-      gameId: this.id, phase: this.phase, round: this.round, rounds: this.rules.rounds,
+      gameId: this.id, tokens: this.brought !== null, phase: this.phase, round: this.round, rounds: this.rules.rounds,
       chaos: /** @type {import("./types.ts").Chaos} */ (this.chaos()), gold: [...this.gold],
       msLeft: this.msLeft(now), msTotal: this.phase === "finished" ? 0 : this.length, paused: this.paused,
       history: [...this.history],
@@ -279,7 +289,7 @@ export class Roulette {
       })),
       final: this.phase !== "finished" ? null : {
         places: list.map(r => ({ ids: [r.seat.id], place: r.place })),
-        report: !this.reported && list.length >= 2,
+        report: !this.brought && !this.reported && list.length >= 2,
       },
     };
   }

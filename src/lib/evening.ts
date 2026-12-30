@@ -1,4 +1,4 @@
-import { NIGHT, totalOf, type Change, type Mode } from "./night.ts";
+import { mostBuy, NIGHT, totalOf, type Change, type Mode } from "./night.ts";
 
 /**
  * The score of the whole evening. Every game reports its final places here and nothing else; points, late guests,
@@ -35,6 +35,13 @@ export class Finish {
 export interface Guest { id: string; tag: string; name: string; color: string; points: number; games: number; gained: number; turn: number }
 export interface Row extends Guest { place: number; here: boolean }
 export interface Board { rows: Row[]; games: number; hidden: boolean; last: string; /** null: not chosen yet */ mode: Mode | null }
+/** Tokens at the roulette table. They stay part of the balance until the game is over; then `left - in` is added, once. */
+export interface Table {
+  /** The server's name for this game; "" until it said something. */
+  game: string;
+  /** `seat`: the player's id at the table; `id` is the guest's and changes when their phone gets another number. `left`: what they have there now. */
+  stakes: { id: string; seat: string; in: number; left: number }[];
+}
 type Person = { id: string; name: string; color: string; tag?: string };
 const HOURS = 12, MOST = 40, RICH = 99999;
 
@@ -42,6 +49,10 @@ export class Evening {
   guests: Guest[] = [];
   games = 0; hidden = false; last = "";
   mode: Mode | null = null;
+  /** Saved with the rest, so a page that was reloaded still knows who brought what. */
+  table: Table | null = null;
+  /** The last roulette game whose tokens were given back. */
+  private paid = "";
   private at = 0;
   private here = new Set<string>();
   /** text: what `toString` gave. Anybody can edit the browser's storage, so it is checked. An evening ends 12 hours after its last game. */
@@ -55,16 +66,25 @@ export class Evening {
       const id = t(g?.id, 40); if (!id || this.guests.some(x => x.id === id)) continue;
       this.guests.push({ id, tag: t(g.tag, 32), name: t(g.name, 16) || "Player", color: /^#[0-9a-f]{6}$/i.test(t(g.color, 7)) ? g.color! : "#ffffff", points: n(g.points, RICH), games: n(g.games, 9999), gained: n(g.gained, most, least), turn: n(g.turn, this.games) });
     }
+    const table = s.table as Partial<Table> | null; this.table = null; this.paid = t(s.paid, 40);
+    if (this.mode === "tokens" && table && Array.isArray(table.stakes)) {
+      const stakes: Table["stakes"] = [];
+      for (const k of table.stakes.slice(0, MOST)) {
+        const g = this.guests.find(x => x.id === k?.id), seat = t(k?.seat, 40), brought = g ? n(k.in, mostBuy(g.points)) : 0;
+        if (brought && seat && !stakes.some(x => x.id === g!.id || x.seat === seat)) stakes.push({ id: g!.id, seat, in: brought, left: n(k.left, RICH) });
+      }
+      const game = t(table.game, 40); if (stakes.length && (!game || game !== this.paid)) this.table = { game, stakes };
+    }
     if (this.old(now)) this.reset();
   }
   private old(now: number) { return this.at > 0 && now - this.at > HOURS * 3600e3; }
-  toString() { return JSON.stringify({ at: this.at, mode: this.mode, hidden: this.hidden, games: this.games, last: this.last, guests: this.guests }); }
+  toString() { return JSON.stringify({ at: this.at, mode: this.mode, hidden: this.hidden, games: this.games, last: this.last, paid: this.paid, table: this.table, guests: this.guests }); }
 
   /** Somebody joined or came back. */
   arrive(p: Person) {
     const tag = p.tag ?? ""; let g = this.guests.find(x => x.id === p.id);
     // The same phone with a new number: only if nobody here has its old one.
-    if (!g && tag && (g = this.guests.find(x => x.tag === tag && !this.here.has(x.id)))) g.id = p.id;
+    if (!g && tag && (g = this.guests.find(x => x.tag === tag && !this.here.has(x.id)))) { const k = this.table?.stakes.find(k => k.id === g!.id); if (k) k.id = p.id; g.id = p.id; }
     if (!g) {
       if (this.guests.length >= MOST) { const spare = this.guests.findIndex(x => !x.games && !this.here.has(x.id)); this.guests.splice(spare < 0 ? 0 : spare, 1); }
       this.guests.push(g = { id: p.id, tag, name: "", color: "", points: this.mode === "tokens" ? this.welcome() : 0, games: 0, gained: 0, turn: 0 });
@@ -99,6 +119,31 @@ export class Evening {
       if (played.has(g.id)) { g.games++; g.turn = this.games; }
     }
   }
+  /** Roulette with tokens begins: what each player brings, for the server. null: nobody brings anything, so there is no game. */
+  sit(chips: ReadonlyMap<string, number>, now = Date.now()): Record<string, number> | null {
+    const stakes = this.guests.flatMap(g => { const n = Math.min(chips.get(g.id) ?? 0, mostBuy(g.points)); return n > 0 ? [{ id: g.id, seat: g.id, in: n, left: n }] : []; });
+    if (this.mode !== "tokens" || this.table || !stakes.length) return null;
+    this.table = { game: "", stakes }; this.at = now;
+    return Object.fromEntries(stakes.map(k => [k.seat, k.in]));
+  }
+  /** What the server says everybody has at the table. Returns whether that is new, and null when these aren't the tokens of this evening. */
+  watch(game: string, players: { id: string; total: number }[]): boolean | null {
+    const { table } = this;
+    if (!table || !game || game === this.paid || (table.game && table.game !== game)) return null;
+    let news = !table.game; table.game = game;
+    for (const k of table.stakes) { const p = players.find(p => p.id === k.seat); if (p && Number.isInteger(p.total) && p.total >= 0 && p.total !== k.left) { k.left = Math.min(RICH, p.total); news = true; } }
+    return news;
+  }
+  /** Everybody gets up with what they have left. The tokens and the end of the table are saved together, so it can't happen twice. Without `finished` a game in which nothing changed is no game. */
+  rise(name: string, finished: boolean, now = Date.now()): ReadonlyMap<string, Change> | null {
+    const { table } = this; if (!table) return null;
+    this.table = null; this.paid = table.game || this.paid;
+    const rows = table.stakes.flatMap(k => { const g = this.guests.find(g => g.id === k.id); return g ? [{ ...k, net: Math.min(k.left - k.in, RICH - g.points) }] : []; });
+    if (!rows.length || (!finished && rows.every(r => !r.net))) return null;
+    const changes = new Map(rows.map((r): [string, Change] => [r.id, { earned: r.net, place: 1 + rows.filter(x => x.net > r.net).length, chips: { in: r.in, out: r.in + r.net }, bet: null }]));
+    this.pay(name, changes, new Set(changes.keys()), now);
+    return changes;
+  }
   /** How the evening is played. It starts from the beginning, for everybody who is here. */
   choose(mode: Mode, now = Date.now()) {
     this.clear(); this.mode = mode; this.at = now;
@@ -110,7 +155,7 @@ export class Evening {
   reset() { this.clear(); this.mode = null; }
   private clear() {
     this.guests = this.guests.filter(g => this.here.has(g.id)); for (const g of this.guests) g.points = g.games = g.gained = g.turn = 0;
-    this.games = 0; this.last = ""; this.at = 0;
+    this.games = 0; this.last = ""; this.at = 0; this.table = null;
   }
   /** Everybody who played, or in a Token Night everybody, best first; level points share a place. At most `most` rows, and whoever is here goes before whoever left. */
   board(most = 8): Board {

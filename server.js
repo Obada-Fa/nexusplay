@@ -12,7 +12,7 @@ import { cleanGhostInput } from "./src/lib/ghost/server.js";
 import { GAME_COUNT } from "./src/lib/game-count.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 import { ROULETTE_NAME } from "./src/lib/roulette/constants.js";
-import { startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
+import { broughtBy, startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
 import { createRelay } from "./src/lib/songs/relay.js";
 import { dropNight, tellNight, wireNight } from "./src/lib/night-server.js";
 
@@ -516,17 +516,20 @@ io.on("connection", (socket) => {
   });
 
   // ── HOST: Game started (relay to controllers) ─────────────────────────────
-  socket.on("game_started", ({ gameIndex, gameName, rules }) => {
+  // `chips`: only for roulette in a Token Night, what each player brings to the table.
+  socket.on("game_started", ({ gameIndex, gameName, rules, chips }) => {
     const roomCode = socket.data.roomCode;
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
+    const brought = gameName === ROULETTE_NAME ? broughtBy(room, chips) : null;
+    if (brought === undefined) return;
     room.currentGame = { gameIndex, gameName }; room.inviting = null;
     if (gameName !== "ArrowJam") songs.dropRoom(room, "closed");
     room.session.interrupted = "";
     room.session.rules = rules === true;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
-    if (gameName === ROULETTE_NAME) startRoulette(room); else stopRoulette(room);
+    if (gameName === ROULETTE_NAME) startRoulette(room, brought); else stopRoulette(room);
     broadcast(room);
     io.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName });
   });

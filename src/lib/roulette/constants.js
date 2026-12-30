@@ -27,4 +27,8 @@ export const RULES_OF_PLAY = {
   /** Guards: bets a player can have on the table, and players one game remembers. */
   maxBets: 100,
   maxPlayers: 32,
+  /** Most tokens somebody can bring to the table in a Token Night. */
+  maxChips: 50000,
 };
+/** With the tokens of a Token Night the house gives nothing and takes nothing by itself: what you bring is what you have. */
+export const TOKEN_RULES = { ...RULES_OF_PLAY, loan: 0, autoBet: 0, lastSpin: { ...RULES_OF_PLAY.lastSpin, on: false } };

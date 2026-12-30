@@ -140,6 +140,8 @@
 .back button[aria-pressed="true"] { border-width: 9px; padding: 1px 5px; } .back button:focus-visible { outline: 4px solid var(--np-paper); outline-offset: -13px; }
 .back span { min-width: 0; overflow-wrap: anywhere; } .back svg { flex: none; width: 30px; height: 30px; }
 .bet .louder p { flex: 1; display: grid; text-align: center; } .bet .louder b { font-size: 26px; line-height: 1.15; }
+.amounts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; } .amounts .button { font-size: 26px; padding: 0; } .amounts .button[aria-pressed="true"] { background: var(--np-paper); border-width: 7px; }
+.bet .louder .taken b { font-size: 56px; line-height: 1; font-variant-numeric: tabular-nums; }
 .stakes { text-align: center; } .bet .main[aria-pressed="true"] { background: var(--np-paper); }
 @media (max-height: 620px) { .bet, .bet > div { gap: 8px; } .back button { min-height: 60px; } .bet h2 { font-size: 28px; } }
 @media (orientation: landscape) { .bet { flex-direction: row; align-items: center; justify-content: stretch; gap: 24px; } .bet > div { flex: 1 1 0; min-width: 0; } }

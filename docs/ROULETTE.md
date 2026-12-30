@@ -20,6 +20,7 @@ These are the console's usual events. Roulette is the game whose `gameName` is e
 | TV sends | Effect |
 |---|---|
 | `game_started {gameIndex, gameName: "SpinRoyale", rules}` | A **new** game: new `gameId`, everybody has 100. With `rules: true` the clock waits until `rules_done {}`. Also "Play again" and "Restart game". |
+| the same with `chips: {playerId: number}` | Played with the tokens of a Token Night, see below. Anything but whole numbers from 0 to `maxChips` is refused, and no game starts. |
 | `game_ended {roomCode}` | The game is dropped: no more states, no score. |
 | `game_started` with another name | Same, then the other game. |
 
@@ -107,6 +108,7 @@ Both:
 
 ```ts
 gameId: string          // new for every game
+tokens: boolean         // played with the tokens of a Token Night
 phase: "bets" | "closed" | "spin" | "result" | "finished"
 round: number           // 1…8
 rounds: number          // 8
@@ -238,6 +240,15 @@ While a finger aims, the covered numbers light up and the line above the table n
 - **Latecomer:** gets the chips and debt of the last player. At once while betting is open, else next round.
 - **Lost or departed phone:** bets stay and pay. The same phone coming back has its chips again.
 - **Places:** by `total` (chips in hand, plus bets not yet paid, minus the loan), equal totals share a place. At the end only those who had a bet at least once.
+
+## With the tokens of a Token Night
+
+`tokens: true` in every state (rules and reasons: `docs/TOKEN-NIGHT.md`, "Roulette"). Different from the above:
+
+- Everybody has what they brought. No loan, no automatic bet, no last spin (`TOKEN_RULES`). Payouts and golden rounds are the same.
+- `playing: false` for whoever brought nothing or came later, for the whole game. Whoever has no chips left stays `playing`, but the betting doesn't wait for them.
+- `finished` comes early when nobody in the room has chips left. `final.report` is always false: the TV gives the tokens back itself (`Evening.rise`) and goes on to the payout, so there is no "Play again".
+- No screen may promise a loan or a bet by the house. The rules card is `RULES["roulette-tokens"]`.
 
 ## Left for the tile step (roulette is not in the menu yet)
 

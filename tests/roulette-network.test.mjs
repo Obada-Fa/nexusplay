@@ -197,3 +197,14 @@ test('a TV that never comes back closes the room and its game; another game stil
   two.io.engine.close(); assert.equal(await lost, 'DashZone');
   assert.equal(bea.states.length, sent);
 });
+
+test('tokens: what the TV says people bring is checked, and nobody else can say it', async t => {
+  const { connect } = await start(t, 0.02), tv = await tvRoom(connect), [a, b] = [await phone(connect, 'A'), await phone(connect, 'B')], go = chips => tv.emit('game_started', { gameIndex: 11, gameName: NAME, chips });
+  for (const bad of [null, 5, 'x', [5], { [a.playerId]: -1 }, { [a.playerId]: 1.5 }, { [a.playerId]: '9' }, { [a.playerId]: null }, { [a.playerId]: 50001 }, { stranger: 'x' }, Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`p${i}`, 1]))]) go(bad);
+  a.emit('game_started', { gameIndex: 11, gameName: NAME, chips: { [a.playerId]: 40000 } }); await delay(100); assert.deepEqual([tv.states.length, a.states.length], [0, 0], 'none of that starts a game');
+  go({ [a.playerId]: 25, left: 10 }); const s = await until(tv, s => s.phase === 'bets'); assert.equal(s.tokens, true); assert.deepEqual(s.players.map(p => [p.name, p.playing, p.chips, p.total]), [['A', true, 25, 25], ['B', false, 0, 0]]);
+  assert.equal((await until(b, s => s.phase === 'bets')).me.playing, false); assert.equal((await bet(b, 1, 'red', 1)).error, 'phase'); assert.equal((await bet(a, 1, 'red', 26)).error, 'chips');
+  assert.equal((await bet(a, 1, 'n0', 25)).ok, true); const end = await until(tv, s => s.phase === 'result' || s.phase === 'finished'); assert.equal(end.players[0].total, end.number === 0 ? 900 : 0);
+  if (end.number !== 0) assert.equal((await until(tv, s => s.phase === 'finished')).round, 1, 'nobody has anything left');
+  tv.last = null; play(tv); const usual = await until(tv, s => s.phase === 'bets'); assert.equal(usual.tokens, false); assert.deepEqual(usual.players.map(p => p.chips), [100, 100]);
+});

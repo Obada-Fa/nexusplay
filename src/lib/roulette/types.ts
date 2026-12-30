@@ -11,6 +11,8 @@ export type Paused = "tv" | "rules" | "menu" | "empty" | null;
 interface CommonState {
   /** New for every game, also after "Restart game". */
   gameId: string;
+  /** Played with the tokens of a Token Night: no loan, no bet by the house, and whoever has nothing watches. */
+  tokens: boolean;
   phase: Phase;
   round: number;
   rounds: number;

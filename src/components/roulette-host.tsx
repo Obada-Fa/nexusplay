@@ -31,7 +31,7 @@ const signed = (n: number) => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
 const kind = (n: number) => n === 0 ? s.green : RED.has(n) ? s.red : s.black;
 
 /** SpinRoyale on the shared screen. The server runs the game (docs/ROULETTE.md); this shows what it says, and plans the ball so that it lies still in time. */
-export function RouletteHost({ roomCode, onRest, onFinish, onAgain }: { roomCode: string; onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void; onAgain: () => void }) {
+export function RouletteHost({ roomCode, onRest, onFinish, onTokens, onAgain }: { roomCode: string; onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void; /** Every state of a game with the tokens of a Token Night. */ onTokens: (state: TvState) => void; onAgain: () => void }) {
   const holder = useRef<HTMLDivElement>(null), latest = useRef<{ state: TvState; at: number } | null>(null), clock = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState<TvState | null>(null);
   const [extra, setExtra] = useState(remembered), wish = useRef(extra);
@@ -46,13 +46,14 @@ export function RouletteHost({ roomCode, onRest, onFinish, onAgain }: { roomCode
       latest.current = { state: st, at: performance.now() }; setState(st); onRest(st.phase === "finished");
       if (was && was !== now) sound.play(({ bets: "go", closed: "tick", spin: "serve", result: st.players.some(p => net(p) > 0) ? "win" : "back", finished: "win" } as const)[st.phase]);
       was = now;
+      if (st.tokens) onTokens(st);
       if (st.final?.report) { if (!given.has(st.gameId)) { given.add(st.gameId); onFinish(st.final.places); } sock.emit("roulette_scored", { gameId: st.gameId }); }
     };
     // Asked for once here and after every lost connection: the state may have been sent before this screen listened.
     const sync = () => { clearTimeout(timer); timer = setTimeout(() => sock.emit("roulette_sync", { roomCode }), 300); };
     sock.on("roulette_state", got); sock.on("room_created", sync); sock.emit("roulette_sync", { roomCode });
     return () => { clearTimeout(timer); sock.off("roulette_state", got); sock.off("room_created", sync); };
-  }, [roomCode, onRest, onFinish]);
+  }, [roomCode, onRest, onFinish, onTokens]);
 
   useEffect(() => {
     const box = holder.current!; let stage: Stage | null = null, raf = 0, gone = false, last = 0, drawn: TvState | null = null, planned = "", heard = 99, splash = false, tired = "";
@@ -101,14 +102,15 @@ export function RouletteHost({ roomCode, onRest, onFinish, onAgain }: { roomCode
     return () => window.removeEventListener("keydown", key);
   }, [switching]);
 
-  const over = state?.phase === "finished";
+  // After a game with tokens the evening goes on by itself: the page shows who won what.
+  const over = state?.phase === "finished", tokens = Boolean(state?.tokens);
   useEffect(() => {
-    if (!over) return;
+    if (!over || tokens) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.repeat && !(e.target instanceof HTMLButtonElement)) onAgain(); };
     const again = () => onAgain(), sock = getSocket();
     window.addEventListener("keydown", key); sock.on("player_respawn_request", again);
     return () => { window.removeEventListener("keydown", key); sock.off("player_respawn_request", again); };
-  }, [over, onAgain]);
+  }, [over, tokens, onAgain]);
 
   const here = state?.players.filter(p => !p.gone).slice(0, 8) ?? [], order = [...(state?.players ?? [])].filter(p => p.place !== null).sort((a, b) => a.place! - b.place!).slice(0, 8);
   const played = here.filter(p => p.staked > 0), winners = played.filter(p => net(p) > 0).sort((a, b) => net(b) - net(a));
@@ -127,14 +129,14 @@ export function RouletteHost({ roomCode, onRest, onFinish, onAgain }: { roomCode
       {state.phase === "result" && state.number !== null && <p className={`${s.number} ${kind(state.number)}`}>{state.number}</p>}
       <ul className={s.players}>{here.map(p => <li key={p.id} style={{ ["--c" as string]: p.color }} data-away={!p.here || !p.playing} data-end={state.phase !== "result" || !p.playing ? undefined : net(p) > 0 ? "won" : net(p) < 0 ? "lost" : "even"}>
         <span>{p.name}</span>
-        <strong>{!p.playing ? "Next round" : state.phase === "result" ? signed(net(p)) : p.chips}</strong>
-        <small>{state.phase === "bets" && p.done ? "Done" : p.loan > 0 ? `IOU ${p.loan}` : p.staked && state.phase !== "result" ? `Bet ${p.staked}` : ""}</small>
+        <strong>{!p.playing ? tokens ? "" : "Next round" : state.phase === "result" ? signed(net(p)) : p.chips}</strong>
+        <small>{tokens && !p.playing ? "Viewer" : state.phase === "bets" && p.done ? "Done" : p.loan > 0 ? `IOU ${p.loan}` : p.staked && state.phase !== "result" ? `Bet ${p.staked}` : ""}</small>
       </li>)}</ul>
     </>}
     {state && over && <div className={s.end}>
-      <h2>{order.filter(p => p.place === 1).map(p => p.name).join(" and ") || "Nobody"} {order.filter(p => p.place === 1).length > 1 ? "win" : "wins"}!</h2>
+      <h2>{tokens ? order.some(p => p.total > 0) ? "That was the last spin" : "The house wins!" : <>{order.filter(p => p.place === 1).map(p => p.name).join(" and ") || "Nobody"} {order.filter(p => p.place === 1).length > 1 ? "win" : "wins"}!</>}</h2>
       <ol>{order.map(p => <li key={p.id} style={{ ["--c" as string]: p.color }}><b>{p.place}</b><span>{p.name}</span><strong>{p.total}</strong></li>)}</ol>
-      <button onClick={onAgain}>Play again</button>
+      {!tokens && <button onClick={onAgain}>Play again</button>}
     </div>}
   </div></div>;
 }

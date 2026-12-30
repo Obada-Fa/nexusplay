@@ -51,6 +51,8 @@ function Screen({ look, player, main, table }: { look: Look; player: Player; mai
   const { state, me } = look;
   if (!state || state.paused === "rules") return <Plain title="Get ready" text={`${ROULETTE_NAME} starts on the TV in a moment.`} />;
   if (state.phase === "finished") return <Finished state={state} me={me} main={main} />;
+  if (state.tokens && !me?.playing) return <Plain title="You're watching" text="You brought no tokens to this table. Look at the TV." wheel />;
+  if (state.tokens && me && !me.chips && !me.staked) return <Plain title="Out of chips" text="You watch from here on. Look at the TV." wheel />;
   if (!me?.playing) return <Plain title={`Welcome, ${player.name}!`} text="You're in from the next round. Watch the TV until then." wheel />;
   if (state.phase === "bets") return <Betting key={`${state.gameId}:${state.round}`} look={look} state={state} me={me} table={table} />;
   if (state.phase === "result") return <Result state={state} me={me} />;
@@ -95,7 +97,7 @@ function Result({ state, me }: { state: PhoneState; me: PhonePlayer }) {
     <div className={styles.side}>
       {lines.length > 0 && <BetList bets={lines} note={b => { const { back } = b as typeof lines[number]; return { text: back ? `${back} back` : "lost", won: back > 0 }; }} />}
       <Standing state={state} me={me} />
-      {broke && <p className={styles.house}>The house lends you {RULES_OF_PLAY.loan}</p>}
+      {broke && <p className={styles.house}>{state.tokens ? "Those were your last chips" : `The house lends you ${RULES_OF_PLAY.loan}`}</p>}
     </div>
   </div>;
 }
@@ -122,13 +124,13 @@ function Standing({ state, me }: { state: PhoneState; me: PhonePlayer }) {
 }
 
 function Finished({ state, me, main }: { state: PhoneState; me: PhonePlayer | null; main: boolean }) {
-  const next = main ? "Another game? Open the menu at the top." : "Look at the TV for what comes next.";
+  const next = main && !state.tokens ? "Another game? Open the menu at the top." : "Look at the TV for what comes next.";
   if (!me || me.place === null) return <Plain title="That was the last spin" text={`You're in from the next game. ${next}`} />;
   const first = me.place === 1, { total } = me;
-  return <div className={styles.plain} data-won={first}>
+  return <div className={styles.plain} data-won={first && !(state.tokens && !total)}>
     <div className={styles.head}>
       <p className={styles.place} data-first={first}>{state.of > 1 ? <>{ordinal(me.place)}<small> of {state.of}</small></> : total}</p>
-      <h2 role="status">{state.of < 2 ? "chips at the end" : first ? "You win!" : "Well played"}</h2>
+      <h2 role="status">{state.of < 2 ? "chips at the end" : first && !state.tokens ? "You win!" : "Well played"}</h2>
     </div>
     <div className={styles.side}>
       <dl className={styles.standing}>

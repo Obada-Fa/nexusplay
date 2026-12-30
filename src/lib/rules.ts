@@ -54,7 +54,13 @@ export const RULES: Record<string, Rules> = {
     lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You get 50.", "Most chips after 8 rounds wins."],
     middle: "Pick a chip, then tap your bets",
   },
+  "roulette-tokens": {
+    lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You watch.", "Your chips are tokens again at the end."],
+    middle: "Pick a chip, then tap your bets",
+  },
 };
+/** Which rules a game has now: in a Token Night roulette is played without the help of the house. */
+export const rulesOf = (game: string, tokens: boolean) => tokens && `${game}-tokens` in RULES ? `${game}-tokens` : game;
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */
 export class RulesSeen {
