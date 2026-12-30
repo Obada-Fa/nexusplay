@@ -1,6 +1,4 @@
 import type { Side } from "./evening.ts";
-import { RULES_OF_PLAY } from "./roulette/constants.js";
-import type { NightBuy } from "@/types/socket";
 
 /**
  * The rules of Token Night (docs/TOKEN-NIGHT.md): who plays, who may bet on whom, what a bet pays and what a game earns.
@@ -21,9 +19,6 @@ const SEATS: Record<string, number> = { pong: 4, polarbash: 4, worms: 4, rhythm:
 const TWO_SIDES = ["pong", "tower"];
 export const seatsOf = (game: string) => SEATS[game] ?? Infinity;
 export const pays = (game: string, playing: number) => playing <= 2 || TWO_SIDES.includes(game) ? 2 : 3;
-
-/** The most somebody may take to the roulette table: half of what they have. */
-export const mostBuy = (balance: number) => Math.min(RULES_OF_PLAY.maxChips, Math.floor(balance / 2));
 
 /** `turn`: the number of the last game they played, 0 is none yet. */
 export interface InLine { id: string; turn: number; joinedAt: number }
@@ -47,7 +42,7 @@ export function earnings(sides: Side[]): Map<string, number> {
 }
 
 export type Outcome = "won" | "lost" | "back";
-/** What a game changed for one person: earned by playing, and by the bet, if there was one. `chips`: roulette, what they brought to the table and left with; `earned` is the difference and can be less than nothing. */
+/** What a game changed for one person: earned by playing, and by the bet, if there was one. `chips`: roulette, what they had before and after; `earned` is the difference and can be less than nothing. */
 export interface Change { earned: number; place: number; chips?: { in: number; out: number }; bet: null | { on: string; own: number; outcome: Outcome; net: number } }
 export const totalOf = (c: { earned: number; bet: { net: number } | null }) => c.earned + (c.bet?.net ?? 0);
 
@@ -121,20 +116,4 @@ export class Betting extends Asking {
     for (const id of this.bets.keys()) { const b = this.betOf(id)!; if (b.on !== null) bets.set(id, { on: b.on, own: b.own }); }
     return { bets, order: [...this.here, ...this.order.filter(id => this.away.has(id))] };
   }
-}
-
-/** Roulette takes the place of the bets: how many tokens everybody brings to the table. Whoever brings none watches. */
-export class BuyIn extends Asking {
-  private buys = new Map<string, NightBuy>();
-  leave(id: string) { super.leave(id); this.buys.delete(id); }
-  protected done(id: string) { return this.buys.get(id)?.done === true; }
-  /** Checked again here, like a bet. */
-  place(id: string, { round, chips, done }: NightBuy & { round: number }, balance: number) {
-    if (round !== this.round || !this.here.includes(id) || !Number.isInteger(chips) || chips < 0 || chips > mostBuy(balance)) return false;
-    this.buys.set(id, { chips, done: done === true });
-    return true;
-  }
-  buyOf(id: string): NightBuy | null { return this.buys.get(id) ?? null; }
-  /** It closed: who brings something. As with the bets, what somebody chose counts without Done as well. */
-  close() { return new Map([...this.buys].filter(([, b]) => b.chips > 0).map(([id, b]) => [id, b.chips])); }
 }

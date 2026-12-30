@@ -245,8 +245,8 @@ While a finger aims, the covered numbers light up and the line above the table n
 
 `tokens: true` in every state (rules and reasons: `docs/TOKEN-NIGHT.md`, "Roulette"). Different from the above:
 
-- Everybody has what they brought. No loan, no automatic bet, no last spin (`TOKEN_RULES`). Payouts and golden rounds are the same.
-- `playing: false` for whoever brought nothing or came later, for the whole game. Whoever has no chips left stays `playing`, but the betting doesn't wait for them.
+- Everybody plays with all their own tokens. No loan, no automatic bet, no last spin (`TOKEN_RULES`). Payouts and golden rounds are the same.
+- Whoever comes later is `playing: false` until the TV has said what they have (`roulette_seat`), then they are in at once, or from the next round if the bets are closed. Whoever has no tokens left stays `playing`, but the betting doesn't wait for them.
 - `finished` comes early when nobody in the room has chips left. `final.report` is always false: the TV gives the tokens back itself (`Evening.rise`) and goes on to the payout, so there is no "Play again".
 - No screen may promise a loan or a bet by the house. The rules card is `RULES["roulette-tokens"]`.
 

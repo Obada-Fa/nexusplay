@@ -129,8 +129,8 @@ export function RouletteHost({ roomCode, onRest, onFinish, onTokens, onAgain }: 
       {state.phase === "result" && state.number !== null && <p className={`${s.number} ${kind(state.number)}`}>{state.number}</p>}
       <ul className={s.players}>{here.map(p => <li key={p.id} style={{ ["--c" as string]: p.color }} data-away={!p.here || !p.playing} data-end={state.phase !== "result" || !p.playing ? undefined : net(p) > 0 ? "won" : net(p) < 0 ? "lost" : "even"}>
         <span>{p.name}</span>
-        <strong>{!p.playing ? tokens ? "" : "Next round" : state.phase === "result" ? signed(net(p)) : p.chips}</strong>
-        <small>{tokens && !p.playing ? "Viewer" : state.phase === "bets" && p.done ? "Done" : p.loan > 0 ? `IOU ${p.loan}` : p.staked && state.phase !== "result" ? `Bet ${p.staked}` : ""}</small>
+        <strong>{!p.playing ? "Next round" : state.phase === "result" ? signed(net(p)) : p.chips}</strong>
+        <small>{state.phase === "bets" && p.done ? "Done" : p.loan > 0 ? `IOU ${p.loan}` : p.staked && state.phase !== "result" ? `Bet ${p.staked}` : ""}</small>
       </li>)}</ul>
     </>}
     {state && over && <div className={s.end}>

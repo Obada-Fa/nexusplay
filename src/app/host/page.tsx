@@ -160,7 +160,7 @@ export default function HostPage() {
   const showNight = useCallback(() => {
     const flow = nightRef.current, at = performance.now();
     const who = [...playersRef.current.values()].map(({ id, name, color }) => ({ id, name, color, here: !awayRef.current.has(id) }));
-    setNight({ ...flow.view(who.map(w => w.id), at), at, index: flow.index, playing: flow.playing(), buying: flow.buying, who });
+    setNight({ ...flow.view(who.map(w => w.id), at), at, index: flow.index, playing: flow.playing(), who });
   }, []);
   const showScore = useCallback(() => {
     const { evening } = nightRef.current;
@@ -175,10 +175,17 @@ export default function HostPage() {
     showScore();
   }, [showScore]);
   // Roulette with tokens: every state is saved, so a stopped game or a reload loses nothing.
+  const tableRef = useRef<TvState | null>(null);
+  /** Whoever isn't at the table yet sits down. Also asked when somebody joins: the table hears of them a moment earlier than this page knows who they are. */
+  const seatLate = useCallback(() => {
+    const state = tableRef.current; if (!state || state.phase === "finished") return;
+    for (const late of nightRef.current.evening.latecomers(state.gameId, state.players)) getSocket().emit("roulette_seat", { gameId: state.gameId, ...late });
+  }, []);
   const watchTable = useCallback((state: TvState) => {
     const step = nightRef.current.table(state, performance.now());
+    tableRef.current = state; seatLate();
     if (step === "lobby") executeRef.current("lobby"); else if (step) showScore();
-  }, [showScore]);
+  }, [showScore, seatLate]);
   const { tower, now: towerNow } = useTower(activeGame === null && card === null);
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
@@ -186,9 +193,8 @@ export default function HostPage() {
     const socket = getSocket();
     if (!socket.connected || activeGameRef.current || cardRef.current) return; // Not connected: phones can't play along, and the server wouldn't know.
     if (GAMES[idx].id === "tower" && towerNow.current.state !== "ready") { nightRef.current.clear(); showNight(); sound.play("back"); return; } // Its tile says why.
-    // In a Token Night roulette is only played with what people bring.
-    const flow = nightRef.current, roulette = GAMES[idx].id === "roulette" && flow.evening.mode === "tokens", chips = roulette ? flow.sit() : null;
-    if (roulette && !chips) { flow.clear(); showNight(); return; }
+    // In a Token Night everybody plays roulette with their own tokens. If nobody has any left, the house gives chips as usual.
+    const flow = nightRef.current, roulette = GAMES[idx].id === "roulette" && flow.evening.mode === "tokens", chips = roulette ? flow.evening.sit(playersRef.current.keys()) : null;
     const { order } = flow, at = (id: string) => (order.indexOf(id) + 1) || order.length + 1;
     if (order.length) { // Games with fewer seats than people give them to the first ones.
       playersRef.current = new Map([...playersRef.current].sort(([a], [b]) => at(a) - at(b)));
@@ -205,7 +211,7 @@ export default function HostPage() {
     if (!getSocket().connected || activeGameRef.current || cardRef.current || flow.phase) return;
     // How the evening is played comes first; an evening that is over asks again.
     if (playersRef.current.size && (flow.evening.expire() || flow.evening.mode === null)) { showScore(); return; }
-    if (GAMES[idx].id === "roulette" && flow.evening.mode === "tokens" && !present().length) { sound.play("back"); return; } // Nobody to bring any.
+    if (GAMES[idx].id === "roulette" && flow.evening.mode === "tokens" && !present().length) { sound.play("back"); return; } // Nobody to play with tokens.
     if ((GAMES[idx].id !== "tower" || towerNow.current.state === "ready")
       && flow.open(idx, GAMES[idx].id, [...playersRef.current.values()], awayRef.current, performance.now())) { sound.play("pick"); showNight(); return; }
     startGame(idx);
@@ -313,7 +319,7 @@ export default function HostPage() {
     socket.on("player_joined", ({ player }) => {
       if (!playersRef.current.has(player.id)) sound.play("join");
       playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
-      nightRef.current.evening.arrive(player); nightRef.current.arrive(player.id, player.name); showScore();
+      nightRef.current.evening.arrive(player); nightRef.current.arrive(player.id, player.name); showScore(); seatLate();
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
       slitherRef.current?.spawn(newSnake);
@@ -380,7 +386,6 @@ export default function HostPage() {
     socket.on("night_choose", ({ mode }) => chooseMode(mode));
     socket.on("night_skip", nightSkip);
     socket.on("player_night_bet", ({ playerId, ...bet }) => { if (nightRef.current.bet(playerId, bet)) { sound.play("move"); showNight(); } });
-    socket.on("player_night_buy", ({ playerId, ...buy }) => { if (nightRef.current.buy(playerId, buy)) { sound.play("move"); showNight(); } });
 
     socket.on("session_state", (state) => {
       // Roulette runs on the server, so it goes on after this page was reloaded. Never "game_started" here: that starts over.
@@ -500,7 +505,7 @@ export default function HostPage() {
       socket.off("evening_turn");
       socket.off("night_choose");
       socket.off("night_skip");
-      socket.off("player_night_bet"); socket.off("player_night_buy");
+      socket.off("player_night_bet");
       socket.off("session_state");
       socket.off("remote_execute");
       socket.off("player_steer");
@@ -516,7 +521,7 @@ export default function HostPage() {
       socket.off("host_moved");
       destroySocket();
     };
-  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore, showNight, chooseMode, nightSkip, turnPongLook]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore, showNight, chooseMode, nightSkip, seatLate, turnPongLook]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -805,7 +810,7 @@ export default function HostPage() {
   useEffect(() => {
     executeRef.current = action => {
       const flow = nightRef.current;
-      // Roulette with tokens starts again with a new buy-in, after everybody got back what they had left.
+      // Roulette with tokens starts again with what everybody has left, so nobody can undo a loss with it.
       const again = action === "restart" && !flow.phase && !cardRef.current && activeGameRef.current === "roulette" && flow.evening.mode === "tokens";
       if (action === "lobby" || flow.phase === "over" || again) {
         flow.lobby(performance.now()); if (again) flow.clear();

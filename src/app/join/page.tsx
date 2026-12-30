@@ -25,7 +25,7 @@ import { PhoneBar } from "@/look/phone-bar";
 import { PhoneInvite } from "@/look/phone-invite";
 import { PhoneJoin } from "@/look/phone-join";
 import { PhoneMenu } from "@/look/phone-menu";
-import { PhoneBet, PhoneBuyIn, PhoneChoose, PhoneFinal, PhoneWon } from "@/look/phone-night";
+import { PhoneBet, PhoneChoose, PhoneFinal, PhoneWon } from "@/look/phone-night";
 import { PhonePause } from "@/look/phone-pause";
 import { PhoneRules } from "@/look/phone-rules";
 import look from "@/look/phone.module.css";
@@ -280,7 +280,7 @@ function JoinForm() {
         {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
       </PhoneBar>
       <div className={`${look.content} ${!tvAway && !nightly && session?.gameName && !card ? look.dark : look.look}`} inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName && !nightly)}>
-        {tvAway ? <PhoneAway name={joinedPlayer.name} interrupted={session?.interrupted ?? ""} /> : nightly ? nightly.phase === "choose" ? <PhoneChoose roomCode={joinedRoom} holder={lead} /> : nightly.phase === "final" ? <PhoneFinal roomCode={joinedRoom} night={nightly} main={main} /> : nightly.phase === "buyin" || (nightly.phase === "reveal" && nightly.buy) ? <PhoneBuyIn key={nightly.round} roomCode={joinedRoom} night={nightly} main={main} /> : nightly.phase === "bets" || nightly.phase === "reveal" ? <PhoneBet key={nightly.round} me={joinedPlayer} roomCode={joinedRoom} night={nightly} people={session?.players ?? []} main={main} /> : <PhoneWon me={joinedPlayer} roomCode={joinedRoom} night={nightly} main={main} /> : card ? <PhoneRules key={card.id} game={card} holder={lead} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
+        {tvAway ? <PhoneAway name={joinedPlayer.name} interrupted={session?.interrupted ?? ""} /> : nightly ? nightly.phase === "choose" ? <PhoneChoose roomCode={joinedRoom} holder={lead} /> : nightly.phase === "final" ? <PhoneFinal roomCode={joinedRoom} night={nightly} main={main} /> : nightly.phase === "bets" || nightly.phase === "reveal" ? <PhoneBet key={nightly.round} me={joinedPlayer} roomCode={joinedRoom} night={nightly} people={session?.players ?? []} main={main} /> : <PhoneWon me={joinedPlayer} roomCode={joinedRoom} night={nightly} main={main} /> : card ? <PhoneRules key={card.id} game={card} holder={lead} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
           : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} onLobby={setTowerLobby} />
           : session?.gameName === ROULETTE_NAME ? <RoulettePhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} main={main} />
           : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={lead} interrupted={session?.interrupted ?? ""} />}

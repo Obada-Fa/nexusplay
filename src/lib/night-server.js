@@ -1,17 +1,13 @@
 // Token Night on the game server: who may say what, and what each phone gets to see. The TV keeps the tokens and the
 // rules (night.ts). Plain JavaScript, like server.js. The messages are in docs/TOKEN-NIGHT.md.
 import { Bucket } from "./rhythm/trust.js";
-import { RULES_OF_PLAY } from "./roulette/constants.js";
 
 /** Most of your own tokens on one bet; the same number as in night.ts. */
 export const MOST_OWN = 5;
-const RICH = 99999, PHASES = ["", "choose", "bets", "buyin", "reveal", "over", "payout", "final"], OUTCOMES = ["won", "lost", "back"];
+const RICH = 99999, PHASES = ["", "choose", "bets", "reveal", "over", "payout", "final"], OUTCOMES = ["won", "lost", "back"];
 const whole = (/** @type {unknown} */ v, lo = 0, hi = RICH) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 /** @param {any} b @param {(id: unknown) => boolean} known */
 const isBet = (b, known) => b && typeof b === "object" && (b.on === null || known(b.on)) && whole(b.own, 0, MOST_OWN) && typeof b.done === "boolean";
-
-/** What somebody takes to the roulette table. @param {any} b */
-const isBuy = b => b && typeof b === "object" && whole(b.chips, 0, RULES_OF_PLAY.maxChips) && typeof b.done === "boolean";
 
 /** What the TV says about the night, built anew and cut to size; null when it is none of that. @param {any} p @param {(id: unknown) => boolean} known */
 export function cleanNight(p, known) {
@@ -23,7 +19,6 @@ export function cleanNight(p, known) {
     const c = one.change;
     people.push({
       id: one.id, balance: one.balance, place: whole(one.place, 0, 40) ? one.place : 0, may: one.may.filter(known).slice(0, 8), bet: isBet(one.bet, known) ? { on: one.bet.on, own: one.bet.own, done: one.bet.done } : null,
-      buy: isBuy(one.buy) ? { chips: one.buy.chips, done: one.buy.done } : null,
       change: c && typeof c === "object" && whole(c.earned, -RICH) && whole(c.place, 0, 8) ? {
         earned: c.earned, place: c.place,
         bet: c.bet && typeof c.bet.name === "string" && whole(c.bet.own, 0, MOST_OWN) && whole(c.bet.net, -MOST_OWN) && OUTCOMES.includes(c.bet.outcome) ? { name: c.bet.name.slice(0, 16), own: c.bet.own, net: c.bet.net, outcome: c.bet.outcome } : null,
@@ -35,9 +30,9 @@ export function cleanNight(p, known) {
 }
 /** What one phone may see: its own bet and tokens, not those of the others. `spent`: ms since the TV said it. @param {any} night @param {string} id */
 export function phoneNight(night, id, spent = 0) {
-  if (!night) return { mode: null, phase: "", round: 0, game: "", msLeft: 0, pays: 2, balance: 0, place: 0, may: [], bet: null, buy: null, change: null };
+  if (!night) return { mode: null, phase: "", round: 0, game: "", msLeft: 0, pays: 2, balance: 0, place: 0, may: [], bet: null, change: null };
   const { people, msLeft, ...shared } = night, mine = people.find((/** @type {any} */ p) => p.id === id);
-  return { ...shared, msLeft: Math.max(0, Math.round(msLeft - spent)), balance: mine?.balance ?? 0, place: mine?.place ?? 0, may: mine?.may ?? [], bet: mine?.bet ?? null, buy: mine?.buy ?? null, change: mine?.change ?? null };
+  return { ...shared, msLeft: Math.max(0, Math.round(msLeft - spent)), balance: mine?.balance ?? 0, place: mine?.place ?? 0, may: mine?.may ?? [], bet: mine?.bet ?? null, change: mine?.change ?? null };
 }
 
 const now = () => performance.now();
@@ -70,11 +65,6 @@ export function wireNight(io, socket, rooms, controls) {
     const room = open(roomCode, round, "bets");
     if (!room || !isBet({ on, own, done }, id => room.players.has(id)) || !taps.take(now())) return;
     io.to(room.hostSocketId).emit("player_night_bet", { playerId: socket.data.playerId, round, on, own, done });
-  });
-  socket.on("night_buy", ({ roomCode, round, chips, done }) => {
-    const room = open(roomCode, round, "buyin");
-    if (!room || !isBuy({ chips, done }) || !taps.take(now())) return;
-    io.to(room.hostSocketId).emit("player_night_buy", { playerId: socket.data.playerId, round, chips, done });
   });
   socket.on("host_night", payload => {
     const room = rooms.get(socket.data.roomCode);

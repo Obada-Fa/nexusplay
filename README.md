@@ -39,7 +39,7 @@ Guests scan the QR code, or type the address next to it and the room code. Ctrl+
   12 hours after the last game a new evening starts by itself.
 - Token Night: when the first phone has joined, the TV asks **Just play** or **Token Night**; the main remote picks. In a Token
   Night everybody has 50 tokens, first place earns 30, and before every game there are 20 seconds to bet on who wins. SpinRoyale
-  is played with those tokens: you take up to half of them to the table, and what is left is yours again. Most tokens
+  is played with those tokens: everybody sits down with all they have, and nobody has to bet. Most tokens
   wins: "End the night" under **Scores** shows the winner. **Scores**
   (☰) on the main remote changes it, which starts the score again. Rules, messages and where the work stands: `docs/TOKEN-NIGHT.md`.
 - Sound: click once or press a key on the TV after opening the page; browsers keep sound off until then, and the TV says so.

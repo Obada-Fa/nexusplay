@@ -32,3 +32,6 @@ export function BetList({ bets, note }: { bets: Bet[]; note: (bet: Bet) => { tex
     return <li key={b.bet} data-won={won}><BetLabel bet={b.bet} /><Stake amount={b.amount} /><em>{text}</em></li>;
   })}</ul>;
 }
+/** What people play with: the chips of the house, or in a Token Night their own tokens. */
+export const money = (state: { tokens: boolean }) => state.tokens ? "tokens" : "chips";
+export const inTokens = (state: { tokens: boolean }, text: string) => state.tokens ? text.replace("chips", "tokens") : text;

@@ -415,11 +415,20 @@ test('many random games: the total is chips, plus unpaid bets, minus the loan, a
 // ─── With the tokens of a Token Night ────────────────────────────────────────
 const bring = (chips, more = {}) => table(['a', 'b', 'c'], { brought: new Map(Object.entries(chips)), ...more });
 
-test('tokens: everybody has what they brought, whoever brought nothing or comes later watches', () => {
-  const t = bring({ a: 25, b: 7 }); assert.deepEqual(['a', 'b', 'c'].map(id => [t.chips(id), t.seat(id).playing]), [[25, true], [7, true], [0, false]]);
-  assert.equal(t.g.tvState(t.now).tokens, true); assert.equal(table().g.phoneState('a', 0).tokens, false); assert.equal(t.bet('c', 'red', 1), 'phase');
-  t.set(p => p.push(who('d'))); assert.deepEqual([t.chips('d'), t.seat('d').playing], [0, false]); t.nextRound(); assert.deepEqual([t.chips('c'), t.chips('d'), t.seat('d').playing], [0, 0, false]);
-  t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a'))); assert.equal(t.chips('a'), 25, 'back with the same chips');
+test('tokens: everybody sits at the table with their own, also with none; betting is never a must', () => {
+  const t = bring({ a: 25, b: 7, c: 0 }); assert.deepEqual(['a', 'b', 'c'].map(id => [t.chips(id), t.seat(id).playing]), [[25, true], [7, true], [0, true]]);
+  assert.equal(t.g.tvState(t.now).tokens, true); assert.equal(table().g.phoneState('a', 0).tokens, false); assert.equal(t.bet('c', 'red', 1), 'chips');
+  t.nextRound(); assert.deepEqual(['a', 'b', 'c'].map(id => t.chips(id)), [25, 7, 0]); t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a'))); assert.equal(t.chips('a'), 25, 'back with the same chips');
+});
+test('tokens: whoever comes later plays at once with their own, or from the next round, and gets them once', () => {
+  const t = bring({ a: 25, b: 7, c: 9 }), come = (id, chips, from = '') => t.g.bring(id, chips, from, t.now); t.set(p => p.push(who('d'))); assert.deepEqual([t.chips('d'), t.seat('d').playing], [0, false], 'the TV has not said how many');
+  assert.equal(come('d', 40), true); assert.deepEqual([t.chips('d'), t.seat('d').playing], [40, true]); assert.equal(t.bet('d', 'red', 10), null); assert.equal(come('d', 40), false); assert.equal(come('a', 99), false); assert.equal(come('z', 5), false); assert.equal(t.chips('a'), 25);
+  t.until('spin'); t.set(p => p.push(who('e'))); assert.equal(come('e', 12), true); assert.equal(come('e', 12), false, 'said twice'); assert.equal(t.seat('e').playing, false); t.nextRound(); assert.deepEqual([t.chips('e'), t.seat('e').playing], [12, true]); assert.equal(table().g.bring('a', 5, '', 0), false, 'not in an ordinary game');
+});
+test('tokens: back under another number, somebody has their old seat with the bets on it', () => {
+  const t = bring({ a: 25, b: 7 }, { numbers: [17] }); t.bet('a', 'n17', 2); t.until('closed'); t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a2'))); assert.equal(t.g.bring('a2', 25, 'a', t.now), true);
+  assert.equal(t.g.seats.has('a'), false); assert.deepEqual([t.chips('a2'), t.seat('a2').bets.length, t.seat('a2').gone], [23, 1, false]); t.until('result'); assert.equal(t.chips('a2'), 23 + 72);
+  t.set(p => p.push(who('x'))); assert.equal(t.g.bring('x', 5, 'b', t.now), true, 'b is still here'); assert.equal(t.g.seats.has('b'), true);
 });
 test('tokens: no loan, no bet by the house and no forced last spin; the payouts stay', () => {
   const t = bring({ a: 25, b: 7 }, { numbers: [17, 1, 1, 1, 1, 1, 1, 1] }); assert.equal(t.bet('a', 'n17', 2), null); t.until('result'); assert.equal(t.chips('a'), 23 + 72); assert.deepEqual([t.chips('b'), t.seat('b').auto, t.seat('b').bets.length], [7, 0, 0]);

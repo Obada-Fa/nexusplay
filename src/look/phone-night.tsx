@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { SwipeArea } from "@/components/swipe-area";
-import { mostBuy, NIGHT, totalOf } from "@/lib/night";
+import { NIGHT, totalOf } from "@/lib/night";
 import { getSocket } from "@/lib/socket";
-import { ROULETTE_NAME } from "@/lib/roulette/constants";
-import type { NightBet, NightBuy, NightStatus, Player } from "@/types/socket";
+import type { NightBet, NightStatus, Player } from "@/types/socket";
 import { ordinal } from "@/lib/format";
-import { signed, stakes, story, taking, tokens } from "./night-words";
+import { signed, stakes, story, tokens } from "./night-words";
 import { PhoneDock } from "./phone-parts";
 import { MODES, Token } from "./token";
 import styles from "./phone.module.css";
@@ -72,38 +71,10 @@ export function PhoneBet({ me, roomCode, night, people, main }: { me: Player; ro
   </div>;
 }
 
-const STEP = 5;
-/** Roulette takes the place of the bets: how much of your own you take to the table. */
-export function PhoneBuyIn({ roomCode, night, main }: { roomCode: string; night: NightStatus; main: boolean }) {
-  const seconds = useSeconds(night.msLeft, night), most = mostBuy(night.balance);
-  // As with a bet: what was just tapped, until the TV has answered.
-  const [sent, setSent] = useState<NightBuy | null>(null), { chips, done } = sent ?? night.buy ?? { chips: 0, done: false };
-  useEffect(() => { if (!sent) return; const timer = setTimeout(() => setSent(null), 700); return () => clearTimeout(timer); }, [sent]);
-  const put = (next: Partial<NightBuy>) => { const to = { chips, done: false, ...next }; setSent(to); getSocket().emit("night_buy", { roomCode, round: night.round, ...to }); };
-  const start = main && <button className={styles.button} onClick={() => getSocket().emit("night_skip", { roomCode })}>Start now</button>;
-  if (night.phase !== "buyin") return <div className={`np-unit ${styles.look} ${styles.unit} ${styles.page}`}><Sign label={night.game} />
-    <div className={styles.side} aria-live="polite"><h2>{chips ? `You take ${tokens(chips)}.` : "You just watch."}</h2><p>{chips ? "What is left at the end is yours again." : "Your tokens stay with you."}</p>{start}</div></div>;
-  const amounts = [...new Set([0, Math.floor(most / 2), most])];
-  return <div className={`${styles.look} ${styles.bet}`}>
-    <div>
-      <h2><span>{night.game}</span><b role="timer">{seconds}</b></h2>
-      <p>{most ? `Take up to half of your ${tokens(night.balance)} to the table. What is left at the end is yours again.` : `You have ${tokens(night.balance)}. That is too few to play, so you watch.`}</p>
-      {most > 0 && <div className={styles.amounts}>{amounts.map(n => <button key={n} className={styles.button} aria-pressed={chips === n} aria-label={tokens(n)} onClick={() => put({ chips: n })}>{n}</button>)}</div>}
-    </div>
-    <div>
-      {most > 0 && <div className={styles.louder}><button className={styles.button} aria-label="Fewer tokens" disabled={!chips} onClick={() => put({ chips: Math.max(0, chips - STEP) })}>−</button>
-        <p aria-live="polite" className={styles.taken}><b>{chips}</b><span>of {night.balance}</span></p>
-        <button className={styles.button} aria-label="More tokens" disabled={chips >= most} onClick={() => put({ chips: Math.min(most, chips + STEP) })}>+</button></div>}
-      <button className={`${styles.button} ${styles.main}`} aria-pressed={done} onClick={() => put({ done: !done })}>{done ? "Waiting for the others…" : taking(chips)}</button>
-      {start}
-    </div>
-  </div>;
-}
-
 /** What the last game changed for you. */
 export function PhoneWon({ me, roomCode, night, main }: { me: Player; roomCode: string; night: NightStatus; main: boolean }) {
   return <div className={`np-unit ${styles.look} ${styles.unit} ${styles.page}`}><Sign label={signed(night.change ? totalOf(night.change) : 0)} />
-    <div className={styles.side} aria-live="polite"><h2>You have {tokens(night.balance)}.</h2>{story(night.change, me.name, night.game === ROULETTE_NAME).map(line => <p key={line}>{line}</p>)}
+    <div className={styles.side} aria-live="polite"><h2>You have {tokens(night.balance)}.</h2>{story(night.change, me.name).map(line => <p key={line}>{line}</p>)}
       {main && night.phase === "payout" && <button className={`${styles.button} ${styles.main}`} onClick={() => getSocket().emit("night_skip", { roomCode })}>Go on</button>}</div></div>;
 }
 

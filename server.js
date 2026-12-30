@@ -516,7 +516,7 @@ io.on("connection", (socket) => {
   });
 
   // ── HOST: Game started (relay to controllers) ─────────────────────────────
-  // `chips`: only for roulette in a Token Night, what each player brings to the table.
+  // `chips`: only for roulette in a Token Night, what everybody has.
   socket.on("game_started", ({ gameIndex, gameName, rules, chips }) => {
     const roomCode = socket.data.roomCode;
     if (!roomCode) return;

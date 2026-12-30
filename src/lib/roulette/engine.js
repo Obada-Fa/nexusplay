@@ -42,7 +42,7 @@ function summed(bets) {
 export class Roulette {
   /**
    * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY, brought?: Map<string, number> | null }} options
-   * `brought`: a Token Night; what each player brings to the table, by id. Whoever isn't in it watches.
+   * `brought`: a Token Night; what each player has, by id. Whoever comes later sits down with `bring`.
    * `random(n)` gives a whole number from 0 to n-1, each as likely.
    */
   constructor({ id, players, now, random, times = TIMES, brought = null, rules = brought ? TOKEN_RULES : RULES_OF_PLAY }) {
@@ -114,12 +114,13 @@ export class Roulette {
     for (const s of this.seats.values()) if (!s.playing && !s.gone) this.seat(s);
     for (const s of this.seats.values()) if (s.playing) { s.fromStart = true; this.ready(s); }
   }
-  /** With tokens: who still has any, of those who are in the room. Everybody else watches. */
+  /** With tokens: who still has any, of those who are in the room. */
   holders() { return [...this.seats.values()].filter(s => s.playing && !s.gone && this.total(s) > 0); }
   /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
   seat(seat) {
-    if (this.brought) { // Tokens: with what they brought, and only from the start.
-      seat.chips = this.round === 1 ? this.brought.get(seat.id) ?? 0 : 0; seat.playing = seat.chips > 0;
+    if (this.brought) { // Tokens: with their own, once. Until the TV has said how many they wait.
+      const own = this.brought.get(seat.id); if (own === undefined) return;
+      this.brought.delete(seat.id); seat.chips = own; seat.playing = true;
       return;
     }
     const others = [...this.seats.values()].filter(s => s !== seat && s.playing && !s.gone);
@@ -127,6 +128,22 @@ export class Roulette {
     seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips;
     seat.loan = last ? last.loan : 0;
     seat.playing = true;
+  }
+  /**
+   * Tokens: somebody who came later sits down, at once while the bets are open and else in the next round. Returns whether they are new.
+   * `from`: the seat they left and come back to under another number, with the bets that still lie there.
+   * @param {string} id @param {number} chips @param {string} from @param {number} now
+   */
+  bring(id, chips, from, now) {
+    const s = this.seats.get(id), old = this.seats.get(from);
+    if (!this.brought || this.phase === "finished" || !s || s.gone || s.playing || this.brought.has(id)) return false;
+    if (old?.gone && old.playing) {
+      this.seats.delete(from); this.seats.set(id, Object.assign(old, { id, name: s.name, color: s.color, here: s.here, gone: false }));
+    } else {
+      this.brought.set(id, chips);
+      if (this.phase === "bets") { this.seat(s); this.ready(s); }
+    }
+    this.hurry(now); return true;
   }
   /** The loan and the least to bet, as a player enters a betting phase. @param {Seat} s */
   ready(s) {

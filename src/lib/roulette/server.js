@@ -23,7 +23,7 @@ function reason(room) {
 }
 
 /**
- * The tokens each player brings in a Token Night, by id. null: an ordinary game with the house's chips; undefined: not
+ * The tokens each player has in a Token Night, by id. null: an ordinary game with the house's chips; undefined: not
  * something the TV would send. Somebody who left a moment ago is passed over. @param {any} room @param {unknown} chips
  */
 export function broughtBy(room, chips) {
@@ -93,6 +93,14 @@ export function wireRoulette(io, socket, rooms) {
     const { game } = room.roulette, at = now();
     if (isHost(room)) socket.emit("roulette_state", game.tvState(at));
     else if (room.players.has(socket.data.playerId)) socket.emit("roulette_state", game.phoneState(socket.data.playerId, at));
+  });
+
+  // Somebody came to a table with tokens later: only the TV knows what they have.
+  socket.on("roulette_seat", ({ gameId, playerId, chips, from }) => {
+    const room = mine();
+    if (!isHost(room) || room.roulette?.game.id !== gameId || !room.players.has(playerId)) return;
+    if (!Number.isInteger(chips) || chips < 0 || chips > RULES_OF_PLAY.maxChips) return;
+    if (room.roulette.game.bring(playerId, chips, typeof from === "string" ? from : "", now())) push(io, room);
   });
 
   socket.on("roulette_scored", ({ gameId }) => {

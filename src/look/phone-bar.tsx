@@ -28,10 +28,10 @@ export function PhoneBar({ me, roomCode, session, night, main, away, connected, 
   return <>
     <header className={`${styles.look} ${styles.bar}`} data-game={inGame}>
       {main && session && <button aria-label="Sound of the TV" disabled={!connected} onClick={() => setOpen("sound")}><Speaker off={session.sound.muted || session.sound.blocked} /></button>}
-      <span role="status">{!connected ? "Reconnecting…" : inGame && !main ? `${session?.controllerName || "The first player"} has the remote`
-        : tokens && !inGame && !away ? <b className={styles.balance}><Token />{night.balance} {night.balance === 1 ? "token" : "tokens"}</b> : ""}</span>
+      <span role="status">{!connected ? "Reconnecting…" : tokens && !away ? <b className={styles.balance}><Token />{night.balance} <span>{night.balance === 1 ? "token" : "tokens"}</span></b>
+        : inGame && !main ? `${session?.controllerName || "The first player"} has the remote` : ""}</span>
       {children}
-      {main ? <button aria-label="Menu" disabled={!connected} onClick={() => inGame ? onMenu() : setOpen("menu")}>{inGame && "Menu"}<Burger /></button>
+      {main ? <button aria-label="Menu" disabled={!connected} onClick={() => inGame ? onMenu() : setOpen("menu")}>{inGame && !tokens && "Menu"}<Burger /></button>
         : !inGame && <button onClick={onLeave}>Leave</button>}
     </header>
     {shown === "menu" && <Sheet title={`Room ${roomCode}`} onClose={close}>

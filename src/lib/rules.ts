@@ -55,7 +55,7 @@ export const RULES: Record<string, Rules> = {
     middle: "Pick a chip, then tap your bets",
   },
   "roulette-tokens": {
-    lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You watch.", "Your chips are tokens again at the end."],
+    lines: () => ["You play with your own tokens.", "Bet on your phone. Rarer bets pay more.", "No bet? Then you keep your tokens."],
     middle: "Pick a chip, then tap your bets",
   },
 };

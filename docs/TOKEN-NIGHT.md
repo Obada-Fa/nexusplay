@@ -69,11 +69,10 @@ ignore rematch requests, leave the game's own results up for about 4 s, then do 
 | `night_choose` | main remote to server to TV | `{roomCode, mode}`. Only the main remote (`controls`). |
 | `night_bet` | phone to server | `{roomCode, round, on, own, done}`. Player from the connection, never from the message; `on` is a player in the room; `own` a whole number 0..5; rate limited with `Bucket` like roulette. |
 | `player_night_bet` | server to TV | The same with `playerId`. The TV checks the rules again. |
-| `night_buy` | phone to server | `{roomCode, round, chips, done}`, only in the phase `buyin`; checked and limited like a bet. The TV checks again that it is at most half. |
-| `player_night_buy` | server to TV | The same with `playerId`. |
+| `roulette_seat` | TV to server | `{gameId, playerId, chips, from?}`: somebody came to the roulette table later. Only from the room's TV, 0 to 50,000. |
 | `night_skip` | main remote to server to TV | Start now. |
 | `host_night` | TV to server | Only from the room's TV. Whole state after each change, checked and cut to size; the server keeps it for phones that reload. |
-| `night_state` | server to one phone | Mode, phase (`choose`, `bets`, `buyin`, `reveal`: who backs whom or who takes what, `over`: the game's own results, `payout`, or none), round, game, `msLeft`, pays, whom this phone may back, its own bet, balance and result. |
+| `night_state` | server to one phone | Mode, phase (`choose`, `bets`, `reveal`: who backs whom, `over`: the game's own results, `payout`, or none), round, game, `msLeft`, pays, whom this phone may back, its own bet, balance and result. |
 
 Who has bet is visible on the TV at once; on whom only when the betting closes. Times are sent as `msLeft`, clocks are never compared.
 When the TV goes away the phase ends and nobody loses anything.
@@ -81,21 +80,23 @@ When the TV goes away the phase ends and nobody loses anything.
 ### Screens
 
 - **TV** (`src/look/tv-night.tsx`): the choice, the betting (game, who plays, who has bet, countdown), the payout (each person's change, then the standings). `TvHome` gets them as views; its keyboard rules apply. `TvScores` says tokens.
-- **Phone** (`src/look/phone-night.tsx`): the choice for the main remote (swipe and tap, like the menu), the bet (people as large buttons in their colours, own part 0..5, Done), the result. The balance is always visible between games. The Scores panel switches the mode and asks first.
+- **Phone** (`src/look/phone-night.tsx`): the choice for the main remote (swipe and tap, like the menu), the bet (people as large buttons in their colours, own part 0..5, Done), the result. Every phone shows its own tokens at the top, always, also during games; at the roulette table they go up and down with it (`Evening.holding`). The Scores panel switches the mode and asks first.
 
 ### Roulette
 
 The new table (branch `claude/roulette-table-5885b3`) is merged here, so its files may be changed like any other.
 
-- **Buy-in** in place of the betting (`BuyIn` in `night.ts`, phase `buyin`): 0 up to half the balance, rounded down. The TV shows who has chosen, and how much only when it closes. It closes like the betting: 20 s, 3 s after everybody here is done,
-  or Start now. What somebody had chosen counts without Done as well. Then 4 s of `reveal`. One person is enough, because it is against the house. If nobody brings anything the TV says so and goes back to the menu.
+- **It is a casino: you walk in with your tokens and play.** Nothing is asked first. Everybody with a phone in the room sits at the table with all the tokens they have, and whoever doesn't want to bet just doesn't. The owner's decision of 30 December 2026, after trying a first version
+  with a buy-in ("take 20 with you") and viewers: too complicated.
 - **`game_started` carries `chips`**, `{playerId: tokens}`. The server (`broughtBy`) wants whole numbers from 0 to 50,000 (`maxChips`) and refuses the whole message otherwise. Somebody who isn't in the room is passed over: they may have left a moment ago.
   Without `chips` it is the usual game. With them the engine uses `TOKEN_RULES`: no loan, no automatic bet, no forced last spin (round 8 is an ordinary round). The payouts and the golden rounds stay. Every state says `tokens: true`, and the screens take their words from that.
-- Whoever brings nothing, or arrives later, watches (`playing: false`). Whoever has lost everything watches from the next round, and nobody waits for them to press Done. The game ends after the round in which nobody who is in the room has chips left.
-- **The tokens stay part of the balance during the game.** `Evening.table` remembers what each person brought and the last `total` the TV received, and is saved at every change. At the end `rise` adds `left - brought`, once: taking the table away, remembering the paid
+- **Whoever comes later** plays too: the server shows them as not `playing` yet, the TV answers with `roulette_seat` and what they have, and they are in at once while the bets are open, else from the next round. Somebody who left and came back under another number gets
+  their old seat (`from`), with the bets that still lie there.
+- Whoever has lost everything stays at the table without tokens; nobody waits for them to press Done. The game ends after the round in which nobody who is in the room has tokens left. If nobody has any to begin with, the game is played with the house's chips, as in Just play.
+- **The tokens stay part of the balance during the game.** `Evening.table` remembers what each person had and the last `total` the TV received, and is saved at every change. At the end `rise` adds `left - in`, once: taking the table away, remembering the paid
   `gameId` and the new balances are one write to the storage. There is no 30 for the winner. Then the usual payout and standings.
 - **Stopped** ("Return to lobby"): the last `total` counts, so bets that are not paid yet come back. If nothing changed there is no payout and it isn't counted as a game.
-- **Restart** is a stop followed by a new buy-in: everybody first gets back what they had left, then chooses again from the new balance. Starting again with the old buy-ins would let the main remote undo a loss. The payout screen is skipped; the phones show the new balance in the buy-in.
+- **Restart** is a stop and a new game with what everybody has left, so the main remote can't undo a loss with it.
 - **Reload of the TV**: the game goes on, with the saved table. If the server doesn't have the game any more (it was restarted), everybody gets the last known `total` back at once, without a payout screen. If the game had been paid already, the TV goes back to the menu.
 - A new evening, or another mode, forgets an open table: the balances start over anyway.
 
@@ -133,5 +134,6 @@ Update this after every finished step, so another session can go on from here.
 - 30 December 2026: the new roulette table was merged into `token-night` (`c3c3c4d`), and **step 4 is done**: the section "Roulette" above. Simulated headless on a production build with 8 phones: a buy-in, 8 rounds, people going broke, a TV reload in round 2, the payout with the right
   balances, then PongArena with bets. A second run with 4 phones: Restart, nobody buying in, a stopped game, and normal roulette in Just play. Not tried: real phones, the real TV, and the 3D table with tokens (headless shows the flat one).
 - 30 December 2026: **the end of the night** (phase `final`, `NightFlow.finish`, `evening_turn` with `end`) and the run through the other games. Next: the owner tries it on the TV, then decides what tokens can buy.
+- 30 December 2026: after the owner's first try on the TV the buy-in and the viewers are gone (see "Roulette"), and the phones always show their tokens.
 - `npm test` needs Node 22 (`registerHooks`); the system's own Node may be older.
 - When testing headless, run one simulated evening at a time and not next to the test suite: with two at once the waits run out.

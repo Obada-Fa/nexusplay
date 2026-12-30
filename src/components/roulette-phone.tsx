@@ -8,7 +8,7 @@ import { colourOf, outcome, pays, PhoneTable, type Look } from "@/lib/roulette/p
 import type { Answer, PhonePlayer, PhoneState } from "@/lib/roulette/types";
 import type { Player } from "@/types/socket";
 import { Betting } from "./roulette-bets";
-import { BetList, Pocket } from "./roulette-parts";
+import { BetList, inTokens, money, Pocket } from "./roulette-parts";
 import styles from "./roulette-phone.module.css";
 
 /** Longer than this and the tap is given up: the server's next state tells whether it counted. */
@@ -51,9 +51,8 @@ function Screen({ look, player, main, table }: { look: Look; player: Player; mai
   const { state, me } = look;
   if (!state || state.paused === "rules") return <Plain title="Get ready" text={`${ROULETTE_NAME} starts on the TV in a moment.`} />;
   if (state.phase === "finished") return <Finished state={state} me={me} main={main} />;
-  if (state.tokens && !me?.playing) return <Plain title="You're watching" text="You brought no tokens to this table. Look at the TV." wheel />;
-  if (state.tokens && me && !me.chips && !me.staked) return <Plain title="Out of chips" text="You watch from here on. Look at the TV." wheel />;
   if (!me?.playing) return <Plain title={`Welcome, ${player.name}!`} text="You're in from the next round. Watch the TV until then." wheel />;
+  if (state.tokens && !me.chips && !me.staked) return <Plain title="No tokens left" text="Win new ones in the next game." wheel />;
   if (state.phase === "bets") return <Betting key={`${state.gameId}:${state.round}`} look={look} state={state} me={me} table={table} />;
   if (state.phase === "result") return <Result state={state} me={me} />;
   return <Rolling look={look} state={state} me={me} />;
@@ -72,9 +71,9 @@ function Rolling({ look, state, me }: { look: Look; state: PhoneState; me: Phone
     <div className={styles.head}>
       <Wheel slow={closed} />
       <h2 role="status">{state.paused ? "Paused" : closed ? "No more bets" : "Watch the TV!"}</h2>
-      {look.note ? <p className={styles.no}>{look.note.text}</p>
+      {look.note ? <p className={styles.no}>{inTokens(state, look.note.text)}</p>
         : me.auto > 0 ? <p>{me.auto} put on Red for you</p>
-        : !me.bets.length ? <p>You have no chips on the table this round</p>
+        : !me.bets.length ? <p>You have no {money(state)} on the table this round</p>
         : state.gold.length > 0 ? <p>A golden number pays extra</p> : null}
     </div>
     {me.bets.length > 0 && <div className={styles.side}><h3>Your bets, and what comes back if they win</h3><BetList bets={me.bets} note={b => ({ text: `${b.amount * pays(b.bet)} back` })} /></div>}
@@ -97,7 +96,7 @@ function Result({ state, me }: { state: PhoneState; me: PhonePlayer }) {
     <div className={styles.side}>
       {lines.length > 0 && <BetList bets={lines} note={b => { const { back } = b as typeof lines[number]; return { text: back ? `${back} back` : "lost", won: back > 0 }; }} />}
       <Standing state={state} me={me} />
-      {broke && <p className={styles.house}>{state.tokens ? "Those were your last chips" : `The house lends you ${RULES_OF_PLAY.loan}`}</p>}
+      {broke && <p className={styles.house}>{state.tokens ? "Those were your last tokens" : `The house lends you ${RULES_OF_PLAY.loan}`}</p>}
     </div>
   </div>;
 }
@@ -117,7 +116,7 @@ function CountTo({ net }: { net: number }) {
 
 function Standing({ state, me }: { state: PhoneState; me: PhonePlayer }) {
   return <dl className={styles.standing}>
-    <div><dt>Chips</dt><dd>{me.chips}</dd></div>
+    <div><dt>{state.tokens ? "Tokens" : "Chips"}</dt><dd>{me.chips}</dd></div>
     {me.loan > 0 && <div><dt>IOU</dt><dd>−{me.loan}</dd></div>}
     {me.place !== null && state.of > 1 && <div><dt>Place</dt><dd>{ordinal(me.place)}<small> of {state.of}</small></dd></div>}
   </dl>;
@@ -130,7 +129,7 @@ function Finished({ state, me, main }: { state: PhoneState; me: PhonePlayer | nu
   return <div className={styles.plain} data-won={first && !(state.tokens && !total)}>
     <div className={styles.head}>
       <p className={styles.place} data-first={first}>{state.of > 1 ? <>{ordinal(me.place)}<small> of {state.of}</small></> : total}</p>
-      <h2 role="status">{state.of < 2 ? "chips at the end" : first && !state.tokens ? "You win!" : "Well played"}</h2>
+      <h2 role="status">{state.of < 2 ? `${money(state)} at the end` : first && !state.tokens ? "You win!" : "Well played"}</h2>
     </div>
     <div className={styles.side}>
       <dl className={styles.standing}>

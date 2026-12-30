@@ -1,4 +1,5 @@
-import { mostBuy, NIGHT, totalOf, type Change, type Mode } from "./night.ts";
+import { NIGHT, totalOf, type Change, type Mode } from "./night.ts";
+import { RULES_OF_PLAY } from "./roulette/constants.js";
 
 /**
  * The score of the whole evening. Every game reports its final places here and nothing else; points, late guests,
@@ -39,11 +40,14 @@ export interface Board { rows: Row[]; games: number; hidden: boolean; last: stri
 export interface Table {
   /** The server's name for this game; "" until it said something. */
   game: string;
-  /** `seat`: the player's id at the table; `id` is the guest's and changes when their phone gets another number. `left`: what they have there now. */
+  /** `in`: all they had when they sat down. `seat`: the player's id at the table; `id` is the guest's and changes when their phone gets another number. `left`: what they have there now. */
   stakes: { id: string; seat: string; in: number; left: number }[];
 }
 type Person = { id: string; name: string; color: string; tag?: string };
+type Seated = { id: string; total: number; playing: boolean; gone: boolean };
 const HOURS = 12, MOST = 40, RICH = 99999;
+/** What somebody sits down with at the roulette table: everything, up to what the server takes. */
+const bank = (points: number) => Math.min(RULES_OF_PLAY.maxChips, points);
 
 export class Evening {
   guests: Guest[] = [];
@@ -70,8 +74,8 @@ export class Evening {
     if (this.mode === "tokens" && table && Array.isArray(table.stakes)) {
       const stakes: Table["stakes"] = [];
       for (const k of table.stakes.slice(0, MOST)) {
-        const g = this.guests.find(x => x.id === k?.id), seat = t(k?.seat, 40), brought = g ? n(k.in, mostBuy(g.points)) : 0;
-        if (brought && seat && !stakes.some(x => x.id === g!.id || x.seat === seat)) stakes.push({ id: g!.id, seat, in: brought, left: n(k.left, RICH) });
+        const g = this.guests.find(x => x.id === k?.id), seat = t(k?.seat, 40), brought = g && typeof k.in === "number" && k.in >= 0 ? n(k.in, bank(g.points)) : -1;
+        if (brought >= 0 && seat && !stakes.some(x => x.id === g!.id || x.seat === seat)) stakes.push({ id: g!.id, seat, in: brought, left: n(k.left, RICH) });
       }
       const game = t(table.game, 40); if (stakes.length && (!game || game !== this.paid)) this.table = { game, stakes };
     }
@@ -119,21 +123,40 @@ export class Evening {
       if (played.has(g.id)) { g.games++; g.turn = this.games; }
     }
   }
-  /** Roulette with tokens begins: what each player brings, for the server. null: nobody brings anything, so there is no game. */
-  sit(chips: ReadonlyMap<string, number>, now = Date.now()): Record<string, number> | null {
-    const stakes = this.guests.flatMap(g => { const n = Math.min(chips.get(g.id) ?? 0, mostBuy(g.points)); return n > 0 ? [{ id: g.id, seat: g.id, in: n, left: n }] : []; });
-    if (this.mode !== "tokens" || this.table || !stakes.length) return null;
+  /** Roulette with tokens begins: everybody in the room sits down with all they have, for the server. null: nobody has a token, so there is nothing to play for. */
+  sit(ids: Iterable<string>, now = Date.now()): Record<string, number> | null {
+    const here = new Set(ids), stakes = this.guests.filter(g => here.has(g.id)).map(g => ({ id: g.id, seat: g.id, in: bank(g.points), left: bank(g.points) }));
+    if (this.mode !== "tokens" || this.table || !stakes.some(k => k.in)) return null;
     this.table = { game: "", stakes }; this.at = now;
     return Object.fromEntries(stakes.map(k => [k.seat, k.in]));
   }
-  /** What the server says everybody has at the table. Returns whether that is new, and null when these aren't the tokens of this evening. */
-  watch(game: string, players: { id: string; total: number }[]): boolean | null {
+  /** What the server says everybody has at the table; whoever sat down later is added. Returns whether that is new, and null when these aren't the tokens of this evening. */
+  watch(game: string, players: Seated[]): boolean | null {
     const { table } = this;
     if (!table || !game || game === this.paid || (table.game && table.game !== game)) return null;
     let news = !table.game; table.game = game;
-    for (const k of table.stakes) { const p = players.find(p => p.id === k.seat); if (p && Number.isInteger(p.total) && p.total >= 0 && p.total !== k.left) { k.left = Math.min(RICH, p.total); news = true; } }
+    for (const p of players) {
+      let k = table.stakes.find(k => k.seat === p.id);
+      if (!k && p.playing) {
+        // The same person with a new number has their old seat; anybody else is new here.
+        const g = this.guests.find(g => g.id === p.id); k = table.stakes.find(k => k.id === p.id);
+        if (k) k.seat = p.id; else if (g) table.stakes.push(k = { id: p.id, seat: p.id, in: bank(g.points), left: bank(g.points) });
+        news = true;
+      }
+      if (k && Number.isInteger(p.total) && p.total >= 0 && p.total !== k.left) { k.left = Math.min(RICH, p.total); news = true; }
+    }
     return news;
   }
+  /** Who is in the room but not at the table yet, and what they sit down with. `from`: the seat they had under another number. */
+  latecomers(game: string, players: Seated[]): { playerId: string; chips: number; from?: string }[] {
+    const { table } = this; if (!table || table.game !== game) return [];
+    return players.filter(p => !p.playing && !p.gone).flatMap(p => {
+      const g = this.guests.find(g => g.id === p.id), k = table.stakes.find(k => k.id === p.id);
+      return !g ? [] : [{ playerId: p.id, chips: bank(k ? k.left : g.points), ...(k && k.seat !== p.id && { from: k.seat }) }];
+    });
+  }
+  /** What somebody has right now, also in the middle of a roulette game. */
+  holding(id: string) { const k = this.table?.stakes.find(k => k.id === id), points = this.guests.find(g => g.id === id)?.points ?? 0; return k ? Math.min(RICH, points + k.left - k.in) : points; }
   /** Everybody gets up with what they have left. The tokens and the end of the table are saved together, so it can't happen twice. Without `finished` a game in which nothing changed is no game. */
   rise(name: string, finished: boolean, now = Date.now()): ReadonlyMap<string, Change> | null {
     const { table } = this; if (!table) return null;
