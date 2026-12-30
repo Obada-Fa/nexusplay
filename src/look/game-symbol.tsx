@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
-/** One colour each: the text colour. What is cut out of a symbol gets `--cut`, the colour it stands on. Drawn in 200 x 200. */
+/** One colour each: the text colour. What is cut out of a symbol gets `--cut`, the colour it stands on, or is a real hole (`holes`). Drawn in 200 x 200. */
 const CUT = "var(--cut, var(--np-ground))";
 const line = (d: string, width: number) => <path d={d} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" />;
 const blocks = (at: [number, number][]) => at.map(([x, y]) => <rect key={`${x}${y}`} x={7 + x * 48} y={7 + y * 48} width="42" height="42" />);
@@ -28,9 +28,10 @@ const SYMBOLS: Record<string, ReactNode> = {
   blocks: <>{blocks([[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3]])}<circle cx="28" cy="172" r="20" /><rect x="111" y="159" width="15" height="15" fill={CUT} /></>,
 };
 
-/** A game without a symbol of its own gets the first letter of its name. */
-export function GameSymbol({ id, name = id, className }: { id: string; name?: string; className?: string }) {
+/** A game without a symbol of its own gets the first letter of its name. `holes`: what lies behind the symbol shows through it, whatever it is. */
+export function GameSymbol({ id, name = id, className, holes = false }: { id: string; name?: string; className?: string; holes?: boolean }) {
+  const mask = useId(), cut = holes && id in SYMBOLS;
   return <svg viewBox="0 0 200 200" className={className} fill="currentColor" aria-hidden>
-    {SYMBOLS[id] ?? <text x="100" y="168" textAnchor="middle" fontSize="195" fontFamily="var(--np-font)" fontWeight="800">{([...name][0] ?? "?").toUpperCase()}</text>}
+    {cut ? <><mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><g style={{ color: "#fff", ["--cut" as string]: "#000" }}>{SYMBOLS[id]}</g></mask><rect width="200" height="200" mask={`url(#${mask})`} /></> : SYMBOLS[id] ?? <text x="100" y="168" textAnchor="middle" fontSize="195" fontFamily="var(--np-font)" fontWeight="800">{([...name][0] ?? "?").toUpperCase()}</text>}
   </svg>;
 }

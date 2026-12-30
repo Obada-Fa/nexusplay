@@ -6,6 +6,8 @@ import type { Board } from "@/lib/evening";
 import type { useJoinLink } from "@/lib/join-link";
 import type { VolumeAction } from "@/lib/sound/level";
 import type { GameInfo, SessionState } from "@/types/socket";
+import { Backdrop } from "./backdrop";
+import { onPlace, placeOf } from "./places";
 import { turn as around } from "./shelf";
 import { message, type Happening } from "./status";
 import { HelpPanel, SoundPanel } from "./tv-panels";
@@ -19,6 +21,7 @@ import styles from "./tv.module.css";
  * The console between games, on the shared screen: the start screen until somebody joins or presses a key, the menu, and
  * the scores of the evening, which come by themselves after a game that gave points. It stays mounted while a game runs
  * (`shown` is false then), so it knows what the evening was like before.
+ * The menu stands on the place of the chosen game (places.ts); the start and the scores belong to no game and stay green.
  */
 export function TvHome({ shown, keys, games, index, reason, holder, players, board, roomCode, join, now, sound, turned, fps, choose, play, turn, toggleFps }: {
   shown: boolean; /** Off while another dialog has the keyboard. */ keys: boolean;
@@ -74,8 +77,10 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
   const press = (act: () => void) => (e: MouseEvent<HTMLElement>) => { if (e.detail) e.currentTarget.blur(); act(); };
   const open = (which: "help" | "sound") => (e: MouseEvent<HTMLElement>) => { setFrom(e.detail ? "" : which); if (which === "help") join.refresh(); press(() => setPanel(which))(e); };
   const help = <button className={styles.button} data-stop="help" key="help" onClick={open("help")}>Phone can&apos;t connect?</button>;
+  const on = view === "menu" ? onPlace(placeOf(games[index].id)) : undefined;
   return <div className={styles.home} ref={root}>
-    <div className={styles.view} inert={panel !== ""} onClick={e => { if (view !== "menu" && !(e.target as Element).closest("button")) toMenu(); }}>
+    {view === "menu" && <Backdrop games={games} index={index} />}
+    <div className={styles.view} style={on} inert={panel !== ""} onClick={e => { if (view !== "menu" && !(e.target as Element).closest("button")) toMenu(); }}>
       {view === "start" ? <TvStart link={join.link} roomCode={roomCode} /> : view === "scores" ? <TvScores board={board} />
         : <TvMenu games={games} index={index} holder={holder} reason={reason} onChoose={choose} onPlay={play} />}
       <div className={styles.foot}>
@@ -88,6 +93,6 @@ export function TvHome({ shown, keys, games, index, reason, holder, players, boa
     </div>
     {panel === "help" && <HelpPanel join={join} roomCode={roomCode} onClose={() => setPanel("")} />}
     {panel === "sound" && <SoundPanel sound={sound} turn={turn} onClose={() => setPanel("")} />}
-    <div className={styles.status} role="status">{turned && panel !== "sound" ? <Loudness sound={sound} /> : message(now).length ? <Message now={now} room={1740} /> : fps && "Frame rate: shown during games"}</div>
+    <div className={styles.status} style={on} role="status">{turned && panel !== "sound" ? <Loudness sound={sound} /> : message(now).length ? <Message now={now} room={1740} /> : fps && "Frame rate: shown during games"}</div>
   </div>;
 }

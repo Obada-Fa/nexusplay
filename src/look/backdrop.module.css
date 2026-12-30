@@ -1,0 +1,20 @@
+/* The place behind the menu (backdrop.tsx), and what has to change around it where that place is dark. */
+.backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.backdrop svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.now { position: absolute; inset: 0; }
+.now[data-from="right"] { animation: right var(--np-move) both; }
+.now[data-from="left"] { animation: left var(--np-move) both; }
+@keyframes right { from { transform: translateX(100%); } }
+@keyframes left { from { transform: translateX(-100%); } }
+
+/* On a phone it lies behind the bar as well, and beside the notch. The bar is a <header> right under the page. */
+.phone { position: fixed; }
+[data-np="phone"]:has(.phone) > header { position: relative; z-index: 1; background: none; }
+[data-np="phone"]:has(.phone[data-dark]) > header { color: var(--np-paper); }
+/* It would cover the frame of the swipe area, so that is drawn once more on top. */
+[role="application"]:focus-visible:has(.phone)::after { content: ""; position: absolute; inset: 3px; z-index: 1; border: 3px solid var(--np-ink); pointer-events: none; }
+[role="application"]:focus-visible:has(.phone[data-dark])::after { border-color: var(--np-paper); }
+
+/* The TV's buttons: a frame in the colour of the text, and dark on the yellow of the one that has the focus. */
+.backdrop[data-dark] ~ * [data-stop]:hover { border-color: currentColor; }
+.backdrop[data-dark] ~ * [data-stop]:focus-visible { border-color: var(--np-paper); color: var(--np-ink); }
