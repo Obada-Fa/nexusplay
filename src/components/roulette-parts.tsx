@@ -22,7 +22,7 @@ export const Stake = ({ amount }: { amount: number }) => amount > 0 ? <span key=
 export function BetLabel({ bet }: { bet: BetId }) {
   const n = numberOf(bet), [name, range] = betWords(bet);
   if (n !== null) return <span className={styles.label}><Pocket n={n} /></span>;
-  return <span className={styles.label}>{(bet === "red" || bet === "black") && <i data-colour={bet}><Suit colour={bet} /></i>}{name} {range}</span>;
+  return <span className={styles.label} data-long={name.length > 12}>{(bet === "red" || bet === "black") && <i data-colour={bet}><Suit colour={bet} /></i>}{name} {range}</span>;
 }
 
 /** Your bets as a list, with what came back or could come back. */

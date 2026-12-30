@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PhoneTable, SLOW_MS, BUZZ, betName, chipFor, outcome, pays, secondsOf, words } from '../src/lib/roulette/phone.ts';
-import { Roulette, BETS } from '../src/lib/roulette/engine.js';
+import { Roulette, BETS, wins } from '../src/lib/roulette/engine.js';
 import { RULES_OF_PLAY } from '../src/lib/roulette/constants.js';
 
 const flush = () => new Promise(r => setImmediate(r));
@@ -116,10 +116,10 @@ test('the last spin: Done waits for the minimum; a tap that comes too late says 
 });
 
 test('the countdown runs on this phone and stands still in a pause', async t => {
-  assert.deepEqual([25000, 24999, 1, 0, -5].map(secondsOf), [25, 25, 1, 0, 0]);
+  assert.deepEqual([35000, 34999, 1, 0, -5].map(secondsOf), [35, 35, 1, 0, 0]);
   const { phone, game, push, wait, wire } = table(t);
-  assert.equal(phone.look.seconds, 25); wait(4300); push(); assert.equal(phone.look.seconds, 21);
-  game.setPaused('menu', 5300); push(); wait(60000); phone.offline(); assert.equal(phone.look.seconds, 21);
+  assert.equal(phone.look.seconds, 35); wait(4300); push(); assert.equal(phone.look.seconds, 31);
+  game.setPaused('menu', 5300); push(); wait(60000); phone.offline(); assert.equal(phone.look.seconds, 31);
   push(); phone.bet('red'); assert.equal(wire.length, 0); assert.match(phone.look.note.text, /Paused/);
 });
 
@@ -128,11 +128,13 @@ test('the result adds up for every bet, normal and golden', () => {
   for (const gold of [[], [0, 5, 17]]) for (let number = 0; number <= 36; number++) {
     const golden = gold.includes(number), lines = outcome({ number, gold, me: { bets, won: 0, staked: 0 } }).lines;
     for (const { bet, back } of lines) assert.ok(back === 0 || back === pays(bet, golden), `${bet} on ${number}`);
-    assert.equal(lines.filter(l => l.back).length, number ? 4 : 1);
+    assert.equal(lines.filter(l => l.back).length, [...BETS].filter(bet => wins(bet, number)).length);
+    assert.ok(lines.filter(l => l.back).length >= (number ? 11 : 7));
   }
   assert.equal(outcome({ number: 7, gold: [], me: { bets: [], won: 40, staked: 15 } }).net, 25);
   assert.equal(outcome({ number: null, gold: [], me: null }), null);
   assert.equal(new Set([...BETS].map(betName)).size, BETS.size);
+  assert.deepEqual(['n17', 'n17-20', 'n0-1-2-3', 'n1-2-3-4-5-6', 'col2', 'high'].map(betName), ['Number 17', '17 + 20', '0 + 1 + 2 + 3', '1–6 six numbers', 'Column 2', 'High 19–36']);
 });
 
 test('broke: the house lends once, and a new game starts clean', async t => {

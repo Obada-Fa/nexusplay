@@ -75,7 +75,7 @@ function Rolling({ look, state, me }: { look: Look; state: PhoneState; me: Phone
         : !me.bets.length ? <p>You have no chips on the table this round</p>
         : state.gold.length > 0 ? <p>A golden number pays extra</p> : null}
     </div>
-    {me.bets.length > 0 && <div className={styles.side}><h3>Your bets</h3><BetList bets={me.bets} note={b => ({ text: `${b.amount * pays(b.bet)} back if it wins` })} /></div>}
+    {me.bets.length > 0 && <div className={styles.side}><h3>Your bets, and what comes back if they win</h3><BetList bets={me.bets} note={b => ({ text: `${b.amount * pays(b.bet)} back` })} /></div>}
   </div>;
 }
 
@@ -84,11 +84,13 @@ function Result({ state, me }: { state: PhoneState; me: PhonePlayer }) {
   if (!result) return null;
   // What won comes first: a long list scrolls.
   const { net } = result, lines = [...result.lines].sort((a, b) => Number(b.back > 0) - Number(a.back > 0)), colour = colourOf(number), gold = state.gold.includes(number);
-  const broke = !me.chips && state.round < state.rounds;
-  return <div className={styles.plain} data-won={net > 0}>
+  const broke = !me.chips && state.round < state.rounds, said = !me.staked ? "No bet this time" : net > 0 ? "You won" : net < 0 ? "You lost" : "You broke even";
+  return <div className={styles.plain} data-end={net > 0 ? "won" : net < 0 ? "lost" : "even"}>
     <div className={styles.head}>
       <div className={styles.fell} data-gold={gold}><Pocket n={number} big /><span>{gold ? "Golden number, " : ""}{colour === "green" ? "Zero" : `${colour[0].toUpperCase()}${colour.slice(1)}`}</span></div>
-      <h2 role="status">{!me.staked ? "No bet this time" : net > 0 ? `You won ${net}!` : net < 0 ? `You lost ${-net}` : "You broke even"}</h2>
+      <p className="sr-only" role="status">{said}{net !== 0 && ` ${Math.abs(net)}`}</p>
+      <h2 aria-hidden>{said}</h2>
+      {net !== 0 && <p className={styles.net} aria-hidden><CountTo net={net} /></p>}
     </div>
     <div className={styles.side}>
       {lines.length > 0 && <BetList bets={lines} note={b => { const { back } = b as typeof lines[number]; return { text: back ? `${back} back` : "lost", won: back > 0 }; }} />}
@@ -96,6 +98,19 @@ function Result({ state, me }: { state: PhoneState; me: PhonePlayer }) {
       {broke && <p className={styles.house}>The house lends you {RULES_OF_PLAY.loan}</p>}
     </div>
   </div>;
+}
+
+/** A win counts up, for as long as it is large; a loss is simply there. */
+function CountTo({ net }: { net: number }) {
+  const [shown, setShown] = useState(() => net < 0 || matchMedia("(prefers-reduced-motion: reduce)").matches ? net : 0);
+  useEffect(() => {
+    if (net < 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const long = Math.min(1600, 500 + net * 6), from = performance.now(); let raf = 0;
+    const step = (now: number) => { const x = Math.min(1, Math.max(0, (now - from) / long)); setShown(Math.round(net * (1 - (1 - x) ** 3))); if (x < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [net]);
+  return <>{net < 0 ? "−" : "+"}{Math.abs(shown)}</>;
 }
 
 function Standing({ state, me }: { state: PhoneState; me: PhonePlayer }) {

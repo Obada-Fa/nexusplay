@@ -3,8 +3,10 @@
 
 /** The camera starts turning at `start`, has caught up with the ball at `caught`, is calmed for the landing at `calm`, rides with the pocket from `rest` and leaves at `away`. */
 export const FOLLOW = { start: .6, caught: 3.9, calm: 5.9, rest: 8.3, away: 9.5, end: 11.2 };
-/** The table from above, while people bet, and the whole table with everybody's chips at the end of a round. */
-export const BETS = [-Math.PI / 2, 10.9, .55, 0, 6.45, 7.6, 40], WIDE = [-1.94, 2.8, 0, 1.1, 11.6, 4.5, 44];
+/** The betting table: how wide a cell is, and where its corner by the 3 and the 0 lies. */
+export const CELL = .74, LAYOUT = { x: 5.75, z: -2.35 };
+/** The table from above, while people bet, and at the end of a round the wheel and every field together, between the names above and the cards below. */
+export const BETS = [-Math.PI / 2, 10.9, .55, 0, 6.45, 7.6, 40], WIDE = [-1.62, 6, -3, 0, 17, 10, 42];
 
 /** While following: [time, how far from the middle it looks (towards the ball), height, behind, above, field of view]. */
 const KEYS = [
