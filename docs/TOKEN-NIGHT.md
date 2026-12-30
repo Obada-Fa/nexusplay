@@ -106,3 +106,6 @@ another session is changing them. Then merge that work into this branch and:
 Update this after every finished step, so another session can go on from here.
 
 - 30 December 2026: design written. No code yet. `node_modules` is not installed in this worktree (`npm ci`).
+- 30 December 2026: **step 1 done**: `src/lib/night.ts` (rules, `Betting` for one game's bets), `Evening` with `mode`, `choose`, `pay`, `expire`, and `tests/night.test.mjs`. The five games with four seats
+  do take the line-up in the order they are given it (tested in the engines). First place means first of the people: computers take no place, as with the points.
+- To install on this drive: `npm ci --ignore-scripts` (Node 22). `chmod` does nothing here, so esbuild can't run from `node_modules` and `tests/kit.test.mjs` needs `ESBUILD_BINARY_PATH` set to an executable copy of `node_modules/@esbuild/linux-x64/bin/esbuild` elsewhere.

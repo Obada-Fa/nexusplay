@@ -65,7 +65,7 @@ const WORMS_KEYMAP: Record<string, WormsKey> = {
 const SILENT: SoundState = { ...START_LEVEL, blocked: false };
 const noSound = () => SILENT;
 
-const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING = "nexus:evening";
+const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "", mode: null }, EVENING = "nexus:evening";
 const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
