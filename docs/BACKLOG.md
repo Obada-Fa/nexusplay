@@ -154,6 +154,17 @@ Owner feedback from playing it, 30 December 2026. We take these one by one, and 
 | K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
 | K8 | Boxes on the track. | open; what is in them to be agreed | L |
 
+## Token Night, roulette and updates
+
+Owner feedback of 29 and 30 December 2026. Nothing of this is built further until the owner picks what is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| N1 | **Token Night**, a mode next to the evening score. Winning earns tokens (proposal: 30, second place 15 with three or more sides), partners split them, and your tokens stay yours. People sitting out bet on who wins. Decided by the owner: whoever has the fewest tokens picks a partner first, and people bet their own tokens too, not only free ones. Steps: tokens and payouts; line-up and betting; partners; a finale with double tokens. The hard part is the line-up, because each game now decides for itself who sits out. | planned, not built | L |
+| N2 | **Roulette** is not in the menu: the rules, the server and the phone are on branch `roulette` (not merged), the TV screen is missing. | unfinished | L |
+| N3 | Roulette's design is not liked. Wanted: as real as a photo, and still light on the computer. Proposal: a fixed camera, with the room, table and wheel rendered beforehand in Blender, so the TV only shows finished pictures and moves the ball. First one still picture to agree on. | open, the look to be agreed | L |
+| N4 | **A push to `main` reaches the TV by itself.** Today the TV package is built by a schedule that should run every 15 minutes, but GitHub starts it only every 4 to 9 hours, and then somebody still has to press Update now on the TV. Wanted: the push starts the package at once, and the TV installs it when nobody is using it. | open, to be planned with the TV's project | M |
+
 ## Questions for the owner
 
 1. Answered: sound is made in code. Still open: background music for the games without any.
