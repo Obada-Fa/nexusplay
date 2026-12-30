@@ -42,7 +42,9 @@ const PADS: Record<string, () => React.ReactNode> = {
     <g className={styles.sling}><circle cx="236" cy="92" r="19" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={238} y={98} from="right" className="" /></g></>,
   ghost: () => <><Stick /><path d="M296 104 L372 30 V112z" fill="#ffe9a8" opacity=".8" /><circle cx="296" cy="104" r="50" fill="#ffffff14" stroke="#ffe9a8" strokeWidth="3" />
     <g className={styles.steer}><circle cx="296" cy="104" r="20" fill="#ffe9a8" stroke="#fff" strokeWidth="3" /><Thumb x={298} y={108} from="right" className="" /></g></>,
-  dots: () => <><Stick /><Round label="GUARD" size={17} /></>,
+  // The stick on the left, the one round button on the right.
+  dots: () => <><Stick /><g className={styles.pressed}><circle cx="296" cy="104" r="40" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><text x="296" y="96" textAnchor="middle" dominantBaseline="central" fontSize="17" fontWeight="900" fill="#fff">GUARD</text></g>
+    <Thumb x={300} y={124} from="right" className={styles.tap} /></>,
   blocks: () => <>
     {[[96, 128], [130, 128], [164, 128], [164, 94]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="30" height="30" fill="var(--gc)" stroke="#fff" strokeWidth="3" />)}
     <g className={styles.up}><path d={ARROW} transform="translate(179 56)" fill="#fff" /></g>
