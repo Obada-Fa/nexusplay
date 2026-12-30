@@ -21,7 +21,7 @@
 1. Type `npm start`: the same without building, ready in a few seconds. Never start it twice.
 2. Open `http://localhost:3000`, click once, press F11.
 3. Join with your own phone **first**: the first phone is the main remote.
-4. Yesterday's points still there? On your phone: **☰**, **Scores**, **Start a new evening**, **Yes, back to 0**.
+4. Yesterday's points still there? On your phone: **☰**, **Scores**, **Start a new evening**, **Yes, start again**.
 
 **How guests join:** connect to your Wi-Fi, scan the QR code with the camera, type a name, press **Join**. No camera? Type the address under the code in the phone's browser, then the four digits. Latecomers can join at any time: the code is also in the pause menu and next to the results.
 

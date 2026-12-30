@@ -106,3 +106,18 @@ test('the games with four seats give them to the first four of the line-up', asy
     for (const [game, who] of Object.entries(seated)) assert.deepEqual([...who].sort(), first, `${game} with ${n}`);
   }
 });
+test('one game of the night on the TV: bets, who backs whom, the game, its results, who won what', async () => {
+  const { NightFlow } = await import('../src/lib/night-flow.ts'), flow = new NightFlow(), people = [...'abcde'].map((id, i) => ({ ...P(id), joinedAt: i })), none = new Set(), all = [...'abcde'];
+  for (const p of people) flow.evening.arrive(p); assert.equal(flow.open(2, 'pong', people, none, 0), false, 'points: no bets'); flow.evening.choose('tokens');
+  assert.equal(flow.open(2, 'pong', people, new Set('bcde'), 0), false, 'one person here'); assert.equal(flow.open(2, 'pong', people, none, 0), true); const first = flow.view(all, 0);
+  assert.deepEqual([first.phase, first.msLeft, first.pays, flow.playing()], ['bets', 20000, 2, ['a', 'b', 'c', 'd']]); const bet = (id, who, own = 0, done = true) => flow.bet(id, { round: first.round, on: who, own, done });
+  assert.ok(bet('e', 'a', 5)); assert.ok(bet('b', 'b', 2)); assert.equal(bet('c', 'a'), false); assert.deepEqual(flow.view(all, 10).people[4].bet, { on: 'a', own: 5, done: true });
+  assert.equal(flow.skip(500), '', 'not with the press that chose the game'); assert.equal(flow.tick(19999), ''); assert.equal(flow.tick(20000), 'changed'); assert.equal(flow.phase, 'reveal'); assert.equal(bet('c', 'c'), false, 'closed'); assert.equal(flow.tick(23999), ''); assert.equal(flow.tick(24000), 'start'); assert.deepEqual([flow.phase, flow.order, flow.index], ['', all, 2]);
+  assert.deepEqual(total(flow.evening), { a: 50, b: 50, c: 50, d: 50, e: 50 }, 'no stake is taken before the end');
+  const sides = [{ ids: ['a', 'b'], place: 1 }, { ids: ['c', 'd'], place: 2 }]; assert.equal(flow.settle('PongArena', sides, 60000), true); assert.deepEqual(total(flow.evening), { a: 65, b: 77, c: 50, d: 50, e: 65 });
+  assert.equal(flow.settle('PongArena', sides, 61000), false, 'a rematch gives nothing'); assert.equal(flow.tick(63999), ''); assert.equal(flow.tick(64000), 'lobby'); flow.lobby(64000);
+  assert.deepEqual([flow.phase, flow.view(all, 64000).people[4].change], ['payout', { earned: 0, place: 0, bet: { name: 'Na', own: 5, net: 15, outcome: 'won' } }]); assert.equal(flow.skip(65000), 'changed'); assert.equal(flow.phase, '');
+  flow.open(4, 'worms', people, none, 0); assert.deepEqual(flow.playing(), ['e', 'a', 'b', 'c'], 'whoever sat out is first'); assert.ok(flow.view(all, 0).round > first.round, 'an old bet can not end up here'); assert.equal(flow.bet('d', { round: first.round, on: 'e', own: 0, done: true }), false);
+  assert.ok(flow.bet('d', { round: flow.view(all, 0).round, on: 'e', own: 5, done: true })); flow.skip(1000); flow.skip(2000); flow.lobby(3000); assert.deepEqual([flow.phase, total(flow.evening).d, flow.settle('WormBlitz', solo('a'), 4000)], ['', 50, false], 'a stopped game costs nothing');
+  flow.open(1, 'dash', people, none, 0); assert.equal(flow.playing(), null, 'everybody'); assert.equal(flow.skip(1000), 'start', 'no bets, nothing to show'); assert.equal(flow.settle('DashZone', solo('a', 'b'), 5000), true, 'and it still earns'); assert.equal(total(flow.evening).a, 95);
+});

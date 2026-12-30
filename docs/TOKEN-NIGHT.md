@@ -109,3 +109,8 @@ Update this after every finished step, so another session can go on from here.
 - 30 December 2026: **step 1 done**: `src/lib/night.ts` (rules, `Betting` for one game's bets), `Evening` with `mode`, `choose`, `pay`, `expire`, and `tests/night.test.mjs`. The five games with four seats
   do take the line-up in the order they are given it (tested in the engines). First place means first of the people: computers take no place, as with the points.
 - To install on this drive: `npm ci --ignore-scripts` (Node 22). `chmod` does nothing here, so esbuild can't run from `node_modules` and `tests/kit.test.mjs` needs `ESBUILD_BINARY_PATH` set to an executable copy of `node_modules/@esbuild/linux-x64/bin/esbuild` elsewhere.
+- 30 December 2026: **step 2 done**: the choice on the TV (`tv-night.tsx`) and on the main remote (`phone-night.tsx`), the switch under Scores, the balance in the phone's bar. Changing the mode is a new
+  evening in that mode, so it asks first. The messages are in `src/lib/night-server.js`; one game after the other is `src/lib/night-flow.ts` (phases `bets`, `reveal`, `over`, `payout`). The flow already runs in
+  `src/app/host/page.tsx`, but its screens are step 3. Until roulette is done (step 4), SpinRoyale in a Token Night is played with its own chips and changes no tokens.
+- Testing by hand or headless: the page always looks for the game server on port 3001. If another Nexus Play runs there, a test page joins **that** one. Map the port in the test browser
+  (`--host-resolver-rules="MAP night.localhost:3001 127.0.0.1:<own port>"`) and open `http://night.localhost:<page port>`.

@@ -25,11 +25,12 @@ import { PhoneBar } from "@/look/phone-bar";
 import { PhoneInvite } from "@/look/phone-invite";
 import { PhoneJoin } from "@/look/phone-join";
 import { PhoneMenu } from "@/look/phone-menu";
+import { PhoneChoose } from "@/look/phone-night";
 import { PhonePause } from "@/look/phone-pause";
 import { PhoneRules } from "@/look/phone-rules";
 import look from "@/look/phone.module.css";
 import type { VolumeAction } from "@/lib/sound/level";
-import type { SessionState, RemoteCommand, JoinRequest } from "@/types/socket";
+import type { SessionState, RemoteCommand, JoinRequest, NightStatus } from "@/types/socket";
 import { Suspense } from "react";
 
 // ─── Controller Router ──────────────────────────────────────────────────────
@@ -161,6 +162,7 @@ function JoinForm() {
   const [joinedRoom, setJoinedRoom] = useState<string>("");
   const [initialGame, setInitialGame] = useState("");
   const [session, setSession] = useState<SessionState | null>(null);
+  const [night, setNight] = useState<NightStatus | null>(null);
   const [towerLobby, setTowerLobby] = useState(false);
   const reconnectRef = useRef<JoinRequest | null>(null);
   // The server restarted and the TV hasn't opened the room again yet.
@@ -180,6 +182,7 @@ function JoinForm() {
     socket.on("session_state", state => {
       setSession(state);
     });
+    socket.on("night_state", setNight);
     socket.on("connect", () => {
       setConnStatus("connected"); setError(old => old === LOST ? "" : old);
       if (reconnectRef.current) socket.emit("player_join", reconnectRef.current);
@@ -228,7 +231,7 @@ function JoinForm() {
       socket.off("connect");
       socket.off("connect_error");
       socket.off("disconnect");
-      socket.off("session_state");
+      socket.off("session_state"); socket.off("night_state");
       socket.off("join_success");
       socket.off("join_error");
       socket.off("room_closed");
@@ -267,15 +270,16 @@ function JoinForm() {
     const turn = (action: VolumeAction) => { if (connected && main) getSocket().emit("sound_turn", { roomCode: joinedRoom, action }); };
     const invite = (open: boolean) => { if (connected && main) getSocket().emit("invite_show", { roomCode: joinedRoom, open }); };
     const card = session?.rules ? GAMES.find(g => g.name === session.gameName) : undefined;
+    const nightly = !tvAway && night?.phase === "choose" && !session?.gameName;
     const lead = main ? null : session?.controllerName || "The first player";
     return <div className={`np-unit ${look.shell} ${look.unit}`} data-np="phone" style={{ ["--me" as string]: joinedPlayer.color }}>
-      <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onInvite={() => invite(true)} onLeave={leave}
-        onGive={id => getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: id })} onEvening={action => getSocket().emit("evening_turn", { roomCode: joinedRoom, action })}>
+      <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} night={night} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onInvite={() => invite(true)} onLeave={leave}
+        onGive={id => getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: id })} onMode={mode => getSocket().emit("night_choose", { roomCode: joinedRoom, mode })} onEvening={action => getSocket().emit("evening_turn", { roomCode: joinedRoom, action })}>
         {main && !card && session?.gameName === "PongArena" && <LookButton roomCode={joinedRoom} disabled={!connected || session.paused} />}
         {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
       </PhoneBar>
-      <div className={`${look.content} ${!tvAway && session?.gameName && !card ? look.dark : look.look}`} inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName)}>
-        {tvAway ? <PhoneAway name={joinedPlayer.name} interrupted={session?.interrupted ?? ""} /> : card ? <PhoneRules key={card.id} game={card} holder={lead} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
+      <div className={`${look.content} ${!tvAway && session?.gameName && !card ? look.dark : look.look}`} inert={!connected || Boolean(session?.paused) || (!main && !session?.gameName && !nightly)}>
+        {tvAway ? <PhoneAway name={joinedPlayer.name} interrupted={session?.interrupted ?? ""} /> : nightly ? <PhoneChoose roomCode={joinedRoom} holder={lead} /> : card ? <PhoneRules key={card.id} game={card} holder={lead} onStart={() => getSocket().emit("rules_skip", { roomCode: joinedRoom })} />
           : session?.gameName === "Tower Tumble" ? <TowerPhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} onLobby={setTowerLobby} />
           : session?.gameName === ROULETTE_NAME ? <RoulettePhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} main={main} />
           : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={lead} interrupted={session?.interrupted ?? ""} />}

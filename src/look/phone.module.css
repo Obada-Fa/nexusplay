@@ -126,3 +126,8 @@
   .over:has(.scan) h2 { display: none; }
   .scan { grid-template-columns: 1fr auto; align-items: center; } .scan > div { display: grid; gap: 18px; } .qr { width: min(300px, 100dvh - 76px); }
 }
+
+/* Token Night */
+.token { width: 74%; height: 74%; color: var(--np-paper); --cut: var(--np-hot); }
+.about { min-height: 72px; }
+.balance { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; } .bar .balance svg { width: 26px; height: 26px; }

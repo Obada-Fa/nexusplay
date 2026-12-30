@@ -14,6 +14,7 @@ import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.j
 import { ROULETTE_NAME } from "./src/lib/roulette/constants.js";
 import { startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
 import { createRelay } from "./src/lib/songs/relay.js";
+import { dropNight, tellNight, wireNight } from "./src/lib/night-server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -138,6 +139,7 @@ function hostGone(roomCode, room) {
   }
   room.session.rules = false;
   for (const seat of room.seats.values()) { clearTimeout(seat.timer); seat.timer = null; }
+  dropNight(io, room);
   room.hostTimer = setTimeout(() => {
     console.log(`[R] Host of room ${roomCode} did not return.`);
     closeRoom(roomCode, room, "The TV didn't come back, so the room was closed.");
@@ -203,11 +205,13 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    // `over`: a Token Night's game has its result, so nobody starts it again.
+    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
   wireRoulette(io, socket, rooms);
+  wireNight(io, socket, rooms, controls);
 
   // ── HOST: Creates a room ──────────────────────────────────────────────────
   // The same screen gets its room back with `hostKey`. `reclaim` means a new tab that only wants
@@ -231,6 +235,7 @@ io.on("connection", (socket) => {
       seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
       past: new Map(), // playerKey → player whose seat ran out or who left
       currentGame: null,
+      night: null, // { state, at }: what the shared screen last said about the Token Night, for phones that come back
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
         // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
         rules: false, sound: { volume: 8, muted: false, blocked: false },
@@ -275,7 +280,7 @@ io.on("connection", (socket) => {
       socket.join([roomCode, seatId]);
       console.log(`[P] ${player.name} is back in room ${roomCode}`);
       socket.emit("join_success", { player, roomCode, gameName: room.currentGame?.gameName ?? "" });
-      broadcast(room);
+      broadcast(room); tellNight(io, room, [seatId]);
       io.to(room.hostSocketId).emit("player_back", { playerId: seatId });
       return;
     }
@@ -314,7 +319,7 @@ io.on("connection", (socket) => {
     // Confirm to the controller
     socket.emit("join_success", { player, roomCode, gameName: room.currentGame?.gameName ?? "" });
 
-    broadcast(room);
+    broadcast(room); tellNight(io, room, [id]);
 
     // If a game is already active, tell the new player
     if (room.currentGame) {
