@@ -95,6 +95,20 @@ export class Library {
     void this.work(); this.onChange();
     return first;
   }
+  /** A song sent from a phone: added like one picked here, and answered when its arrows are made or it was refused.
+   *  One that can't be used leaves the list again, since nobody may be at the mouse. */
+  async receive(file: File): Promise<{ why: "" | "there" | "full" | "no"; title: string; text: string }> {
+    await this.loaded;
+    const before = new Set(this.songs), id = this.add([file]), song = this.songs.find(s => s.id === id), title = song?.title ?? readable(file.name);
+    if (!song) return { why: "full", title, text: "" };
+    if (before.has(song)) return { why: "there", title, text: "" };
+    while ((song.state === "waiting" || song.state === "busy") && this.songs.includes(song)) await new Promise(r => setTimeout(r, 200));
+    if (!this.songs.includes(song)) return this.twins.has(song) ? { why: "there", title, text: "" } : { why: "no", title, text: "It was removed on the TV" };
+    if (song.state !== "bad") return { why: "", title, text: "" };
+    const text = song.error.replace("This browser", "The TV");
+    await this.remove([song]);
+    return { why: "no", title, text };
+  }
   private tellTwice() {
     const t = this.twice; this.twice = [];
     if (t.length) this.onSay(t.length > 1 ? `${t.length} songs were already in the list` : `${quote(t[0])} is already in the list`);

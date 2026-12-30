@@ -12,8 +12,10 @@ async function make(roomCode: string, list: Address[], now: Address): Promise<Jo
   const target = new URL("/join", window.location.origin);
   target.hostname = now.address;
   target.searchParams.set("code", roomCode);
-  // Dark on white: many phone cameras don't read an inverted code.
-  const qr = await QRCode.toDataURL(target.toString(), { width: 480, margin: 2, color: { dark: "#0a0a18", light: "#ffffff" } });
+  // Dark on light: many phone cameras don't read an inverted code. The edge of 4 modules belongs to it, and whoever shows it puts
+  // something light behind it. Drawn as lines, so it is sharp in every size. The colour is --np-ink of look.css.
+  const drawn = await QRCode.toString(target.toString(), { type: "svg", margin: 4, color: { dark: "#12291b", light: "#0000" } });
+  const qr = `data:image/svg+xml,${encodeURIComponent(drawn)}`;
   return { url: target.toString(), address: target.host, qr, kind: now.kind, at: list.indexOf(now) + 1, of: list.length };
 }
 

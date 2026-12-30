@@ -9,8 +9,16 @@ export const PHYS = {
   maxPow: 930, charge: 1.15, aimSpeed: 1.5, cursor: 560, fallSafe: 400,
 };
 export const RULES = {
-  maxTeams: 4, hp: 100, wormOptions: [2, 3, 4], timeOptions: [30, 45, 60],
-  crateChance: 0.5, sdAfter: 14, sdRise: 26, mines: 7, barrels: 5,
+  maxTeams: 4, hp: 100, wormOptions: [2, 3, 4], timeOptions: [25, 30, 45, 60],
+  crateChance: 0.5,
+  lengths: { party: { worms: 2, time: 25, sdAfter: 6, hp: 80 }, classic: { worms: 4, time: 45, sdAfter: 14, hp: 100 } }, sdRise: 26, mines: 7, barrels: 5,
+};
+/** Seconds between the turns. Classic keeps its long pauses. In Party the run after a shot also ends once everything lies still, and crates fall during the next turn instead of before it.
+ *  wedged: something trembling on the same spot of a steep slope counts as lying still after this long. Without it one worm holds up every turn until the 14 s limit. */
+export interface Pace { ready: number; runMin: number; quiet: number; pause: number; count: number; death: number; drown: number; water: number; cratesInTurn: boolean; chute: number; wedged: number }
+export const PACE: Record<MatchLength, Pace> = {
+  party: { ready: 1.2, runMin: 1, quiet: 0.25, pause: 0.2, count: 110, death: 0.75, drown: 1.3, water: 1.7, cratesInTurn: true, chute: 140, wedged: 0.5 },
+  classic: { ready: 1.5, runMin: Infinity, quiet: 0.45, pause: 0.35, count: 55, death: 1.1, drown: 2, water: 2.5, cratesInTurn: false, chute: 70, wedged: Infinity },
 };
 export const TEAM_COLORS = ["#ff5d5d", "#4db8ff", "#ffd23f", "#5ee07a", "#c77dff", "#ff9f1c"];
 const CPU_NAMES = ["The Crumbs", "Wormtroopers", "Dirt Devils", "Squishy Squad"];
@@ -21,10 +29,11 @@ const WORM_NAMES = [
 
 export type Key = "left" | "right" | "up" | "down" | "fire" | "jump" | "backflip";
 export const KEYS: Key[] = ["left", "right", "up", "down", "fire", "jump", "backflip"];
+export type MatchLength = "party" | "classic";
 export type Phase = "lobby" | "intro" | "turnstart" | "turn" | "retreat" | "settle" | "resolve" | "crate" | "gameover";
 export type TeamKind = "human" | "cpu" | "keyboard";
 
-export interface Body { x: number; y: number; vx: number; vy: number; grounded: boolean; stuck: number }
+export interface Body { x: number; y: number; vx: number; vy: number; grounded: boolean; stuck: number; still?: { x: number; y: number; t: number } }
 export interface Worm extends Body {
   id: number; team: number; name: string; face: 1 | -1; hp: number; shown: number; alive: boolean;
   state: "ok" | "dying" | "drowning" | "dead"; aim: number; walkT: number; walkAcc: number; blink: number;
@@ -79,7 +88,11 @@ export interface LobbyHuman { player: Player; ready: boolean }
 
 export class WormsEngine {
   phase: Phase = "lobby";
-  theme = 0; wormsPer = 4; turnTime = 45; cpus = 1; keyboard = false;
+  theme = 0; wormsPer = 2; turnTime = 25; cpus = 0; keyboard = false;
+  /** Party (the default): 2 worms a team, 25 s turns, sudden death early. Classic: 4 worms, 45 s, sudden death late. */
+  length: MatchLength = "party";
+  /** True once somebody picked the number of computer teams; until then they only fill a game with a single person. */
+  private cpusChosen = false;
   humans: LobbyHuman[] = [];
 
   terrain: Terrain | null = null;
@@ -95,7 +108,7 @@ export class WormsEngine {
   sfx: Sfx[] = [];
   feed: { text: string; color: string; until: number }[] = [];
 
-  time = 0; phaseT = 0; turnT = 0; settleT = 0; stableT = 0;
+  time = 0; phaseT = 0; turnT = 0; runT = 0; settleT = 0; stableT = 0;
   wind = 0; waterY = H - 64; waterTarget = H - 64;
   turnNo = 0; current = -1; activeId = -1; winner: number | null = null;
   power = 0; charging = false; fired = false; shotsLeft = 0; jet = 0; jetOn = false;
@@ -112,7 +125,10 @@ export class WormsEngine {
   get active(): Worm | undefined { return this.worms.find(w => w.id === this.activeId); }
   get activeTeam(): Team | undefined { return this.teams[this.current]; }
   get round() { return 1 + Math.floor(this.turnNo / Math.max(1, this.teams.length)); }
-  get suddenDeath() { return this.turnNo >= RULES.sdAfter * Math.max(1, this.teams.length) / 2; }
+  get wormHp() { return RULES.lengths[this.length].hp; }
+  get pace() { return PACE[this.length]; }
+  get sdAfter() { return RULES.lengths[this.length].sdAfter; }
+  get suddenDeath() { return this.turnNo >= this.sdAfter * Math.max(1, this.teams.length) / 2; }
 
   // ── Lobby ────────────────────────────────────────────────────────────────
   addPlayer(p: Player) {
@@ -139,11 +155,18 @@ export class WormsEngine {
   private fitCpus() {
     if (this.phase !== "lobby") return;
     const fixed = this.seatedHumans().length + (this.keyboard ? 1 : 0);
-    this.cpus = Math.max(fixed >= 2 ? 0 : 2 - fixed, Math.min(this.cpus, RULES.maxTeams - fixed));
+    const need = fixed >= 2 ? 0 : 2 - fixed;
+    this.cpus = this.cpusChosen ? Math.max(need, Math.min(this.cpus, RULES.maxTeams - fixed)) : need;
   }
-  setCpus(n: number) { if (this.phase === "lobby") { this.cpus = Math.max(0, n); this.fitCpus(); } }
+  setCpus(n: number) { if (this.phase === "lobby") { this.cpusChosen = true; this.cpus = Math.max(0, n); this.fitCpus(); } }
   setKeyboard(on: boolean) { if (this.phase === "lobby") { this.keyboard = on; this.fitCpus(); } }
   setTheme(i: number) { if (this.phase === "lobby") this.theme = (i + THEMES.length) % THEMES.length; }
+  /** Picks Party or Classic and sets the worms per team and the turn time that go with it (both can still be changed after). */
+  setLength(l: MatchLength) {
+    if (this.phase !== "lobby") return;
+    this.length = l; this.wormsPer = RULES.lengths[l].worms; this.turnTime = RULES.lengths[l].time;
+  }
+  cycleLength() { this.setLength(this.length === "party" ? "classic" : "party"); }
   cycleWorms(dir: number) { if (this.phase === "lobby") { const o = RULES.wormOptions; this.wormsPer = o[(o.indexOf(this.wormsPer) + dir + o.length) % o.length]; } }
   cycleTime(dir: number) { if (this.phase === "lobby") { const o = RULES.timeOptions; this.turnTime = o[(o.indexOf(this.turnTime) + dir + o.length) % o.length]; } }
   toggleReady(id: string) {
@@ -205,7 +228,7 @@ export class WormsEngine {
       const p = spots[s++] ?? { x: W / 2, y: 100 };
       const w: Worm = {
         id: this.uid++, team: t.idx, name: names[(s - 1) % names.length], x: p.x, y: p.y - 60 - this.random() * 50, vx: 0, vy: 0,
-        grounded: false, stuck: 0, face: p.x < W / 2 ? 1 : -1, hp: RULES.hp, shown: RULES.hp, alive: true, state: "ok",
+        grounded: false, stuck: 0, face: p.x < W / 2 ? 1 : -1, hp: this.wormHp, shown: this.wormHp, alive: true, state: "ok",
         aim: -0.35, walkT: 0, walkAcc: 0, blink: this.random() * 4, spin: 0, hurtT: 0, lastHitBy: -1, drownT: 0, landT: 0, dieT: 0, burnT: 0, idle: 0,
       };
       t.worms.push(w); this.worms.push(w);
@@ -307,7 +330,7 @@ export class WormsEngine {
     if (!def.endsTurn) return;
     this.fired = true;
     this.charging = false;
-    if (def.retreat > 0) { this.phase = "retreat"; this.phaseT = def.retreat; }
+    if (def.retreat > 0) this.toRetreat(def.retreat);
     else this.toSettle();
   }
 
@@ -339,7 +362,7 @@ export class WormsEngine {
         this.shotgun(team, w, d);
         if (!this.fired) { this.fired = true; this.shotsLeft = 1; if (team.ammo.shotgun > 0) team.ammo.shotgun--; return; }
         this.shotsLeft = 0;
-        this.phase = "retreat"; this.phaseT = WEAPON.shotgun.retreat;
+        this.toRetreat(WEAPON.shotgun.retreat);
         return;
       }
       case "bat": this.bat(team, w, d); break;
@@ -450,17 +473,18 @@ export class WormsEngine {
       case "retreat":
         this.control(dt);
         this.stepAi(dt);
-        if ((this.phaseT -= dt) <= 0 || this.endTurnFlag) this.toSettle();
+        this.runT += dt;
+        if ((this.phaseT -= dt) <= 0 || this.endTurnFlag || (this.runT >= this.pace.runMin && this.mines.every(m => m.armT <= 0) && this.stable())) this.toSettle();
         break;
       case "settle":
         this.settleT += dt;
         this.stableT = this.stable() ? this.stableT + dt : 0;
-        if (this.stableT > 0.45 || this.settleT > 14) { this.phase = "resolve"; this.phaseT = 0.35; this.dying = null; }
+        if (this.stableT > this.pace.quiet || this.settleT > 14) { this.phase = "resolve"; this.phaseT = this.pace.pause; this.dying = null; }
         break;
       case "resolve": this.stepResolve(dt); break;
       case "crate":
         this.phaseT -= dt;
-        if ((this.crates.every(c => c.grounded) && this.waterY <= this.waterTarget + 0.5 && this.worms.every(w => w.state !== "drowning") && this.phaseT < 1.6) || this.phaseT < -5) {
+        if (((this.pace.cratesInTurn || this.crates.every(c => c.grounded)) && this.waterY <= this.waterTarget + 0.5 && this.worms.every(w => w.state !== "drowning") && this.phaseT < 1.6) || this.phaseT < -5) {
           this.focusCrate = null;
           if (!this.checkWin()) this.beginTurn();
         }
@@ -475,6 +499,7 @@ export class WormsEngine {
     }
   }
 
+  private toRetreat(t: number) { this.phase = "retreat"; this.phaseT = t; this.runT = 0; }
   private toSettle() {
     this.phase = "settle"; this.settleT = 0; this.stableT = 0; this.charging = false; this.jetOn = false; this.targeting = false;
     this.endTurnFlag = false;
@@ -493,11 +518,11 @@ export class WormsEngine {
   private stepResolve(dt: number) {
     if ((this.phaseT -= dt) > 0) return;
     let counting = false;
-    for (const w of this.worms) if (w.shown > w.hp) { w.shown = Math.max(w.hp, w.shown - 55 * dt); counting = true; }
+    for (const w of this.worms) if (w.shown > w.hp) { w.shown = Math.max(w.hp, w.shown - this.pace.count * dt); counting = true; }
     if (counting) { if (this.random() < dt * 8) this.sfx.push({ n: "count" }); return; }
     const dying = this.worms.find(w => w.state === "ok" && w.hp <= 0);
     if (dying) {
-      if (this.dying !== dying) { this.dying = dying; dying.state = "dying"; dying.dieT = 1.1; this.phaseT = 1.25; this.sfx.push({ n: "uhoh" }); return; }
+      if (this.dying !== dying) { this.dying = dying; dying.state = "dying"; dying.dieT = this.pace.death; this.phaseT = this.pace.death + 0.15; this.sfx.push({ n: "uhoh" }); return; }
       return;
     }
     if (this.worms.some(w => w.state === "dying")) return;
@@ -525,7 +550,7 @@ export class WormsEngine {
     this.turnNo++;
     if (this.turnNo > 1) {
       if (this.suddenDeath) {
-        if (this.turnNo === Math.ceil(RULES.sdAfter * this.teams.length / 2)) { this.setBanner("SUDDEN DEATH!", "#ff6a4a", 2); this.sfx.push({ n: "sudden" }); }
+        if (this.turnNo === Math.ceil(this.sdAfter * this.teams.length / 2)) { this.setBanner("SUDDEN DEATH!", "#ff6a4a", 2); this.sfx.push({ n: "sudden" }); }
         this.waterTarget = Math.max(260, this.waterTarget - RULES.sdRise);
       }
       if (this.random() < RULES.crateChance && this.crates.length < 4) {
@@ -533,12 +558,12 @@ export class WormsEngine {
         if (this.terrain!.surfaceY(x) < this.waterTarget - 30) {
           const health = this.random() < 0.45;
           const c: Crate = { id: this.uid++, x, y: -30, vx: 0, vy: 0, grounded: false, stuck: 0, kind: health ? "health" : "weapon", weapon: CRATE_POOL[Math.floor(this.random() * CRATE_POOL.length)], chute: true, fuse: -1 };
-          this.crates.push(c); this.focusCrate = c;
+          this.crates.push(c); if (!this.pace.cratesInTurn) this.focusCrate = c;
           this.log(health ? "A health crate is dropping in!" : "Weapon crate incoming!", "#ffe28a");
           this.sfx.push({ n: "crate" });
         }
       }
-      if (this.focusCrate || this.waterY > this.waterTarget + 0.5) { this.phase = "crate"; this.phaseT = 2.5; return; }
+      if (this.focusCrate || this.waterY > this.waterTarget + 0.5) { this.phase = "crate"; this.phaseT = this.pace.water; return; }
     }
     this.beginTurn();
   }
@@ -564,7 +589,7 @@ export class WormsEngine {
     const w = this.active!;
     if (this.targeting) this.cursor = { x: Math.max(20, Math.min(W - 20, w.x + w.face * 220)), y: Math.max(40, w.y - 80) };
     t.keys.clear();
-    this.phase = "turnstart"; this.phaseT = 1.5;
+    this.phase = "turnstart"; this.phaseT = this.pace.ready;
     this.setBanner(`${t.name} — ${w.name}`, t.color, 1.5);
     this.sfx.push({ n: "turn" });
     this.ai = { stage: t.kind === "cpu" ? "think" : "done", t: 0.9 + this.random() * 0.6, plan: null, walked: false, shots: 0 };
@@ -642,6 +667,8 @@ export class WormsEngine {
       break;
     }
     if (!b.grounded && Math.hypot(b.vx, b.vy) < 25) { b.stuck += dt; if (b.stuck > 0.8) { b.grounded = true; b.vx = b.vy = 0; } } else b.stuck = 0;
+    if (b.grounded || !b.still || Math.hypot(b.x - b.still.x, b.y - b.still.y) > 3) b.still = { x: b.x, y: b.y, t: 0 };
+    else if ((b.still.t += dt) > this.pace.wedged && !t.circleFree(b.x, b.y + 1, r)) { b.grounded = true; b.vx = b.vy = 0; }
     for (let k = 0; k < 12 && !t.circleFree(b.x, b.y, r); k++) b.y -= 1;
     return impact;
   }
@@ -654,7 +681,7 @@ export class WormsEngine {
       if (w.state === "drowning") {
         w.drownT += dt; w.y += 28 * dt; w.x += Math.sin(w.drownT * 5) * 8 * dt;
         if (this.random() < dt * 10) this.addFx({ kind: "bubble", x: w.x + (this.random() - 0.5) * 8, y: w.y - 6, vx: 0, vy: -40, life: 1, max: 1, size: 2 + this.random() * 2, color: "#ffffff" });
-        if (w.drownT > 2) { w.state = "dead"; w.alive = false; }
+        if (w.drownT > this.pace.drown) { w.state = "dead"; w.alive = false; }
         continue;
       }
       if (w.state === "dying") {
@@ -812,7 +839,7 @@ export class WormsEngine {
     this.barrels = this.barrels.filter(b => b.fuse !== -9);
     for (const c of this.crates) {
       if (c.chute && !c.grounded) c.vx = Math.sin(this.time * 1.7 + c.id) * 18;
-      this.body(c, 9, dt, 0.15, c.chute ? 70 : 2000);
+      this.body(c, 9, dt, 0.15, c.chute ? this.pace.chute : 2000);
       if (c.grounded) c.chute = false;
       if (c.fuse >= 0 && (c.fuse -= dt) < 0) { c.fuse = -9; this.explode(c.x, c.y, 42, 30, -1); }
       if (c.y > this.waterY + 6) c.fuse = -9;
@@ -855,7 +882,7 @@ export class WormsEngine {
     if (w.id === this.activeId && (this.phase === "turn" || this.phase === "retreat")) this.endTurnFlag = true;
   }
 
-  private knock(b: Body, vx: number, vy: number) { b.vx += vx; b.vy += vy; b.grounded = false; b.stuck = 0; }
+  private knock(b: Body, vx: number, vy: number) { b.vx += vx; b.vy += vy; b.grounded = false; b.stuck = 0; b.still = undefined; }
 
   explode(x: number, y: number, R: number, D: number, by: number, opts: { quiet?: boolean } = {}) {
     const t = this.terrain!;
@@ -1123,10 +1150,10 @@ export class WormsEngine {
   snapshot() {
     const t = this.activeTeam, w = this.active;
     return {
-      phase: this.phase, theme: this.theme, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, keyboard: this.keyboard,
+      phase: this.phase, theme: this.theme, length: this.length, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, keyboard: this.keyboard,
       humans: this.humans.map((h, i) => ({ id: h.player.id, name: h.player.name, color: h.player.color, ready: h.ready, seated: i < RULES.maxTeams - (this.keyboard ? 1 : 0) })),
       next: this.upNext.map(p => p.name), teamCount: this.teamCount(),
-      teams: this.teams.map(t => ({ idx: t.idx, name: t.name, color: t.color, kind: t.kind, hp: t.worms.reduce((s, w) => s + (w.state === "ok" ? Math.max(0, Math.ceil(w.shown)) : 0), 0), max: this.wormsPer * RULES.hp, alive: t.worms.filter(w => w.state === "ok").length, kills: t.kills, dealt: t.dealt })),
+      teams: this.teams.map(t => ({ idx: t.idx, name: t.name, color: t.color, kind: t.kind, hp: t.worms.reduce((s, w) => s + (w.state === "ok" ? Math.max(0, Math.ceil(w.shown)) : 0), 0), max: this.wormsPer * this.wormHp, alive: t.worms.filter(w => w.state === "ok").length, kills: t.kills, dealt: t.dealt })),
       current: this.current, wormName: w?.name ?? "", weapon: t?.weapon ?? "bazooka", fuse: t?.fuse ?? 3,
       ammo: t ? { ...t.ammo } : startingAmmo(), round: this.round,
       timer: Math.max(0, Math.ceil(this.phase === "retreat" ? this.phaseT : this.turnT)), retreat: this.phase === "retreat",
@@ -1143,7 +1170,7 @@ export class WormsEngine {
     const mine = team && team.idx === this.current && ["turnstart", "turn", "retreat"].includes(this.phase);
     return {
       playerId, phase: this.phase, seated: this.phase === "lobby" ? !!h?.seated : !!team, queue: s.humans.filter(k => this.phase === "lobby" ? !k.seated : !this.teamOf(k.id)).findIndex(k => k.id === playerId) + 1, soon: this.upNext.some(p => p.id === playerId), ready: !!h?.ready,
-      theme: THEMES[this.theme].name, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, isHost: this.humans[0]?.player.id === playerId,
+      theme: THEMES[this.theme].name, length: this.length, wormsPer: this.wormsPer, turnTime: this.turnTime, cpus: this.cpus, isHost: this.humans[0]?.player.id === playerId,
       teamName: team?.name ?? h?.name ?? "", color: team?.color ?? h?.color ?? "#fff",
       myTurn: !!mine, playing: this.teams[this.current]?.name ?? "", playingColor: this.teams[this.current]?.color ?? "#fff",
       wormName: mine ? s.wormName : "", weapon: team?.weapon ?? "bazooka", fuse: team?.fuse ?? 3,
@@ -1159,6 +1186,9 @@ export class WormsEngine {
   }
 }
 
+/** The homing missile starts turning after this many seconds and flies clear of terrain for the first part of that time, so a wall or ledge next to the shooter cannot blow it up in the shooter's face. */
+export const HOMING_TURN_AT = 0.15, HOMING_CLEAR = 0.3;
+
 // ── Pure projectile integrator (shared by live sim and CPU lookahead) ─────────
 export function integrate(p: Proj, dt: number, wind: number, t: Terrain, waterY: number, worms: Worm[] | null): "explode" | "water" | "out" | null {
   const d = PROJ[p.kind];
@@ -1169,7 +1199,7 @@ export function integrate(p: Proj, dt: number, wind: number, t: Terrain, waterY:
     if (t.solid(p.x, p.y + d.r + 1)) return null;
     p.resting = false;
   }
-  const homing = p.kind === "homing" && p.target && p.t > 0.55 && p.t < 5;
+  const homing = p.kind === "homing" && p.target && p.t > HOMING_TURN_AT && p.t < 5;
   if (homing) {
     const want = Math.atan2(p.target!.y - p.y, p.target!.x - p.x), cur = Math.atan2(p.vy, p.vx);
     let da = want - cur; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
@@ -1186,7 +1216,7 @@ export function integrate(p: Proj, dt: number, wind: number, t: Terrain, waterY:
         if ((w.x - nx) ** 2 + (w.y - ny) ** 2 < (PHYS.wormR + d.r) ** 2) { p.x = nx; p.y = ny; return "explode"; }
       }
     }
-    if (t.solid(nx, ny)) {
+    if (t.solid(nx, ny) && !(p.kind === "homing" && p.t < HOMING_CLEAR)) {
       if (d.bounce === null) { p.x = nx; p.y = ny; return "explode"; }
       const nr = t.normalAt(nx, ny, 4), vn = p.vx * nr.x + p.vy * nr.y;
       if (vn < 0) {

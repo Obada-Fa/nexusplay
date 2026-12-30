@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DashEngine, DASH, RACE, jumpWindow } from '../src/lib/dash/engine.ts';
+import { DashEngine, DASH, RACE, jumpWindow, touches } from '../src/lib/dash/engine.ts';
 const player = id => ({ id, name: id.toUpperCase(), color: '#fff', joinedAt: 0 });
 const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const race = (...ids) => { const g = new DashEngine(seeded(7)); for (const id of ids) g.addPlayer(player(id)); return g; };
@@ -15,7 +15,7 @@ test('dash never spawns a group that one jump cannot clear', () => {
   for (let i = 0; i < 40000; i++) {
     g.obstacles.forEach(o => { o.x -= DASH.scroll; }); g.obstacles = g.obstacles.filter(o => o.x > -80);
     const kept = g.obstacles.length; g.spawn();
-    if (g.obstacles.length > kept) { groups++; assert.ok(jumpWindow(g.obstacles.slice(kept)) >= 4); }
+    if (g.obstacles.length > kept) { groups++; assert.ok(jumpWindow(g.obstacles.slice(kept)) >= DASH.window[1]); }
   }
   assert.ok(groups > 300);
 });
@@ -87,24 +87,78 @@ test('a second player waits for a long solo run, then the race starts', () => {
   const g = race('a'); g.hits = () => false; steps(g, 200); g.addPlayer(player('b')); assert.equal(g.phase, 'solo'); assert.equal(g.status('b').waiting, true);
   doom(g, 'a'); g.step(); assert.equal(g.running, false); doom(g); steps(g, DASH.retrySteps + 1); assert.equal(g.phase, 'countdown'); assert.equal(cube(g, 'b').entered, true);
 });
-test('the race course gets faster, starts clear and can always be run with a 5-frame margin', () => {
-  for (let seed = 1; seed <= 25; seed++) {
-    const g = new DashEngine(seeded(seed * 991)); g.addPlayer(player('a')); g.addPlayer(player('b')); g.hits = () => false;
-    if (seed % 2) g.width = 800;
-    until(g, 'run');
-    const film = []; while (g.phase === 'run') { film.push(g.obstacles.map(o => [o.x, o.width, o.height])); g.step(); }
-    const half = DASH.cube / 2 - 4, hit = (t, y) => film[t].some(([x, w, h]) => DASH.cubeX + half > x && DASH.cubeX - half < x + w && y - 4 > -h);
-    const flight = []; for (let y = 0, vy = DASH.jump; ;) { vy += DASH.gravity; y += vy; if (y >= 0) { flight.push(0); break; } flight.push(y); }
-    const n = film.length - flight.length - 10, clear = Array.from({ length: n + 8 }, (_, t) => flight.every((y, i) => !hit(t + 1 + i, y)));
-    const reach = new Uint8Array(film.length + 60); reach[0] = 1; let far = 0;
-    for (let t = 0; t < n; t++) {
-      if (!reach[t]) continue; far = t;
-      if (!hit(t + 1, 0)) reach[t + 1] = 1;
-      if ([0, 1, 2, 3, 4].every(i => clear[t + i] && (!i || !hit(t + i, 0)))) reach[t + 4 + flight.length] = 1;
+const flight = []; for (let y = 0, vy = DASH.jump; ;) { vy += DASH.gravity; y += vy; if (y >= 0) { flight.push(0); break; } flight.push(y); }
+/** The picture's spike against a hit box 24 wide that ends 4 above the cube's lower edge, worked out apart from the engine. */
+const hit = (o, y) => {
+  const from = Math.max(o.x, DASH.cubeX - 12), to = Math.min(o.x + o.width, DASH.cubeX + 12), above = 4 - y;
+  if (from >= to) return false;
+  if (o.type !== 'spike') return o.height > above;
+  const mid = o.x + o.width / 2, at = Math.max(from, Math.min(to, mid));
+  return o.height * (1 - Math.abs(at - mid) / (o.width / 2)) > above;
+};
+/** 90 s of a course as it scrolls past a cube nothing can hurt; every obstacle knows which group it came in. */
+function course(mode, seed) {
+  const g = new DashEngine(seeded(seed)); g.addPlayer(player('a')); if (mode === 'race') g.addPlayer(player('b')); g.hits = () => false;
+  const spawn = g.spawn.bind(g); let groups = 0;
+  g.spawn = () => { const n = g.obstacles.length; spawn(); if (g.obstacles.length > n) { for (const o of g.obstacles.slice(n)) o.group = groups; groups++; } };
+  if (seed % 2) g.width = 800;
+  if (mode === 'race') until(g, 'run');
+  const film = []; while (film.length < RACE.maxSteps - 1) { g.step(); film.push(g.obstacles.map(o => ({ ...o }))); }
+  return film;
+}
+/** Always jumps at the last good moment: the fewest frames that are then left to start any jump, and the windows in order. */
+function latest(film) {
+  const windows = []; let ground = 0;
+  for (let k = 0; ; k++) {
+    const own = t => film[t].filter(o => o.group === k);
+    const seen = film.findIndex(f => f.some(o => o.group === k));
+    if (seen < 0 || seen > film.length - 300) return windows;
+    const good = [];
+    for (let t = ground; t < film.length - flight.length; t++) {
+      if (own(t).some(o => hit(o, 0))) break;
+      const clear = flight.every((y, i) => !film[t + i].some(o => hit(o, y))) && own(t + flight.length - 1).every(o => o.x + o.width <= DASH.cubeX - 12);
+      if (clear) good.push(t); else if (good.length) break;
     }
-    assert.ok(far >= n - 60, `seed ${seed} stuck after ${(far / 60).toFixed(1)} s`);
-    assert.ok(!film.slice(0, 40).some((_, t) => hit(t, 0)), 'an obstacle arrives right after GO');
+    windows.push(good.length);
+    if (!good.length) return windows;
+    ground = good.at(-1) + flight.length;
   }
+}
+test('over many courses every jump has at least 8 frames to start, even after jumping as late as possible before', () => {
+  assert.equal(flight.length, DASH.air);
+  const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+  for (const mode of ['solo', 'race']) for (let seed = 1; seed <= 12; seed++) {
+    const windows = latest(course(mode, seed * 991));
+    assert.ok(windows.length > 40, `${mode} ${seed}: ${windows.length} groups`);
+    assert.ok(Math.min(...windows) >= 8, `${mode} ${seed}: ${Math.min(...windows)} frames at group ${windows.indexOf(Math.min(...windows))}`);
+    // Harder over time: the windows of the last groups are narrower than those of the first.
+    assert.ok(mean(windows.slice(-20)) < mean(windows.slice(0, 20)), `${mode} ${seed} gets harder`);
+  }
+});
+test('a race starts clear of obstacles and no two groups are closer than a jump is long', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const film = course('race', seed * 37);
+    assert.ok(!film.slice(0, 40).some(f => f.some(o => hit(o, 0))), 'an obstacle arrives right after GO');
+    for (let t = 0; t < film.length; t += 20) for (let i = 1; i < film[t].length; i++) {
+      const a = film[t][i - 1], b = film[t][i];
+      if (a.group !== b.group) assert.ok(b.x - (a.x + a.width) >= DASH.air * RACE.startSpeed);
+    }
+  }
+});
+test('a spike hits like the triangle that is drawn: kinder than the picture, never harsher', () => {
+  const spike = { type: 'spike', width: 40, height: 60 }, at = x => ({ ...spike, x });
+  // The corner of the rectangle around a spike is air.
+  assert.equal(touches(at(DASH.cubeX + 6), -40), false); assert.equal(touches({ ...at(DASH.cubeX + 6), type: 'block' }, -40), true);
+  assert.equal(touches(at(DASH.cubeX - 20), -40), true, 'the tip still hits');
+  let saved = 0;
+  for (let x = DASH.cubeX - 60; x < DASH.cubeX + 30; x += 0.5) for (let y = -90; y <= 0; y++) {
+    const touched = touches(at(x), y);
+    assert.equal(touched, hit(at(x), y), `${x} ${y}`);
+    // Whatever hits also overlaps the drawn cube (32 wide) by the drawn triangle.
+    if (touched) { const mid = x + 20, near = Math.max(DASH.cubeX - 16, Math.min(DASH.cubeX + 16, mid)); assert.ok(60 * (1 - Math.abs(near - mid) / 20) > -y); }
+    else if (touches({ ...at(x), type: 'block' }, y)) saved++;
+  }
+  assert.ok(saved > 100);
 });
 test('the match winner stays the winner after leaving, and dropped phones do not enter a round', () => {
   const g = race('a', 'b', 'c');

@@ -1,208 +1,127 @@
 import type { DashObstacle } from "@/types/socket";
-import { ordinal, tags } from "@/lib/format";
-import { DASH, RACE, type DashCube, type DashEngine } from "./engine";
+import { box, fitted, pips, widthOf, write } from "../../look/canvas.ts";
+import { GROUNDS, HOT, INK, OFF, PAPER } from "../../look/grounds.ts";
+import { ordinal } from "../format.ts";
+import { DASH, RACE, type DashCube, type DashEngine } from "./engine.ts";
 
-const FONT = "Inter, system-ui, sans-serif";
 type Ctx = CanvasRenderingContext2D;
+// Lengths here are units of a 1920 x 1080 picture; the engine's are SCALE of them each, about as large as they always were.
+export const SCALE = 1.62;
+const EDGE = 90, LINE = 8, SIZE = DASH.cube * SCALE;
+
+const unit = (W: number, H: number) => Math.min(W / 1920, H / 1080);
+/** How much of the course a screen of this shape shows, for the engine. */
+export const courseWidth = (W: number, H: number) => W / unit(W, H) / SCALE;
+
+/**
+ * One lane for each player. Every lane is shifted to the right by at least a cube, so that a cube that jumps across
+ * the lanes above it never covers another one. `cube` is its middle, in the engine's units from the left.
+ */
+export function lanes(n: number, H = 1080) {
+  const tall = Math.min(136, Math.floor((H - 310) / n)), first = n > 4 ? 247 : 260, step = n > 6 ? DASH.cube : 38, bottom = H - 70;
+  return { tall, bottom, top: bottom - n * tall, cube: (lane: number) => first + lane * step, base: (lane: number) => bottom - lane * tall, /** From the edge to the first cube. */ name: first * SCALE - SIZE / 2 - 12 - 60 };
+}
 
 export function renderDash(ctx: Ctx, g: DashEngine, W: number, H: number) {
-  const k = H / DASH.height, w = g.width, h = DASH.height;
+  const k = unit(W, H), w = W / k, h = H / k;
   ctx.save();
-  ctx.fillStyle = "#0a0a14"; ctx.fillRect(0, 0, W, H);
   ctx.scale(k, k);
-  ctx.strokeStyle = "rgba(255,255,255,0.04)"; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = 0; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-  for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-  ctx.stroke();
+  ctx.fillStyle = GROUNDS.dash; ctx.fillRect(0, 0, w, h);
   if (g.phase === "solo") solo(ctx, g, w, h); else race(ctx, g, w, h);
   ctx.restore();
 }
 
-function text(ctx: Ctx, s: string, x: number, y: number, size: number, color: string, weight = 800, max?: number) {
-  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.fillText(s, x, y, max);
-}
-
-function cube(ctx: Ctx, c: DashCube, tag: string, x: number, ground: number, size: number = DASH.cube, y = c.y) {
+/** The cube with the face of the menu's symbol. `x`, `y`: the middle of its lower edge. */
+function cube(ctx: Ctx, c: DashCube, x: number, y: number, size = SIZE, fill = c.color) {
   ctx.save();
-  ctx.translate(x, ground + y - size / 2);
-  // Half a turn per jump, flat again on landing.
-  if (!c.grounded) ctx.rotate(Math.min(1, (c.vy - DASH.jump) / (-2 * DASH.jump)) * Math.PI);
-  ctx.fillStyle = c.color; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, 6); ctx.fill(); ctx.stroke();
-  if (tag) {
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    text(ctx, tag, 0, 1.5, size * (tag.length > 1 ? 0.5 : 0.68), "#0a0a14", 900);
-    ctx.textBaseline = "alphabetic";
-  }
+  ctx.translate(x, y - size / 2);
+  // Once round per jump, so it lands on its feet.
+  if (!c.grounded) ctx.rotate(Math.min(1, (c.vy - DASH.jump) / (-2 * DASH.jump)) * Math.PI * 2);
+  box(ctx, -size / 2, -size / 2, size, size, fill, 7);
+  ctx.fillStyle = INK; for (const eye of [-0.06, 0.14]) ctx.fillRect(eye * size, -0.24 * size, 0.11 * size, 0.32 * size);
   ctx.restore();
 }
-function sparks(ctx: Ctx, g: DashEngine, offset: (lane: number) => [number, number]) {
-  for (const p of g.particles) {
-    const [dx, dy] = offset(p.lane);
-    ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x + dx, p.y + dy, p.size, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+/** Exactly the shape that `touches` checks, standing on `y`: the outline lies inside it. */
+function obstacle(ctx: Ctx, o: DashObstacle, x: number, y: number) {
+  const w = o.width * SCALE, h = o.height * SCALE;
+  ctx.beginPath();
+  if (o.type === "spike") { ctx.moveTo(x, y); ctx.lineTo(x + w / 2, y - h); ctx.lineTo(x + w, y); ctx.closePath(); } else ctx.rect(x, y - h, w, h);
+  ctx.save(); ctx.clip(); ctx.fillStyle = HOT; ctx.fill(); ctx.lineWidth = 14; ctx.strokeStyle = INK; ctx.stroke(); ctx.restore();
 }
+/** The course from a cube's left edge on: what is behind it has gone. `at`: the cube's middle, `y`: the ground. */
+function course(ctx: Ctx, g: DashEngine, at: number, y: number, w: number) {
+  ctx.save(); ctx.beginPath(); ctx.rect(at - SIZE / 2, 0, w, y); ctx.clip();
+  for (const o of g.obstacles) { const x = at + (o.x - DASH.cubeX) * SCALE; if (x < w && x + o.width * SCALE > at - SIZE / 2) obstacle(ctx, o, x, y); }
+  ctx.restore();
+}
+function sparks(ctx: Ctx, g: DashEngine, place: (lane: number) => [number, number]) {
+  for (const p of g.particles) {
+    const [x, y] = place(p.lane), size = p.size * 3 * SCALE * p.life;
+    ctx.fillStyle = p.color; ctx.fillRect(x + (p.x - DASH.cubeX) * SCALE - size / 2, y + (p.y - DASH.ground) * SCALE - size / 2, size, size);
+  }
+}
+const rule = (ctx: Ctx, y: number, w: number) => { ctx.fillStyle = INK; ctx.fillRect(0, y - LINE / 2, w, LINE); };
 
 // ── One player: the high-score run ───────────────────────────────────────────
 function solo(ctx: Ctx, g: DashEngine, w: number, h: number) {
-  const ground = DASH.ground, me = g.cubes[0];
-  ctx.fillStyle = `hsl(${g.hue}, 70%, 15%)`; ctx.fillRect(0, ground, w, h - ground);
-  ctx.strokeStyle = `hsl(${g.hue}, 80%, 40%)`; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, ground); ctx.lineTo(w, ground); ctx.stroke();
-  ctx.fillStyle = `hsl(${(g.hue + 30) % 360}, 70%, 35%)`; ctx.strokeStyle = `hsl(${(g.hue + 30) % 360}, 80%, 55%)`;
-  for (const o of g.obstacles) { front(ctx, o, o.x, ground); ctx.fill(); ctx.stroke(); }
-  sparks(ctx, g, () => [0, 0]);
-  if (g.running) cube(ctx, me, tags([me.name])[0], DASH.cubeX, ground);
-
-  const dim = "rgba(255,255,255,0.7)";
-  ctx.textAlign = "center";
-  text(ctx, "Tap your phone to jump. Two or more players race each other.", w / 2, 566, 16, dim, 600);
+  const me = g.cubes[0], base = h - 230, top = base - 300, ground = base - LINE / 2, at = 110 * SCALE;
+  ctx.fillStyle = PAPER; ctx.fillRect(0, top, w, base - top);
+  ctx.fillStyle = g.running ? me.color : OFF; ctx.fillRect(0, top, g.running ? at - SIZE / 2 + 2 : w, base - top);
+  rule(ctx, top, w); rule(ctx, base, w);
+  if (g.running) course(ctx, g, at, ground, w);
+  sparks(ctx, g, () => [at, ground]);
+  if (g.running) cube(ctx, me, at, ground + me.y * SCALE);
+  const score = String(Math.floor(g.score)), best = g.newBest ? "New best!" : `Best ${g.best}`;
   if (g.running) {
-    text(ctx, String(Math.floor(g.score)), w / 2, 100, 72, "rgba(255,255,255,0.75)", 900);
-    if (g.best) text(ctx, `Best ${g.best}`, w / 2, 130, 20, dim, 700);
-    if (g.cubes.length > 1) text(ctx, "The race starts after this run", w / 2, 164, 22, "#ffd23f", 800);
-    return;
+    const wide = write(ctx, score, EDGE, 300, 240);
+    if (g.best) write(ctx, best, EDGE + wide + 60, 300, 72);
+  } else {
+    write(ctx, g.idle ? "Solo run" : "Crashed!", EDGE, 240, 150);
+    write(ctx, g.idle ? best : `Score ${score}. ${best}`, EDGE, 350, 72);
   }
-  ctx.fillStyle = "rgba(6,6,14,0.7)"; ctx.fillRect(0, 0, w, h);
-  text(ctx, g.idle ? "Solo run" : "CRASHED!", w / 2, h / 2 - 40, 64, g.idle ? "#ffffff" : "#ef4444", 900);
-  if (!g.idle) text(ctx, `Score ${Math.floor(g.score)}`, w / 2, h / 2 + 14, 38, "#ffffff");
-  text(ctx, g.newBest ? "New best!" : `Best ${g.best}`, w / 2, h / 2 + 50, 22, g.newBest ? "#ffd23f" : dim, 700);
-  text(ctx, g.idle ? "Tap your phone to run" : "Tap your phone to run again", w / 2, h / 2 + 94, 20, dim, 600);
+  write(ctx, g.running ? g.cubes.length > 1 ? "The race starts after this run" : "Tap your phone to jump" : g.idle ? "Tap your phone to run" : "Tap your phone to run again", EDGE, h - 110, 56);
 }
 
-// ── Race: one course drawn across parallel tracks, so nobody's cube covers another ──
-/** Every lane shifts right by at least a cube, so each cube has its own column on the screen. */
-function lanes(n: number) {
-  const dx = Math.max(34, Math.min(56, 200 / Math.max(1, n - 1))), dy = Math.max(25, Math.min(40, 150 / Math.max(1, n - 1)));
-  return { n, dx, dy, x: 128, near: 512, at: (lane: number): [number, number] => [128 + lane * dx, 512 - DASH.ground - lane * dy], cube: (lane: number) => 128 + DASH.cubeX + (lane + 0.5) * dx };
-}
-function front(ctx: Ctx, o: DashObstacle, x: number, ground: number) {
-  ctx.beginPath();
-  if (o.type === "spike") { ctx.moveTo(x, ground); ctx.lineTo(x + o.width / 2, ground - o.height); ctx.lineTo(x + o.width, ground); ctx.closePath(); }
-  else ctx.roundRect(x, ground - o.height, o.width, o.height, 4);
-}
-function quad(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, dx: number, dy: number) {
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x2 + dx, y2 - dy); ctx.lineTo(x1 + dx, y1 - dy); ctx.closePath(); ctx.fill();
+// ── Race: the same course on every lane ──────────────────────────────────────
+/** What happens, large at the top left. */
+export function headline(g: DashEngine): string {
+  if (g.phase === "matchover") return g.champions.length ? `${g.champions.join(" & ")} ${g.champions.length > 1 ? "win" : "wins"}!` : "Nobody wins!";
+  if (g.phase === "roundover") return !g.roundWinners.length ? "All down together!" : g.roundWinners.length > 1 ? `${g.roundWinners.join(" & ")} tie!` : `${g.roundWinners[0]} wins the round!`;
+  if (g.phase === "countdown" && g.present < 2) return `Waiting for ${g.cubes.filter(c => c.away).map(c => c.name).join(", ")}`;
+  return g.tiebreak ? "Tiebreak" : `Round ${g.round}`;
 }
 
 function race(ctx: Ctx, g: DashEngine, w: number, h: number) {
-  const n = g.cubes.length, L = lanes(n), hue = g.hue, tone = (hue + 30) % 360, over = g.phase === "matchover", tag = tags(g.cubes.map(c => c.name));
-  const floorTop = L.near - n * L.dy;
-  // Floor, one strip per lane in a hint of the player's colour.
-  ctx.fillStyle = `hsl(${hue}, 45%, 11%)`; ctx.fillRect(0, floorTop, w, h - floorTop);
-  g.cubes.forEach((c, i) => {
-    const y = L.near - (i + 1) * L.dy;
-    ctx.globalAlpha = c.running ? 0.16 : 0.05; ctx.fillStyle = c.color; ctx.fillRect(0, y, w, L.dy - 1);
-    if (c.running) { // A trail of light leads from the name to the cube.
-      const end = L.cube(i), trail = ctx.createLinearGradient(0, 0, end, 0);
-      trail.addColorStop(0, `${c.color}00`); trail.addColorStop(1, c.color);
-      ctx.globalAlpha = 0.6; ctx.fillStyle = trail; ctx.fillRect(0, y, end, L.dy - 1);
-    }
-    ctx.globalAlpha = 1;
+  const n = g.cubes.length, L = lanes(n, h), over = g.phase === "matchover", won = over ? g.champions : g.phase === "roundover" ? g.roundWinners : [];
+  // At the end the first is on top.
+  const list = over ? [...g.cubes].sort((a, b) => a.wins - b.wins) : g.cubes, inside = L.tall - LINE;
+  const width = (t: string, s: number) => widthOf(ctx, t, s), size = L.tall > 110 ? 64 : 48, r = L.tall > 110 ? 14 : 9, circles = Math.max(RACE.wins, ...list.map(c => c.wins)) * r * 2.8;
+  // The won rounds stand beside the names, or under them if there is no room.
+  const beside = list.every(c => fitted(c.name, L.name - circles - 24, size, width).text === c.name) && L.tall > 110;
+  list.forEach((c, i) => {
+    const y = L.base(i) - L.tall, at = L.cube(i) * SCALE, on = over || c.running, mid = y + L.tall / 2;
+    ctx.fillStyle = on ? PAPER : OFF; ctx.fillRect(0, y, w, L.tall);
+    if (on) { ctx.fillStyle = c.color; ctx.fillRect(0, y, won.includes(c.name) ? w : at - SIZE / 2 + 2, L.tall); }
+    if (beside) { const wide = write(ctx, c.name, 60, mid + size * 0.35, size, { room: L.name - circles - 24 }); pips(ctx, c.wins, RACE.wins, 60 + Math.max(wide + 24, 214), mid, r); }
+    else { write(ctx, c.name, 60, y + inside * 0.62, size, { room: L.name }); pips(ctx, c.wins, RACE.wins, 60, y + inside * 0.86, r); }
   });
-  ctx.strokeStyle = `hsl(${hue}, 80%, 45%)`; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, floorTop); ctx.lineTo(w, floorTop); ctx.moveTo(0, L.near); ctx.lineTo(w, L.near); ctx.stroke();
-
-  // Far lane first, so a nearer obstacle covers what is behind it.
+  for (let i = 0; i <= n; i++) rule(ctx, L.base(i), w);
+  if (!over) for (let i = n - 1; i >= 0; i--) if (g.cubes[i].running) course(ctx, g, L.cube(i) * SCALE, L.base(i) - LINE / 2, w);
+  if (!over) sparks(ctx, g, lane => { const i = Math.max(0, Math.min(n - 1, lane)); return [L.cube(i) * SCALE, L.base(i) - LINE / 2]; });
+  // Cubes last: one that jumps is in front of the lanes it crosses.
   for (let i = n - 1; i >= 0; i--) {
-    const c = g.cubes[i], [ox, oy] = L.at(i), base = DASH.ground + oy, mid = base - L.dy / 2, cx = L.cube(i);
-    for (const o of g.obstacles) {
-      const x = o.x + ox;
-      if (x > w + 60 || x + o.width + L.dx < -20) continue;
-      if (o.type === "spike") {
-        ctx.fillStyle = `hsl(${tone}, 65%, 26%)`; quad(ctx, x + o.width / 2, base - o.height, x + o.width, base, L.dx, L.dy);
-        ctx.fillStyle = `hsl(${tone}, 75%, 48%)`; quad(ctx, x, base, x + o.width / 2, base - o.height, L.dx, L.dy);
-      } else {
-        ctx.fillStyle = `hsl(${tone}, 65%, 24%)`; quad(ctx, x + o.width, base - o.height, x + o.width, base, L.dx, L.dy);
-        ctx.fillStyle = `hsl(${tone}, 75%, 50%)`; quad(ctx, x, base - o.height, x + o.width, base - o.height, L.dx, L.dy);
-      }
-      if (i === 0) { ctx.fillStyle = `hsl(${tone}, 70%, 36%)`; front(ctx, o, x, base); ctx.fill(); }
-    }
-    if (c.running) {
-      ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.beginPath(); ctx.ellipse(cx, mid, DASH.cube / 2 * (1 + c.y / 300), 4, 0, 0, Math.PI * 2); ctx.fill();
-      cube(ctx, c, tag[i], cx, mid);
+    const c = list[i], at = L.cube(i) * SCALE, ground = L.base(i) - LINE / 2, says = at + SIZE / 2 + 40, y = L.base(i) - L.tall / 2 + size * 0.35;
+    if (over) { cube(ctx, { ...c, grounded: true }, at, ground); write(ctx, ordinal(1 + list.filter(o => o.wins > c.wins).length), says, y, size); }
+    else if (c.running) cube(ctx, c, at, ground + c.y * SCALE);
+    else {
+      // Whoever is out keeps hopping in their own lane; it changes nothing.
+      cube(ctx, { ...c, grounded: true }, at, ground + c.bench * SCALE, SIZE, c.away ? OFF : c.color);
+      write(ctx, c.away ? "Phone gone" : !c.entered ? "Next round" : g.phase === "roundover" && !g.roundWinners.length && c.place === 1 ? "Tie" : ordinal(c.place), says, y, size);
     }
   }
-  sparks(ctx, g, lane => { const [x, y] = L.at(Math.max(0, Math.min(n - 1, lane))); return [x + L.dx / 2, y - L.dy / 2]; });
-
-  if (over) { banner(ctx, g, w, h); return; }
-
-  // Names never cover a cube: right of their own cube until the course arrives, then at the left edge of the lane.
-  const find = g.phase === "countdown" && (g.timer > 40 || g.present < 2);
-  ctx.lineJoin = "round";
-  g.cubes.forEach((c, i) => {
-    const mid = L.near - (i + 0.5) * L.dy, beside = find && c.running, size = beside ? 22 : 18;
-    const label = c.running ? c.name : c.away ? `${c.name} · away` : !c.entered ? `${c.name} · next round` : `${c.name} · ${g.phase === "roundover" && !g.roundWinners.length && c.place === 1 ? "tie" : ordinal(c.place)}`;
-    const x = beside ? L.cube(i) + 26 : 14, max = beside ? 300 : c.running ? L.cube(Math.max(0, i - 1)) - 38 : 330;
-    ctx.textAlign = "left"; ctx.font = `800 ${size}px ${FONT}`; ctx.strokeStyle = "rgba(6,6,14,0.85)"; ctx.lineWidth = 4;
-    ctx.globalAlpha = c.running ? 1 : 0.6;
-    ctx.strokeText(label, x, mid + size * 0.36, max); ctx.fillStyle = c.running ? "#ffffff" : c.color; ctx.fillText(label, x, mid + size * 0.36, max); ctx.globalAlpha = 1;
-  });
-
-  // The bench: whoever is out keeps hopping there.
-  const out = g.cubes.filter(c => !c.running && !c.away);
-  if (out.length) {
-    ctx.textAlign = "left"; text(ctx, "OUT", 24, 577, 14, "rgba(255,255,255,0.6)", 800);
-    out.forEach((c, i) => cube(ctx, { ...c, grounded: true }, tag[g.cubes.indexOf(c)], 80 + i * 36, 584, 22, c.bench));
-  }
-  scoreboard(ctx, g, w);
-  banner(ctx, g, w, h);
-}
-
-function pips(ctx: Ctx, wins: number, x: number, y: number, color: string, r = 5) {
-  for (let i = 0; i < Math.max(RACE.wins, wins); i++) {
-    ctx.beginPath(); ctx.arc(x + i * r * 2.8, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = i < wins ? color : "rgba(255,255,255,0.16)"; ctx.fill();
-  }
-}
-function scoreboard(ctx: Ctx, g: DashEngine, w: number) {
-  const n = g.cubes.length, cols = n > 4 ? Math.ceil(n / 2) : n, cw = Math.min(190, (w - 330) / cols), left = w / 2 - cw * cols / 2;
-  g.cubes.forEach((c, i) => {
-    const x = left + (i % cols) * cw, y = 24 + Math.floor(i / cols) * 40;
-    ctx.globalAlpha = c.away ? 0.4 : 1;
-    ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.beginPath(); ctx.roundRect(x + 4, y, cw - 8, 34, 8); ctx.fill();
-    ctx.fillStyle = c.color; ctx.fillRect(x + 4, y + 6, 4, 22);
-    ctx.textAlign = "left"; text(ctx, c.name, x + 16, y + 23, 16, "#ffffff", 800, cw - 74);
-    pips(ctx, c.wins, x + cw - 46, y + 17, c.color);
-    ctx.globalAlpha = 1;
-  });
-  ctx.textAlign = "center";
-  text(ctx, g.tiebreak ? "Tiebreak" : `Round ${g.round} · first to ${RACE.wins}`, w / 2, 24 + Math.ceil(n / cols) * 40 + 18, 16, "rgba(255,255,255,0.7)", 700);
-}
-
-function banner(ctx: Ctx, g: DashEngine, w: number, h: number) {
-  ctx.textAlign = "center";
-  const y = 210;
-  const big = (s: string, color: string, sub = "") => {
-    ctx.lineWidth = 10; ctx.strokeStyle = "rgba(6,6,14,0.8)"; ctx.lineJoin = "round";
-    ctx.font = `900 60px ${FONT}`; ctx.strokeText(s, w / 2, y, w - 80); text(ctx, s, w / 2, y, 60, color, 900, w - 80);
-    if (!sub) return;
-    ctx.lineWidth = 6; ctx.font = `800 24px ${FONT}`; ctx.strokeText(sub, w / 2, y + 38, w - 80); text(ctx, sub, w / 2, y + 38, 24, "#ffffff", 800, w - 80);
-  };
-  if (g.phase === "countdown") {
-    if (g.present < 2) { big("Waiting…", "#ffffff", `for ${g.cubes.filter(c => c.away).map(c => c.name).join(", ")} to come back`); return; }
-    const racers = g.cubes.filter(c => c.entered).map(c => c.name);
-    big(String(Math.ceil(g.timer / 60)), "#ffffff", g.tiebreak ? `Tiebreak: ${racers.join(" vs ")}` : "Tap to find your cube. Last one running wins!");
-  } else if (g.phase === "run") {
-    if (g.elapsed < 45) big("GO!", "#7dffb0");
-  } else if (g.phase === "roundover") {
-    const names = g.roundWinners;
-    if (!names.length) big("Dead heat!", "#ffffff", "All down together, nobody scores");
-    else big(names.length > 1 ? `${names.join(" & ")} tie!` : `${names[0]} wins the round!`, g.winnerColor, names.length > 1 ? "A point each" : "");
-  } else if (g.phase === "matchover") {
-    ctx.fillStyle = "rgba(6,6,14,0.82)"; ctx.fillRect(0, 0, w, h);
-    const names = g.champions, table = [...g.cubes].sort((a, b) => b.wins - a.wins);
-    text(ctx, !names.length ? "Nobody wins!" : `${names.join(" & ")} ${names.length > 1 ? "win" : "wins"}!`, w / 2, 130, 64, g.winnerColor, 900, w - 80);
-    text(ctx, `${g.round} round${g.round === 1 ? "" : "s"} of DashZone`, w / 2, 164, 20, "rgba(255,255,255,0.7)", 600);
-    table.forEach((c, i) => {
-      const ty = 206 + i * 38;
-      ctx.fillStyle = `rgba(255,255,255,${i % 2 ? 0.04 : 0.08})`; ctx.beginPath(); ctx.roundRect(w / 2 - 220, ty - 24, 440, 34, 8); ctx.fill();
-      ctx.textAlign = "right"; text(ctx, String(1 + table.filter(o => o.wins > c.wins).length), w / 2 - 186, ty, 18, "rgba(255,255,255,0.7)", 800);
-      ctx.textAlign = "left"; text(ctx, c.name, w / 2 - 168, ty, 20, c.color, 800, 230);
-      pips(ctx, c.wins, w / 2 + 130, ty - 7, c.color, 7);
-    });
-    ctx.textAlign = "center"; text(ctx, "Tap REMATCH on your phone or press ENTER", w / 2, 560, 20, "rgba(255,255,255,0.75)", 600);
-  }
+  const line = headline(g), tall = L.top > 400 ? 130 : 110, short = g.phase === "run" || (g.phase === "countdown" && g.present > 1);
+  write(ctx, line, EDGE, 215, tall, { room: short ? 720 : w - 2 * EDGE });
+  if (short && (g.phase === "countdown" || g.elapsed < 45)) write(ctx, g.phase === "run" ? "Go!" : String(Math.ceil(g.timer / 60)), w / 2, 215, 150, { align: "center" });
+  const hint = over ? "Tap Rematch on your phone" : g.phase === "countdown" && g.present > 1 && g.round === 1 && L.top > 330 ? "Tap to find your cube" : g.phase === "roundover" && !g.roundWinners.length && L.top > 330 ? "Nobody scores" : "";
+  if (hint) write(ctx, hint, EDGE, over ? h - 16 : 300, over ? 48 : 56);
 }

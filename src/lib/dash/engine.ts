@@ -2,33 +2,68 @@ import type { DashObstacle, DashParticle, DashStatus, Player } from "@/types/soc
 import type { OnSound } from "@/lib/sound/effects";
 
 /** World units: always 600 high, as wide as the screen's shape. One step() is 1/60 s. */
-export const DASH = { height: 600, ground: 450, cube: 32, cubeX: 80, gravity: 0.75, jump: -13, scroll: 7, minGap: 220, maxGap: 420, retrySteps: 42 };
+export const DASH = { height: 600, ground: 450, cube: 32, cubeX: 80, gravity: 0.75, jump: -13, scroll: 7, retrySteps: 42,
+  /** Frames a jump lasts: after this many steps the cube is on the ground again. */
+  air: 34,
+  /** At least this many frames (at 60 a second) to start every jump, at the start and at full difficulty. */
+  window: [12, 9],
+  /** Frames a group's window may be above that, at the start; later the groups are stretched until it is gone. */
+  slack: 10,
+  /** Solo, frames from one group to the next, at the start and at full difficulty (reached after `RACE.hardAt`). */
+  gapEasy: [48, 66], gapHard: [42, 56] };
 /** Race rules. Speed goes up for the whole round, so rounds end; `maxSteps` and `maxRounds` are the backstops. */
 export const RACE = {
   wins: 3, maxRounds: 15, maxSteps: 90 * 60, startSpeed: 6.5, topSpeed: 16, speedUp: 0.12 / 60,
   firstCountdown: 300, countdown: 180, rolling: 120, roundOver: 170, rematch: 70, tapBuffer: 6,
-  /** Frames from one group to the next, at the start and at full difficulty. A jump lasts 35 frames. */
+  /** Frames from one group to the next, at the start and at full difficulty. */
   gapEasy: [52, 88], gapHard: [44, 62], hardAt: 45 * 60,
 } as const;
 const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
 
-/** How many consecutive take-off frames clear the whole group in a single jump. */
-export function jumpWindow(group: Pick<DashObstacle, "x" | "width" | "height">[], speed = DASH.scroll): number {
-  const half = DASH.cube / 2 - 4, end = Math.max(...group.map(o => o.x + o.width));
-  let best = 0, run = 0;
-  for (let start = 0; start < 60; start++) {
-    // The group's left edge is `start` frames of scrolling ahead of the cube's front when it jumps.
-    let y = 0, vy = DASH.jump, clear = true;
-    for (let f = 1; clear; f++) {
+/** Half the width of the cube's hit box; it is also this much short of the drawn cube at the bottom. */
+const HALF = DASH.cube / 2 - 4, FOOT = 4;
+type Shape = Pick<DashObstacle, "x" | "width" | "height"> & { type?: DashObstacle["type"] };
+
+/**
+ * Whether a cube at height `y` (0 on the ground, negative in the air) hits the obstacle standing at `x`.
+ * A spike is the triangle that is drawn, not the rectangle around it, and the hit box is smaller than the drawn cube.
+ */
+export function touches(o: Shape, y: number, x = o.x): boolean {
+  const left = DASH.cubeX - HALF, right = DASH.cubeX + HALF, above = FOOT - y; // height of the hit box's lower edge
+  if (right <= x || left >= x + o.width || above >= o.height) return false;
+  if (o.type !== "spike") return true;
+  const mid = x + o.width / 2, off = Math.max(0, left - mid, mid - right);
+  return o.height * (1 - off / (o.width / 2)) > above;
+}
+
+/**
+ * Where a jump can start so that one jump clears the whole group: the longest stretch of distances between the group's
+ * left edge and the front of the cube, as [nearest, farthest]. `null` if no jump clears it.
+ */
+export function takeoff(group: Shape[], speed: number = DASH.scroll): [number, number] | null {
+  const front = DASH.cubeX + HALF, lead = group[0].x, end = Math.max(...group.map(o => o.x + o.width)) - lead;
+  const hits = (x: number, y: number) => group.some(o => touches(o, y, x + o.x - lead));
+  let best: [number, number] | null = null, from: number | null = null;
+  for (let d = -HALF * 2; d <= speed * 45; d += 0.5) {
+    let clear = !hits(front + d, 0);
+    for (let f = 1, y = 0, vy = DASH.jump; clear; f++) {
       vy += DASH.gravity; y += vy;
-      const front = (f - start) * speed + group[0].x, back = front - half * 2;
-      if (y >= 0) { clear = back >= end; break; }
-      clear = !group.some(o => front > o.x && back < o.x + o.width && -y + 4 < o.height);
+      const x = front + d - f * speed;
+      if (y >= 0) { clear = x + end <= DASH.cubeX - HALF; break; }
+      clear = !hits(x, y);
     }
-    run = clear ? run + 1 : 0;
-    best = Math.max(best, run);
+    if (!clear) from = null;
+    else {
+      from ??= d;
+      if (!best || d - from > best[1] - best[0]) best = [from, d];
+    }
   }
   return best;
+}
+/** How many frames there are at least to start the jump over a group, however the frames happen to fall. */
+export function jumpWindow(group: Shape[], speed: number = DASH.scroll): number {
+  const t = takeoff(group, speed);
+  return t ? Math.floor((t[1] - t[0]) / speed) : 0;
 }
 
 export type DashCube = {
@@ -72,6 +107,8 @@ export class DashEngine {
   obstacles: DashObstacle[] = [];
   particles: DashParticle[] = [];
   private random: () => number;
+  /** The group that came last: its first obstacle and the nearest distance its jump can start from. */
+  private last?: { lead: DashObstacle; near: number };
   onSound?: OnSound;
   constructor(random: () => number = Math.random) { this.random = random; this.reset(); }
 
@@ -196,6 +233,7 @@ export class DashEngine {
   private stepSolo() {
     const c = this.cubes[0];
     if (this.running) {
+      this.elapsed++;
       this.scroll();
       if (this.hits(c)) {
         this.burst(c);
@@ -234,8 +272,7 @@ export class DashEngine {
   }
 
   private hits(c: DashCube) {
-    const half = DASH.cube / 2 - 4, bottom = c.y - 4;
-    return this.obstacles.some(o => DASH.cubeX + half > o.x && DASH.cubeX - half < o.x + o.width && bottom > -o.height);
+    return this.obstacles.some(o => touches(o, c.y));
   }
   private burst(c: DashCube) {
     c.running = false;
@@ -245,21 +282,40 @@ export class DashEngine {
   private spawn() {
     const last = this.obstacles.at(-1), from = last ? last.x + last.width : this.width + 50;
     if (from >= this.width + 200) return;
-    const r = this.random, speed = this.speed, group: DashObstacle[] = [];
+    const r = this.random, speed = this.speed, solo = this.phase === "solo", group: DashObstacle[] = [];
     const count = r() < 0.3 ? 3 : r() < 0.5 ? 2 : 1;
-    const hard = Math.min(1, this.elapsed / RACE.hardAt), mix = (i: 0 | 1) => (RACE.gapEasy[i] + (RACE.gapHard[i] - RACE.gapEasy[i]) * hard) * speed;
-    const [near, far] = this.phase === "solo" ? [DASH.minGap, DASH.maxGap] : [mix(0), mix(1)];
-    let x = from + near + r() * (far - near);
+    const hard = Math.min(1, this.elapsed / RACE.hardAt), rules = solo ? DASH : RACE;
+    const mix = (i: 0 | 1) => (rules.gapEasy[i] + (rules.gapHard[i] - rules.gapEasy[i]) * hard) * speed;
+    const need = Math.round(DASH.window[0] + (DASH.window[1] - DASH.window[0]) * hard);
+    // The speed the group will have when it reaches the cube: a race keeps getting faster on the way.
+    const arrival = solo ? speed : Math.min(RACE.topSpeed, Math.sqrt(speed * speed + 2 * RACE.speedUp * (from + mix(1) - DASH.cubeX)));
+    let dx = 0, near = 0, widest = 0;
     for (let i = 0; i < count; i++) {
       const kind = r();
       const [type, width, height] = kind < 0.45 ? ["spike", 28 + r() * 12, 30 + r() * 30] as const
         : kind < 0.8 ? ["block", 24 + r() * 20, 30 + r() * 40] as const : ["tall", 14 + r() * 10, 50 + r() * 40] as const;
-      const next = { x, type, width, height };
-      // Never add an obstacle that makes the group impossible, or a frame-perfect jump.
-      if (group.length && jumpWindow([...group, next], speed) < (this.phase === "solo" ? 4 : 7)) break;
-      group.push(next);
-      x += width + 40 + r() * 40;
+      const next: DashObstacle = { x: dx, type, width, height };
+      let lead = takeoff([...group, next], arrival);
+      // A first obstacle that is too tight to jump is made lower; a further one ends the group.
+      while (!group.length && (!lead || lead[1] - lead[0] < need * arrival)) { next.height *= 0.9; lead = takeoff([next], arrival); }
+      if (!lead || lead[1] - lead[0] < need * arrival) break;
+      group.push(next); near = lead[0]; widest = lead[1] - lead[0];
+      dx += width + 12 + r() * 28;
     }
+    // Later in a round the groups are stretched towards the smallest window allowed, or nobody would ever fall.
+    const aim = (need + DASH.slack * (1 - hard)) * arrival;
+    for (let k = 0; hard > 0 && widest > aim && k < 12; k++) {
+      const bigger = group.map(o => ({ ...o, x: o.x * 1.1, width: o.width * 1.08, height: Math.min(100, o.height * 1.07) }));
+      const t = takeoff(bigger, arrival);
+      if (!t || t[1] - t[0] < Math.max(need * arrival, aim)) break;
+      group.splice(0, group.length, ...bigger); near = t[0]; widest = t[1] - t[0];
+    }
+    let x = from + mix(0) + r() * (mix(1) - mix(0));
+    // Whoever jumped the group before as late as possible still lands with the whole window of this one ahead.
+    const prev = this.last;
+    if (prev && this.obstacles.includes(prev.lead)) x = Math.max(x, prev.lead.x + near - prev.near + (DASH.air + need + 1) * arrival);
+    for (const o of group) o.x += x;
+    this.last = { lead: group[0], near };
     this.obstacles.push(...group);
   }
 

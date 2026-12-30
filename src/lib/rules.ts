@@ -7,7 +7,7 @@ export interface Rules { lines: (players: number) => string[]; left?: string; ri
 // At most three lines, short enough to read from the sofa. The numbers are those of the engines (tests/rules.test.mjs compares them).
 export const RULES: Record<string, Rules> = {
   snake: {
-    lines: () => ["Eat orbs to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
+    lines: () => ["Eat to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
     left: "Drag to steer", right: "Hold to boost",
   },
   dash: {
@@ -23,7 +23,7 @@ export const RULES: Record<string, Rules> = {
     left: "Drag to walk", right: "Tap to ram",
   },
   worms: {
-    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins."],
+    lines: () => ["Take turns: walk, aim, fire.", "Wind bends the rockets. Water kills.", "Last team alive wins. Party is short."],
     left: "Walk and aim", right: "Hold, then let go",
   },
   rhythm: {
@@ -33,6 +33,22 @@ export const RULES: Record<string, Rules> = {
   tower: {
     lines: n => ["Take turns firing at the other tower.", n > 2 ? "Two on a side: you fire in turns." : "Falling down hurts as well.", n > 4 ? "Last side standing wins and stays." : "Last side standing wins."],
     middle: "Pull back, let go to fire",
+  },
+  ghost: {
+    lines: () => ["One of you is a ghost, unseen on the TV.", "Light burns it. Batteries run out fast.", "The ghost wins by grabbing everyone."],
+    left: "Drag to walk", right: "Drag to shine",
+  },
+  dots: {
+    lines: () => ["Tap a land: your army takes it.", "Lands give gold, food, steel and oil.", "Build, train, and own the most land."],
+    middle: "Turn the Earth, tap a land",
+  },
+  blocks: {
+    lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],
+    middle: "Swipe anywhere to turn",
+  },
+  kart: {
+    lines: () => ["Stay in the picture, or you're out.", "A pin's ball throws you off the road.", "Last one left wins. First to 3."],
+    left: "Hold to steer left", right: "Hold to steer right",
   },
 };
 

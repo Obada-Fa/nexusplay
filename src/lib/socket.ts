@@ -17,7 +17,8 @@ type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 let socket: AppSocket | null = null;
 
-function getSocketServerUrl(): string {
+/** The game server, for the socket and for songs sent from a phone. */
+export function getSocketServerUrl(): string {
   if (typeof window === "undefined") {
     // SSR safety — never actually used for connections
     return `http://localhost:${SOCKET_PORT}`;

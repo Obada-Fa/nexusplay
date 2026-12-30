@@ -74,7 +74,7 @@ test('SlitherPlay: three ticks and a go, eating, a crash with its winner, the la
   g.remaining = 10.5; heard.length = 0; for (let i = 0; i < 640; i++) { lay(a, 500, 300, 0); g.step(1 / 60); } assert.equal(count(heard, 'hurry'), 10); assert.equal(count(heard, 'win'), 1); assert.equal(heard.at(-1), 'win');
 });
 test('PongArena: go, hits, walls, a point for every goal and one win', () => {
-  const g = new PongEngine(() => 0.9), heard = listen(g); g.addPlayer(person(1)); g.start(); for (let i = 0; i < 60 * 400 && g.phase !== 'over'; i++) g.step();
+  const g = new PongEngine(() => 0.9), heard = listen(g); g.addPlayer(person(1)); g.addPlayer(person(2)); g.start(); for (let i = 0; i < 60 * 400 && g.phase !== 'over'; i++) { if (!count(heard, 'hit')) for (const side of [g.left, g.right]) side.paddles[0].y = g.ball.y - 45; g.step(); }
   assert.equal(g.phase, 'over'); assert.equal(count(heard, 'go'), 1); assert.equal(count(heard, 'win'), 1); assert.equal(count(heard, 'point') + 1, g.left.score + g.right.score); assert.equal(count(heard, 'serve'), count(heard, 'point')); assert.ok(count(heard, 'hit'));
 });
 test('DashZone: three ticks before every round, jumps, one smash per cube, a round and a match', () => {

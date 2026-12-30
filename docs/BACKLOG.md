@@ -2,6 +2,31 @@
 
 From the audit of 2026-12-24: every game played with a headless shared screen (1920×1080) and two or three emulated phones, portrait 390×760 and landscape 844×340. Ordered per section by how much a player notices it. Size: S (one file, small), M (a few files), L (a design or a session of its own). "Done" means fixed and rechecked in the running app, not on real phones or a real TV.
 
+## Owner feedback, 24 December 2026
+
+**Playtest, 24 December 2026** (about 270,000 simulated games plus real ones in the browser). The numbers below use assumed
+players: "good" reacts in 0.2 s, a "party guest" in 0.3 s. "Checked" means confirmed again with a separate calculation or in
+the code. The other numbers come from the playtest only. The rows say what was found; a row marked done says what was changed since.
+
+| # | Item | Status | Size |
+|---|------|--------|------|
+| D7 | DashZone alone: "it jumps and lands on the spike right away" is right. Half of the obstacle groups are pairs, and **22% of all groups leave less than 0.1 s to start the jump** (18% looking at each group alone, checked). 13% of the gaps are shorter than a jump (checked). A good player survives 7 s on average, and about 65% of their crashes are not their fault. Proposal: at least 8 or 9 frames instead of 4, larger gaps, and check groups together with the next one. | done (branch pong-dash, simulated players and one headless round, not real phones): every jump has at least 8 frames to start (race 9), also after jumping the group before as late as possible; groups are never closer than a jump. It gets harder by narrowing from 12 frames to that over 45 s. Simulated solo run, party guest with phone delay: 4.3 s → 7.5 s; good: 6.8 s → 47 s | S |
+| D8 | DashZone: spikes are drawn as triangles but hit as rectangles (checked in the code), so 38 to 90% of the crashes on spikes don't touch what you see. Proposal: a hit area shaped like the spike. | done (branch pong-dash): a spike is hit as the triangle that is drawn, with the cube's hit box a little smaller than the picture | S |
+| P9 | PongArena one against one is far too slow: **the ball needs 4.0 s to cross at the serve and 2.0 s at top speed, reached after 15 hits** (checked). Players who follow the ball return 97 to 100%, so a match takes 9 minutes or never ends. Proposal: 2.5 times as fast one against one (1.6 s to cross), 1.5 times in teams; then party guests return about 80%. | done (branch pong-dash): 1.6 s to cross one against one, 1.8 s in teams (1.5 times), faster with every hit; the first serve waits longer and flies flatter. A held paddle speeds up after a moment. Simulated party guests return 83% (teams 75–77%), a match takes about 1 minute; two very good players can still rally for many minutes | S |
+| P11 | PongArena: the computer misses only 1% of the balls, so people practically never win (P7). On an upright phone, ▲ and ▼ are next to each other instead of above each other. Proposal: a computer that returns about 80%, and buttons above each other. | done (branch pong-dash): the computer returns about 80% and puts its paddle just past the ball when it misses; ▲ is above ▼ on an upright phone. The picture on the rules card still shows a phone held sideways | S |
+| W20 | WormBlitz is too long for a party: 21 minutes with four players, 92 s between your turns, 88% waiting; with two people a computer team joins by itself. Proposal: a short party setting (2 worms, 25 s turns, earlier sudden death) and no computer team from two people on. | done on branch fair-short: Party (default: 2 worms, 25 s, 80 hp, sudden death early) or Classic in the set-up; a computer team only joins one person. Measured: 2 people 11.7 to about 6 min, 4 people 21 to about 11 min. Shortened again: a worm trembling on a steep slope no longer holds up the turn for 14 s, crates fall during the next turn, shorter pauses. Simulated: 4 people about 6 min and 43 s between turns, 2 people about 3.5 min. Classic is unchanged | M |
+| W21 | WormBlitz: the Homing Missile hurts its shooter twice as much as the enemy (10.9 against 5.5). | done on branch fair-short: cause was the missile blowing up on terrain next to the shooter before it started to turn; it now flies clear for 0.3 s and turns after 0.15 s (own-team damage 10.7 to 0.2) | S |
+| B20 | PolarBash: the third player gets the Trickster by default and wins about 40% of the games with four players (25% would be fair); with two people the computer bears win 92%. Proposal: everybody starts as All-Rounder, and computer bears stop preferring people. | done on branch fair-short: everybody starts as All-Rounder, computer bears react slower and miss more, Trickster recovers 1.3 (was 1.6); two people against two computer bears: a person wins 49% (was 8%) | S |
+| S20 | SlitherPlay is the fairest game, but 3 minutes drag with two or three players. Proposal: 1.5 to 2 minutes for small groups, and a warning before the shield ends. | proposed | S |
+| A20 | ArrowJam: Pixel Panic on Hard has 319 arrows less than 0.25 s apart, too fast to swipe; Easy can score more than Hard; skipping the timing set-up costs party guests 16 points of accuracy. | proposed | M |
+| P10 | Themes for PongArena, chosen inside the game. The owner likes the three simple looks for this (box, giant letters, pixel characters as paddles; pictures from 24 December). | idea, after the playtest numbers | M |
+| C33 | The look of the whole console is rejected: "very AI-ish, glowy, smooth, edgy", with emojis. New design for the console, all games and the phones; the functions stay. In the code now: about 105 glow, blur, shadow and gradient effects in 16 files, and 56 emojis. | direction chosen, see below; still pictures first | L |
+| C34 | The phone remote is for gamers, everybody understands swiping: no buttons to move through the menus, one swipe is one step. Replaces C32. | done: the game menu, the pause menu and the set-up of PolarBash and WormBlitz are one swipe area (swipe = one step, hold = repeat, tap = OK). READY, the top bar, Score, Pass remote and in-game controls stay buttons; Tower Tumble's lobby is that game's own page. Tried with emulated touch, not yet on real phones | M |
+
+**Direction for C33 (owner, 24 December 2026):** green and yellow as the theme, with green or purple as the accent; fresh and playful, for young gamers. Not dark, not black with neon lights. The hand-drawn paper style stays only in Tower Tumble. No code before the owner has picked a picture. After the first pictures the owner said: simplify, "it's too cluttered", and the accent becomes a reddish orange. Also dark outlines around the shapes. **It is about Nexus Play itself** (start screen, game menu, phone remote, pause, scores), not about a theme for one game; the neon look does not fit there. The first pictures all showed PongArena and were read as Pong themes.
+
+**Design rule from the owner, for everything new:** no glow, neon, blur, glass, shiny gradients, sci-fi purple and blue, or emojis.
+
 ## Whole console
 
 | # | Item | Status | Size |
@@ -36,6 +61,10 @@ From the audit of 2026-12-24: every game played with a headless shared screen (1
 | C27 | Two guests with the same name couldn't be told apart ("Mia can start now"). | done: the second one is "Mia 2" | S |
 | C28 | The TV's computer may go to sleep or start its screen saver, because phones don't count as using it. | done: the TV page holds a screen wake lock while its room is open (`src/lib/awake.ts`) | S |
 | C17 | The TV's titles lost the bottom of the "y" and "g" (SlitherPlay, PongArena). | done | S |
+| C29 | Another computer as the TV (the game runs on this one): the page is then on plain `http`, without the browser's secure features. | done: menu, QR code, the six games, own songs, sound, TV reload and evening score work, normal and kit (headless, through the LAN address). Not tried on a real second computer | S |
+| C30 | Another computer as the TV: the screen may go to sleep (no wake lock over `http`), and Tower Tumble needs the TV on the computer that runs it. | open: steps in PARTY-NIGHT; Tower Tumble would need another way to trust the TV | M |
+| C31 | `npm run kit` overwrote the app's build, and `npm start` after it left phones offline. | done: the app's build is set aside while the kit is built | S |
+| C32 | The console's main menu remote still has small ← Start → buttons. | replaced by C34 | S |
 
 ## SlitherPlay
 
@@ -102,11 +131,39 @@ Built 2026-12-24 from `.scratch/rhythm/DESIGN.md`. Checked with emulated phones 
 | A2 | Try it on the real TV with real phones and five or six real songs: timing, set-up, how the four songs sound. | open, before New Year's Eve | S |
 | A8 | In "Set up this TV", the remote's right arrow didn't reach Skip. | done | S |
 | A9 | With eight phones one person swaps per song, so the last in line waits four songs. | open, question 6 | S |
+| A10 | The main remote chose songs with five small buttons. | done: one swipe area over most of the screen (swipe to move, hold to keep moving, tap for OK; arrow keys, Enter and screen readers too). Not tried on a real phone | S |
+| A11 | During a song, a swipe that starts in the very corner of the phone (inside the rounded frame) isn't noticed. | open | S |
 | A3 | Own files had to be chosen again after the TV page reloads. | done: kept in the TV's browser (`src/lib/rhythm/vault.ts`), with their arrows and corrections; nothing is decoded before a song is played | M |
 | A4 | Songs can't be removed from or sorted in the list. | done: remove one or all, after asking. Sorting: open | S |
 | A5 | *Pass the storm* (fog for the leader) and *Together at the end* (shared last beats), from the design. | open | M |
 | A6 | Eight narrow single-lane tracks, so nobody waits. | open, question 6 | M |
 | A7 | StepMania and osu! arrow files. | not planned, see the design | L |
+
+## PackDrift
+
+Owner feedback from playing it, 30 December 2026. We take these one by one, and the owner says which is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| K1 | The computer karts win too much (noticed with the snail). | done, simulated players only: all computers were equally strong, and the one that won a round stayed in while the others changed. They now drive a little slower, and wait when they are far ahead of everybody who plays; the snail is the slowest. | S |
+| K2 | One press steers too far; it should be calmer. | done: a tap turns less than 9 degrees, holding builds up to the full turn. To be felt on real phones. | S |
+| K3 | Both arrows together: back up a little, to dodge somebody. | done, on phones and on the keyboard. | S |
+| K4 | Too few pictures a second on a friend's laptop. Comes before anything bigger. | done, still to be tried on that laptop: the ground is drawn once in squares (0.8 → 0.15 ms a picture on a fast graphics card), everything is ready before the start instead of when it is first seen, only the name that changed is sewn again, and a computer that is still too slow draws a smaller picture. | M |
+| K5 | The camera looks down too much from above. Tilt it back a little, so more of the road ahead and the karts' backs are seen. The owner had said so in the first planning chat already. Fine as it is until then. | open | M |
+| K6 | Choose your own car instead of getting the one of your colour. | open | M |
+| K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
+| K8 | Boxes on the track. | open; what is in them to be agreed | L |
+
+## Token Night, roulette and updates
+
+Owner feedback of 29 and 30 December 2026. Nothing of this is built further until the owner picks what is next.
+
+| # | What | State | Size |
+|---|---|---|---|
+| N1 | **Token Night**, a mode next to the evening score. Winning earns tokens (proposal: 30, second place 15 with three or more sides), partners split them, and your tokens stay yours. People sitting out bet on who wins. Decided by the owner: whoever has the fewest tokens picks a partner first, and people bet their own tokens too, not only free ones. Steps: tokens and payouts; line-up and betting; partners; a finale with double tokens. The hard part is the line-up, because each game now decides for itself who sits out. | planned, not built | L |
+| N2 | **Roulette** into the menu and onto the TV. The rules, the server and the phone are ready; the TV screen is missing. The owner loves the 3D look of the speed test of 24 December (wooden wheel, green table, chips, soft lights): keep it exactly, and finish the game with it. | next | L |
+| N3 | Roulette's phone screen may get another design later. Good for now. | later | M |
+| N4 | **A push to `main` reaches the TV by itself.** Today the TV package is built by a schedule that should run every 15 minutes, but GitHub starts it only every 4 to 9 hours, and then somebody still has to press Update now on the TV. Wanted: the push starts the package at once, and the TV installs it when nobody is using it. | open, to be planned with the TV's project | M |
 
 ## Questions for the owner
 

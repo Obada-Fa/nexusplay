@@ -1,0 +1,15 @@
+/* Songs from this phone, in the look of the console (look/look.css). Buttons at least 48 px, text at least 16 px. */
+.music { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; font-size: 18px; }
+.add { min-height: 60px; width: 100%; border: 5px solid var(--np-ink); background: var(--np-paper); color: var(--np-ink); font: inherit; font-size: 22px; touch-action: manipulation; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: min(212px, 27dvh); overflow-y: auto; touch-action: pan-y; background: var(--np-paper); border: 5px solid var(--np-ink); }
+.list li { position: relative; flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; } .list li + li { border-top: 3px solid var(--np-ink); }
+.list div { flex: 1 1 110px; min-width: 0; } /* narrow: the buttons go below the name */
+.list b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.list span { display: block; font-size: 16px; line-height: 1.25; }
+.list i { display: block; height: 8px; margin-top: 4px; background: var(--np-ink); }
+.list button { flex: none; min-width: 48px; min-height: 48px; padding: 0 12px; border: 3px solid var(--np-ink); background: none; color: var(--np-ink); font: inherit; font-size: 16px; touch-action: manipulation; }
+.list button.close { font-size: 26px; padding: 0; border-color: transparent; }
+.add:focus-visible, .list button:focus-visible { outline: 3px solid var(--np-ink); outline-offset: -8px; }
+.keep { text-align: center; }
+@media (max-height: 620px) { .add { min-height: 50px; font-size: 20px; } }
+@media (orientation: landscape) and (max-height: 480px) { .list { max-height: 134px; } .list b { font-size: 16px; } .keep { display: none; } }

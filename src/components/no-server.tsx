@@ -30,7 +30,7 @@ export function NoServer({ seated }: { seated: boolean }) {
   }, [trying]);
   return <section className={styles.box} role="alert">
     <h2>This phone can&apos;t reach the game</h2>
-    <p>{seated ? "The connection is gone. This page keeps trying by itself, and you get your own place back." : "The page opened, but the game doesn't answer. This page keeps trying by itself."}</p>
+    <p>{seated ? "This page keeps trying by itself. Your seat is kept." : "This page keeps trying by itself."}</p>
     <ol>
       <li>Use the <b>same Wi-Fi as the TV</b>, not the guest Wi-Fi. Turn mobile data and VPN off.</li>
       <li>Still nothing? Ask the host to press <b>Phone can&apos;t connect?</b> on the TV, and scan the new code.</li>

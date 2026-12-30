@@ -11,10 +11,11 @@ export async function askTower(): Promise<Tower> {
     return { state: state === "ready" || state === "other" ? state : "missing", port: Number.isInteger(port) ? port : 8090 };
   } catch { return { state: "missing", port: 8090 }; }
 }
+/** Short: it stands on the menu in large letters. */
 export const WHY: Partial<Record<TowerState, string>> = {
-  missing: "Tower Tumble isn't running on this computer. The other games work without it.",
-  other: "Another program, or an older Tower Tumble, is using its port. Close it and start Nexus Play again.",
-  elsewhere: "Tower Tumble needs this page opened as http://localhost on the computer that runs it.",
+  missing: "Tower Tumble isn't running here. All other games work.",
+  other: "Another program or an old version is in its place. Close it and start Nexus Play again.",
+  elsewhere: "Open this page as http://localhost on the computer that runs it.",
 };
 
 /** For the TV: is Tower Tumble there? Looked at again every few seconds while the menu is shown. */

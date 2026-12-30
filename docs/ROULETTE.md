@@ -205,7 +205,7 @@ number, 3× on the other winning bets, 4× on a winning dozen. Take the numbers 
 ## Left for the tile step (roulette is not in the menu yet)
 
 1. `src/lib/games.ts`: add `{ id: "roulette", name: ROULETTE_NAME, … }`.
-2. `server.js`, `host_gallery`: `galleryIndex > 6` → `> 7`.
+2. `src/lib/game-count.js`: 11 → 12 (server.js takes the number from there).
 3. `src/lib/rules.ts`: `RULES.roulette` (tests require one per game; max 3 lines of 42 characters, and `middle` or `left`+`right`).
 4. `src/components/rules-card.tsx` `LOGO`, `src/components/game-icons.tsx`, `thumb-picture.tsx` if it needs one.
 5. `src/app/host/page.tsx`: `GAME_META.roulette` with `public/games/roulette.webp`; render the TV screen; the

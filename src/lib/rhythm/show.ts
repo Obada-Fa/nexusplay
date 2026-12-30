@@ -1,4 +1,5 @@
 import type { RhythmAction, RhythmKey, RhythmScreen, RhythmStatus } from "@/types/socket";
+import { GROUNDS } from "../../look/grounds.ts";
 import { ClockSync, calibrate } from "./clock.ts";
 import { Deck, RATE } from "./deck.ts";
 import { RhythmEngine, RULES, Track, type RhythmPlayer } from "./engine.ts";
@@ -12,7 +13,7 @@ export interface Item { id: string; label: string; hint: string; off?: boolean }
 export interface Row { id: string; name: string; color: string; level: Level; score: number; accuracy: number; best: number; place: number; record: boolean; next: "stays" | "line" | "gone" }
 export interface Column { id: string; name: string; color: string; level: Level; track: Track; away: boolean; gone: boolean }
 export interface Snapshot {
-  screen: RhythmScreen; items: Item[]; side: Item[]; col: number; row: number; song: string; songNote: string; part: number; note: string; needSound: boolean; held: boolean;
+  screen: RhythmScreen; items: Item[]; side: Item[]; col: number; row: number; /** The song the side list is about. */ songRow: number; song: string; part: number; note: string; needSound: boolean; held: boolean;
   setup: { stage: "intro" | "run" | "done"; ok: boolean; tv: number; beat: number; swiped: { name: string; color: string; count: number }[]; picture: number };
   fix: { bpm: number; shift: number; taps: number }; rows: Row[]; seats: RhythmPlayer[]; line: RhythmPlayer[]; people: number; songs: number; mine: Mine; removing: { title: string; count: number; space: string } | null;
 }
@@ -104,6 +105,8 @@ export class Show {
   }
   private last = 0;
   point(col: number, row: number) { this.col = col; this.row = row; this.last = col ? this.last : row; this.changed(); }
+  /** A mouse click on this screen: one click chooses a song and plays it; one that is `off` is only chosen. */
+  click(col: number, row: number) { this.point(col, row); this.key("ok", true); }
   current(): Item | undefined { return (this.col ? this.side() : this.items())[this.row]; }
   /** The song the side column is about. */
   private get chosen() { return this.library.songs[this.col ? this.last : this.row] ?? this.library.songs[0]; }
@@ -129,13 +132,13 @@ export class Show {
   side(): Item[] {
     if (this.screen !== "songs") return [];
     const s = this.chosen;
-    return [{ id: "pick", label: "Add my music", hint: "With this computer's mouse or keyboard" }, { id: "whole", label: this.library.saved.whole ? "My songs: whole song" : "My songs: best 90 seconds", hint: "Press to change" },
+    return [{ id: "pick", label: "Add my music", hint: "Mouse or keyboard here, or any phone" }, { id: "whole", label: this.library.saved.whole ? "My songs: whole song" : "My songs: best 90 seconds", hint: "Press to change" },
       ...(s.tune || s.state !== "ready" ? [] : [{ id: "fix", label: "Fix the arrows", hint: s.title }]), ...(s.tune || s.state === "busy" ? [] : [{ id: "remove", label: "Remove songs", hint: "This one, or all of them" }]), { id: "setup", label: "Set up this TV", hint: this.library.saved.ready ? `Done: ${this.library.saved.tv} ms delay` : "Not done yet" }];
   }
   press(id: string, here: boolean) {
     const song = this.library.songs.find(s => s.id === id), saved = this.library.saved;
     if (song && this.screen === "songs") void this.play(song);
-    else if (id === "pick") { if (here) this.onPick(); else this.say("Choosing files needs this computer's mouse: click “Add my music”"); }
+    else if (id === "pick") { if (here) this.onPick(); else this.say("On your phone, press “Add music”. Or click “Add my music” here with the mouse"); }
     else if (id === "whole") { saved.whole = !saved.whole; this.library.save(); this.changed(); }
     else if (id === "setup") { this.after = null; this.openSetup(); }
     else if (id === "songs") this.toSongs();
@@ -173,6 +176,15 @@ export class Show {
   addFiles(files: File[]) {
     const first = this.library.add(files), i = this.library.songs.findIndex(s => s.id === first);
     if (this.screen === "songs" && i >= 0) this.point(0, i);
+  }
+  /** Songs from phones are taken only between songs. */
+  get taking() { return this.screen === "songs" || this.screen === "results" || this.screen === "remove"; }
+  /** From a phone: it joins the end of the list, and nobody's selection moves. */
+  async receive(file: File, from: string) {
+    const got = await this.library.receive(file);
+    if (!got.why) this.say(`${from} added “${got.title}”`);
+    else if (got.why === "no") this.say(`${from}: “${got.title}” can't be added. ${got.text}`);
+    return got;
   }
   private nextSong() { const ok = this.library.songs.filter(s => s.state !== "bad"); return ok[(ok.indexOf(this.song) + 1) % ok.length]; }
   /** Sound needs one key or click on this screen. */
@@ -234,7 +246,7 @@ export class Show {
   private beat() {
     const { period, listen, swipe } = SETUP, length = (listen + swipe + 1) * period;
     this.beats = Array.from({ length: listen + swipe }, (_, i) => i * period);
-    this.columns = [{ id: "", name: "", color: "#ffe66d", level: 1, away: false, gone: false, track: new Track({ format: 1, level: 1, notes: this.beats.slice(listen).map(t => ({ t, dir: "up" as const })) }) }];
+    this.columns = [{ id: "", name: "", color: GROUNDS.rhythm, level: 1, away: false, gone: false, track: new Track({ format: 1, level: 1, notes: this.beats.slice(listen).map(t => ({ t, dir: "up" as const })) }) }];
     const buffer = this.deck.context().createBuffer(1, Math.ceil(length / 1000 * RATE), RATE), d = buffer.getChannelData(0);
     for (let b = 0; b < listen + swipe; b++) for (let i = 0, o = Math.round(b * period / 1000 * RATE); i < RATE * 0.12; i++) d[o + i] = 0.7 * Math.sin(2 * Math.PI * (b < listen ? 660 : b % 4 ? 880 : 1175) * i / RATE) * Math.exp(-i / RATE * 40) * Math.min(1, i / 30);
     this.deck.load(buffer, 0, length); this.deck.run(0, 1200);
@@ -256,7 +268,7 @@ export class Show {
   private async demo(at: number) {
     const turn = this.busy, { buffer, from, length, charts, beats } = await this.library.ready(this.song);
     if (turn !== this.busy || this.screen !== "fix") return;
-    this.beats = beats; this.columns = [{ id: "", name: "Do the arrows match?", color: "#ff5fa2", level: 1, track: new Track(charts[1]), away: false, gone: false }];
+    this.beats = beats; this.columns = [{ id: "", name: "", color: GROUNDS.rhythm, level: 1, track: new Track(charts[1]), away: false, gone: false }];
     this.deck.load(buffer, from, length); this.deck.run(at < length - 5000 ? at : 0, 400);
   }
   private fix(id: string) {
@@ -327,7 +339,7 @@ export class Show {
   snapshot(): Snapshot {
     const who = (id: string) => this.people.get(id), list = (ids: string[]) => ids.flatMap(id => who(id) ?? []), s = this.library.saved, chosen = this.screen === "songs" ? this.chosen : this.song;
     return {
-      screen: this.screen, items: this.items(), side: this.side(), col: this.col, row: this.row, song: chosen.title, songNote: chosen.note, part: this.song.part, note: this.note, needSound: this.needSound, held: this.held,
+      screen: this.screen, items: this.items(), side: this.side(), col: this.col, row: this.row, songRow: this.library.songs.indexOf(chosen), song: chosen.title, part: this.song.part, note: this.note, needSound: this.needSound, held: this.held,
       setup: { stage: this.stage, ok: this.setupOk, tv: s.tv, picture: s.picture, beat: this.stage === "run" && this.deck.playing ? Math.floor(this.deck.at(performance.now()) / SETUP.period) : -1, swiped: list([...this.lineup.seats, ...this.lineup.line]).map(p => ({ name: p.name, color: p.color, count: this.errors[p.id]?.length ?? 0 })) },
       fix: { bpm: this.screen === "fix" ? Math.round(this.library.fixed(this.song).grid.bpm) : 0, shift: this.song.fix.shift, taps: this.taps.length },
       rows: this.rows, seats: list(this.lineup.seats), line: list(this.lineup.line), people: this.people.size, songs: this.library.songs.length,
