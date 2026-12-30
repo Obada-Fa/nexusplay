@@ -796,7 +796,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          {!ground && activeGame !== "kart" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" ? "top-[46%]" : "bottom-4"}`}>
+          {!ground && activeGame !== "kart" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" && !resting ? "top-[46%]" : "bottom-4"}`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}
