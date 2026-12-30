@@ -50,6 +50,9 @@ const PADS: Record<string, () => React.ReactNode> = {
     {[[96, 128], [130, 128], [164, 128], [164, 94]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="30" height="30" fill="var(--gc)" stroke="#fff" strokeWidth="3" />)}
     <g className={styles.up}><path d={ARROW} transform="translate(179 56)" fill="#fff" /></g>
     <Thumb x={260} y={116} from="right" className={styles.swipe} /></>,
+  // Two patches of cloth: hold one to steer that way.
+  kart: () => <>{([[34, "M150 104 H72 M100 76 L70 104 L100 132"], [204, "M250 104 H328 M300 76 L330 104 L300 132"]] as const).map(([x, d]) => <g key={x}><rect x={x} y="32" width="162" height="144" rx="12" fill="#c5432e" /><path d={d} fill="none" stroke="#2f3a3c" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" /></g>)}
+    <Thumb x={104} y={122} from="left" className={styles.hold} /><Thumb x={296} y={122} from="right" className="" /></>,
   // Swiped to the left, up and to the right, and the phone shows each.
   rhythm: () => <>{([["left", -90], ["up", 0], ["right", 90]] as const).map(([way, turn]) => <path key={way} className={styles[`way-${way}`]} d={ARROW_PATH} transform={`translate(200 78) rotate(${turn}) scale(.8)`} fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="8" strokeLinejoin="round" />)}
     <Thumb x={206} y={160} from="right" className={styles.ways} /></>,

@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useRef, type RefObject } from "react";
+import { getSocket } from "@/lib/socket";
+import type { Player } from "@/types/socket";
+import { KartEngine, KEYBOARD, type KartEvent } from "@/lib/kart/engine";
+import { makeArt } from "@/lib/kart/render";
+import { sound } from "@/lib/sound/console";
+import { Finish, type Side } from "@/lib/evening";
+import { KART_RACE } from "@/lib/places";
+import s from "./kart.module.css";
+
+/** Sewing takes a moment, so it is done once for as long as this page is open. */
+let art: ReturnType<typeof makeArt> | null = null;
+const SOUNDS = { tick: "tick", go: "go", round: "round", match: "win", pin: "jump", land: "wall", spool: "bump", bump: "bump", out: "crash" } as const satisfies Record<KartEvent["kind"], string>;
+const KEYS: Record<string, "left" | "right" | "brake"> = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "brake", " ": "brake" };
+
+/** Runs the race on the TV. Everything is drawn on one canvas, the names and the room code as well. */
+export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFinish }: {
+  players: RefObject<Map<string, Player>>; away: RefObject<Set<string>>; paused: RefObject<boolean>; roomCode: string;
+  onMenu: () => void; onRest: (resting: boolean) => void; onFinish: (places: Side[]) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const ctx = canvas.current?.getContext("2d", { alpha: false }); if (!ctx) return;
+    const pictures = art ??= makeArt(window.matchMedia("(prefers-reduced-motion: reduce)").matches), game = new KartEngine(), finish = new Finish(), sock = getSocket();
+    for (const p of players.current.values()) game.addPlayer(p);
+    for (const id of away.current) game.setAway(id, true);
+    pictures.use(ctx); pictures.fresh();
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { kartGame: game });
+    let raf = 0, last = 0, acc = 0, told = 0, resting: boolean | null = null, stopped = false, steered = false;
+    const sent = new Map<string, string>(), down = new Set<string>();
+
+    const tell = (ts: number) => {
+      // Said again now and then, for a phone that has just come back.
+      const all = ts - told > 1000; if (all) told = ts;
+      for (const id of players.current.keys()) {
+        if (away.current.has(id)) { sent.delete(id); continue; }
+        const status = game.status(id), line = JSON.stringify(status);
+        if (all || sent.get(id) !== line) { sent.set(id, line); sock.emit("kart_status", status); }
+      }
+    };
+    const frame = (ts: number) => {
+      raf = requestAnimationFrame(frame);
+      const sewn = pictures.work(20); if (sewn < 1) { pictures.waiting(sewn); last = ts; return; }
+      if (paused.current) { stopped = true; last = 0; return; }
+      // A thumb may have come up during the pause; phones say again what they hold.
+      if (stopped) { stopped = false; down.clear(); game.release(); }
+      const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts; acc += dt;
+      while (acc >= 1 / 60 - 1e-4) { game.step(); acc -= 1 / 60; }
+      const events = game.events; game.events = [];
+      for (const e of events) sound.play(SOUNDS[e.kind]);
+      pictures.live(game, events, dt); pictures.paint(game, { code: roomCode, hint: game.phase === "waiting" || (!steered && Boolean(game.seat(KEYBOARD))) });
+      const over = finish.once(KART_RACE, game); if (over) onFinish(over);
+      const rest = game.phase === "over" || game.phase === "waiting"; if (rest !== resting) onRest(resting = rest);
+      tell(ts);
+    };
+    raf = requestAnimationFrame(frame);
+
+    const joined = ({ player }: { player: Player }) => game.addPlayer(player);
+    const left = ({ playerId }: { playerId: string }) => { sent.delete(playerId); game.removePlayer(playerId); };
+    const gone = ({ playerId }: { playerId: string }) => game.setAway(playerId, true), back = ({ playerId }: { playerId: string }) => game.setAway(playerId, false);
+    const steer = ({ playerId, steer: way, brake }: { playerId: string; steer: number; brake: boolean }) => { if (!paused.current && playerId !== KEYBOARD) game.input(playerId, way, brake); };
+    const again = () => { if (!paused.current) game.again(); };
+    const key = (e: KeyboardEvent) => {
+      if (paused.current || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Enter") { if (!e.repeat && e.type === "keydown") game.again(); return; }
+      const what = KEYS[e.key]; if (!what || players.current.size) return;
+      e.preventDefault(); if (e.repeat) return;
+      if (e.type === "keydown") { down.add(what); steered = Boolean(game.seat(KEYBOARD)); } else down.delete(what);
+      if (!game.seat(KEYBOARD)) game.addPlayer({ id: KEYBOARD, name: "You", color: "#F1F5F9" });
+      game.input(KEYBOARD, Number(down.has("right")) - Number(down.has("left")), down.has("brake"));
+    };
+    sock.on("player_joined", joined); sock.on("player_left", left); sock.on("player_away", gone); sock.on("player_back", back); sock.on("player_kart_input", steer); sock.on("player_respawn_request", again);
+    window.addEventListener("keydown", key); window.addEventListener("keyup", key);
+    return () => {
+      cancelAnimationFrame(raf); window.removeEventListener("keydown", key); window.removeEventListener("keyup", key);
+      sock.off("player_joined", joined); sock.off("player_left", left); sock.off("player_away", gone); sock.off("player_back", back); sock.off("player_kart_input", steer); sock.off("player_respawn_request", again);
+    };
+  }, [players, away, paused, roomCode, onRest, onFinish]);
+
+  return <div className={s.tv}><div className={s.picture}>
+    <canvas ref={canvas} width={1920} height={1080} aria-label="Kart race on a patchwork cloth. The names and rounds won are below." />
+    <button className={s.code} onClick={e => { e.currentTarget.blur(); onMenu(); }} aria-label={`Room ${roomCode}. Open the menu`} />
+  </div></div>;
+}

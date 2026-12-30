@@ -46,6 +46,10 @@ export const RULES: Record<string, Rules> = {
     lines: n => ["Eat to grow. The game gets faster.", "Don't hit a wall or a snake.", n > 1 ? "Last one left wins. First to 3." : "One crash ends it. Beat your best."],
     middle: "Swipe anywhere to turn",
   },
+  kart: {
+    lines: () => ["Stay in the picture, or you're out.", "A pin's ball throws you off the road.", "Last one left wins. First to 3."],
+    left: "Hold to steer left", right: "Hold to steer right",
+  },
 };
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */

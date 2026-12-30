@@ -194,7 +194,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -437,6 +437,14 @@ io.on("connection", (socket) => {
   });
 
   // ── CONTROLLER: Pong paddle movement ────────────────────────────────────
+  // ── CONTROLLER: PackDrift: left, straight or right, and the brake ─────────
+  socket.on("kart_input", ({ roomCode, steer, brake }) => {
+    if (![-1, 0, 1].includes(steer) || typeof brake !== "boolean") return;
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_kart_input", { playerId: socket.data.playerId, steer, brake });
+  });
+
   socket.on("pong_move", ({ roomCode, direction }) => {
     if (!roomCode || !["up", "down", "stop"].includes(direction)) return;
     const room = rooms.get(roomCode);
@@ -522,7 +530,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status", "kart_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);

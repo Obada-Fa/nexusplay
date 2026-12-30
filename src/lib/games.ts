@@ -72,4 +72,11 @@ export const GAMES: GameInfo[] = [
     description: "The old one with square blocks, everyone on one board. Alone: beat your best.",
     color: "#2ed573",
   },
+  {
+    id: "kart",
+    name: "PackDrift",
+    icon: "",
+    description: "Household objects race on a patchwork cloth. Fall out of the picture and you're out. First to 3 rounds. The computer fills up to 4.",
+    color: "#c5432e",
+  },
 ];

@@ -1,0 +1,21 @@
+/* PackDrift has a look of its own: a patchwork cloth. Only the menus around it are the console's. */
+.tv { position: absolute; inset: 0; display: grid; place-items: center; background: #d8c9a4; container-type: size; }
+.picture { position: relative; width: min(100cqw, 177.78cqh); aspect-ratio: 16 / 9; }
+.picture canvas { display: block; width: 100%; height: 100%; }
+/* The label with the room code is sewn on the canvas; it opens the menu. */
+.code { position: absolute; left: 84.9%; top: 3.7%; width: 13%; height: 10.4%; padding: 0; border: 0; background: none; cursor: pointer; }
+.code:focus-visible { outline: 6px solid #a4482f; }
+
+.pad, .page { width: 100%; height: 100%; box-sizing: border-box; background: #34444a; color: #f1e6cb; font-weight: 700; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pad { padding: 14px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); overflow: hidden; touch-action: none; overscroll-behavior: none; }
+.halves { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; touch-action: none; }
+/* A patch of the player's wool, sewn on with a running stitch. */
+.patch { display: grid; place-items: center; background: var(--wool); color: #2f3a3c; border-radius: 18px; outline: 4px dashed #2f3a3c; outline-offset: -14px; pointer-events: none; }
+.patch[data-held="true"] { background: #2f3a3c; color: var(--wool); outline-color: var(--wool); }
+.patch svg { width: min(44%, 130px); fill: none; stroke: currentColor; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.halves p { position: absolute; left: 50%; bottom: 18px; margin: 0; padding: 6px 14px; transform: translateX(-50%); background: #f1e6cb; color: #2f3a3c; font-size: 18px; white-space: nowrap; pointer-events: none; }
+.page { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 20px; text-align: center; overflow: auto; font-size: 22px; }
+.page h2 { margin: 0; max-width: 100%; overflow-wrap: anywhere; font-size: 44px; line-height: 1.1; color: var(--wool); }
+.page p { margin: 0; }
+.page button { width: min(100%, 340px); min-height: 76px; margin-top: 10px; border: 0; border-radius: 18px; background: var(--wool); color: #2f3a3c; font: inherit; font-size: 26px; outline: 4px dashed #2f3a3c; outline-offset: -12px; }
+.page button:disabled { opacity: .5; }

@@ -20,6 +20,8 @@ const SYMBOLS: Record<string, ReactNode> = {
   ghost: <><path d="M100 6 L194 84 H176 V190 H24 V84 H6 Z" /><rect x="142" y="14" width="28" height="60" /><path fill={CUT} fillRule="evenodd" d="M60 176 V108 A40 40 0 0 1 140 108 V176 L120 158 L100 176 L80 158 Z M78 106 a9 11 0 1 0 18 0 a9 11 0 1 0 -18 0 M104 106 a9 11 0 1 0 18 0 a9 11 0 1 0 -18 0" /></>,
   // Dot World: a globe on its foot, made of dots
   dots: <>{GLOBE.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="11.5" />)}{line("M58 8 A92 92 0 1 0 186 138", 15)}<path d="M88 160 h26 v24 h28 v14 h-82 v-14 h28 z" /></>,
+  // PackDrift: a bathtub on wheels, with its tap
+  kart: <><path d="M8 84 H192 V100 H184 L170 142 A16 16 0 0 1 155 152 H45 A16 16 0 0 1 30 142 L16 100 H8 Z" />{line("M162 80 V46 H134 V58", 14)}<circle cx="56" cy="164" r="25" /><circle cx="144" cy="164" r="25" /><g fill={CUT}><circle cx="56" cy="164" r="9" /><circle cx="144" cy="164" r="9" /></g></>,
   // Snake, the old one with square blocks
   blocks: <>{blocks([[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3]])}<circle cx="28" cy="172" r="20" /><rect x="111" y="159" width="15" height="15" fill={CUT} /></>,
 };
