@@ -1,3 +1,4 @@
+import { ROULETTE_NAME } from "./roulette/constants.js";
 import type { GameInfo } from "@/types/socket";
 
 // Shelf order; the phone remote shows the same names.
@@ -78,5 +79,12 @@ export const GAMES: GameInfo[] = [
     icon: "",
     description: "Household objects race on a patchwork cloth. Fall out of the picture and you're out. First to 3 rounds. The computer fills up to 4.",
     color: "#c5432e",
+  },
+  {
+    id: "roulette",
+    name: ROULETTE_NAME,
+    icon: "",
+    description: "A casino wheel on the TV, your bets on the phone. Play chips only. 8 rounds, most chips wins.",
+    color: "#b3162b",
   },
 ];

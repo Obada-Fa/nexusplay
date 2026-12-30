@@ -50,6 +50,8 @@ import { WEAPONS } from "@/lib/worms/weapons";
 import { DotsHost } from "@/components/dots/dots-host";
 import { GhostHost } from "@/components/ghost/ghost-host";
 import { KartHost } from "@/components/kart/kart-host";
+import { RouletteHost } from "@/components/roulette-host";
+import { ROULETTE_NAME } from "@/lib/roulette/constants";
 import { BlocksHost, forgetBest } from "@/components/blocks/blocks-host";
 
 // Host keyboard → WormBlitz keyboard team.
@@ -175,6 +177,7 @@ export default function HostPage() {
     getSocket().emit("rules_done", {});
     begin(shown.index);
   }, [begin]);
+  const restartRoulette = useCallback(() => executeRef.current("restart"), []);
   const slitherAgain = useCallback(() => {
     if (!slitherRef.current?.rematch()) return;
     getSocket().emit("game_started", { gameIndex: 0, gameName: "SlitherPlay" });
@@ -215,7 +218,7 @@ export default function HostPage() {
   useEffect(() => {
     if (!room) return;
     const socket = getSocket();
-    let { reclaim } = room, interrupted = "";
+    let { reclaim } = room, interrupted = "", restore = false;
 
     socket.connect();
 
@@ -224,7 +227,7 @@ export default function HostPage() {
     });
 
     socket.on("room_created", ({ galleryIndex: index }) => {
-      reclaim = false; interrupted = "";
+      reclaim = false; interrupted = ""; restore = true;
       saveHostRoom(room);
       eveningRef.current.load(eveningText()); setScore(eveningRef.current.board()); // Another tab may have gone on with it.
       setGalleryIndex(index);
@@ -304,6 +307,8 @@ export default function HostPage() {
     });
 
     socket.on("session_state", (state) => {
+      // Roulette runs on the server, so it goes on after this page was reloaded. Never "game_started" here: that starts over.
+      if (restore) { restore = false; if (state.gameName === ROULETTE_NAME && !activeGameRef.current && !cardRef.current) { activeGameRef.current = "roulette"; setActiveGame("roulette"); } }
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
         pongRef.current?.release();
@@ -775,9 +780,9 @@ export default function HostPage() {
       {activeGame ? (
         <div className="flex-1 relative bg-black" inert={Boolean(session?.paused)}>
           {/* CRT frame */}
-          {!ground && activeGame !== "blocks" && activeGame !== "kart" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
+          {!ground && activeGame !== "blocks" && activeGame !== "kart" && activeGame !== "roulette" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -791,7 +796,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          {!ground && activeGame !== "kart" && <div className="absolute bottom-4 left-6 z-30">
+          {!ground && activeGame !== "kart" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" ? "top-[46%]" : "bottom-4"}`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}

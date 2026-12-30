@@ -50,6 +50,10 @@ const PADS: Record<string, () => React.ReactNode> = {
     {[[96, 128], [130, 128], [164, 128], [164, 94]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="30" height="30" fill="var(--gc)" stroke="#fff" strokeWidth="3" />)}
     <g className={styles.up}><path d={ARROW} transform="translate(179 56)" fill="#fff" /></g>
     <Thumb x={260} y={116} from="right" className={styles.swipe} /></>,
+  // A chip, then the field it goes on.
+  roulette: () => <>{([["#b3162b", 44], ["#15151c", 206]] as const).map(([c, x]) => <rect key={x} x={x} y="26" width="150" height="80" rx="8" fill={c} stroke="#fff" strokeWidth="3" />)}
+    {[84, 200, 316].map((x, i) => <circle key={x} cx={x} cy="152" r="26" fill={["#6d3a9c", "#1f5fae", "#2f7d42"][i]} stroke="#fff" strokeWidth="6" strokeDasharray="10 7" />)}
+    <Thumb x={119} y={82} from="left" className={styles.hold} /></>,
   // Two patches of cloth: hold one to steer that way.
   kart: () => <>{([[34, "M150 104 H72 M100 76 L70 104 L100 132"], [204, "M250 104 H328 M300 76 L330 104 L300 132"]] as const).map(([x, d]) => <g key={x}><rect x={x} y="32" width="162" height="144" rx="12" fill="#c5432e" /><path d={d} fill="none" stroke="#2f3a3c" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" /></g>)}
     <Thumb x={104} y={122} from="left" className={styles.hold} /><Thumb x={296} y={122} from="right" className="" /></>,
