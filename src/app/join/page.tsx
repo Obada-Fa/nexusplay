@@ -22,6 +22,7 @@ import { seatKeys, savedName, saveName, savedRoom, saveRoom } from "@/lib/seat";
 import { NoServer, useUnreachable } from "@/components/no-server";
 import { PhoneAway } from "@/look/phone-away";
 import { PhoneBar } from "@/look/phone-bar";
+import { PhoneInvite } from "@/look/phone-invite";
 import { PhoneJoin } from "@/look/phone-join";
 import { PhoneMenu } from "@/look/phone-menu";
 import { PhonePause } from "@/look/phone-pause";
@@ -264,10 +265,11 @@ function JoinForm() {
     const others = session?.players.filter(p => p.id !== joinedPlayer.id && p.here) ?? [];
     const command = (action: RemoteCommand) => { if (connected && main) getSocket().emit("remote_command", { roomCode: joinedRoom, action }); };
     const turn = (action: VolumeAction) => { if (connected && main) getSocket().emit("sound_turn", { roomCode: joinedRoom, action }); };
+    const invite = (open: boolean) => { if (connected && main) getSocket().emit("invite_show", { roomCode: joinedRoom, open }); };
     const card = session?.rules ? GAMES.find(g => g.name === session.gameName) : undefined;
     const lead = main ? null : session?.controllerName || "The first player";
     return <div className={`np-unit ${look.shell} ${look.unit}`} data-np="phone" style={{ ["--me" as string]: joinedPlayer.color }}>
-      <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onLeave={leave}
+      <PhoneBar me={joinedPlayer} roomCode={joinedRoom} session={session} main={main} away={tvAway} connected={connected} others={others} turn={turn} onMenu={() => command("menu")} onInvite={() => invite(true)} onLeave={leave}
         onGive={id => getSocket().emit("remote_give", { roomCode: joinedRoom, playerId: id })} onEvening={action => getSocket().emit("evening_turn", { roomCode: joinedRoom, action })}>
         {main && !card && session?.gameName === "PongArena" && <LookButton roomCode={joinedRoom} disabled={!connected || session.paused} />}
         {main && towerLobby && !card && session?.gameName === "Tower Tumble" && <TowerStart disabled={!connected || session.paused} onStart={() => getSocket().emit("tower_start", { roomCode: joinedRoom })} />}
@@ -278,7 +280,8 @@ function JoinForm() {
           : session?.gameName === ROULETTE_NAME ? <RoulettePhone key={joinedPlayer.id} player={joinedPlayer} roomCode={joinedRoom} main={main} />
           : <Controller key={`${joinedPlayer.id}:${session?.revision ?? 0}`} player={joinedPlayer} roomCode={joinedRoom} initialGame={session?.gameName ?? initialGame} galleryIndex={session?.galleryIndex ?? 0} lead={lead} interrupted={session?.interrupted ?? ""} />}
       </div>
-      {session?.paused && !tvAway && <PhonePause state={session} game={GAMES.find(g => g.name === session.gameName)} main={main && connected} command={command} turn={turn} />}
+      {session?.paused && !tvAway && <PhonePause state={session} game={GAMES.find(g => g.name === session.gameName)} main={main && connected} command={command} turn={turn} onInvite={() => invite(true)} />}
+      {session?.invite && main && connected && <PhoneInvite roomCode={joinedRoom} onClose={() => invite(false)} />}
       {unreachable && <div className={`${look.look} ${look.over}`}><NoServer seated /></div>}
     </div>;
   }

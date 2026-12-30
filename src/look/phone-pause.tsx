@@ -13,16 +13,16 @@ import { PhoneDock } from "./phone-parts";
 import styles from "./phone.module.css";
 
 /** The game stands still. The main remote swipes through the menu that is on the TV; the others see who has it. */
-export function PhonePause({ state, game, main, command, turn }: { state: SessionState; game?: GameInfo; main: boolean; command: (action: RemoteCommand) => void; turn: (action: VolumeAction) => void }) {
+export function PhonePause({ state, game, main, command, turn, onInvite }: { state: SessionState; game?: GameInfo; main: boolean; onInvite: () => void; command: (action: RemoteCommand) => void; turn: (action: VolumeAction) => void }) {
   return <div className={`np-unit ${styles.look} ${styles.unit} ${styles.pause}`} role="dialog" aria-modal="true" aria-label="Game paused">
     {/* A fresh one for every question, so it always starts on "Cancel". */}
-    {main ? <Menu key={state.confirm ?? "menu"} state={state} game={game} command={command} turn={turn} />
+    {main ? <Menu key={state.confirm ?? "menu"} state={state} game={game} command={command} turn={turn} onInvite={onInvite} />
       : <div className={styles.page}><Paused game={game} /><div className={styles.side}><h2>{state.controllerName || "The TV"} has the remote.</h2></div></div>}
   </div>;
 }
 const Paused = ({ game }: { game?: GameInfo }) => <PhoneDock small label="Paused">{game && <span style={{ width: "64%", color: "var(--np-paper)", ["--cut" as string]: "var(--np-ink)" }}><GameSymbol id={game.id} name={game.name} /></span>}</PhoneDock>;
 
-function Menu({ state, game, command, turn }: { state: SessionState; game?: GameInfo; command: (action: RemoteCommand) => void; turn: (action: VolumeAction) => void }) {
+function Menu({ state, game, command, turn, onInvite }: { onInvite: () => void; state: SessionState; game?: GameInfo; command: (action: RemoteCommand) => void; turn: (action: VolumeAction) => void }) {
   const [choice, setChoice] = useState<Choice>("cancel"), asked = question(state.confirm), { sound } = state;
   const entry = (text: string, on: boolean) => <li key={text} data-on={on} aria-current={on || undefined}>{text}</li>;
   return <>
@@ -42,6 +42,7 @@ function Menu({ state, game, command, turn }: { state: SessionState; game?: Game
     {!asked && <div className={styles.foot}>
       <span><Speaker off={sound.muted || sound.blocked} /><VolumeBars {...sound} className={styles.bars} /></span>
       <button className={styles.button} onClick={() => turn("mute")}>{sound.muted ? "Sound on" : "Mute"}</button>
+      <button className={`${styles.button} ${styles.wide}`} onClick={onInvite}>Show the QR code</button>
     </div>}
   </>;
 }

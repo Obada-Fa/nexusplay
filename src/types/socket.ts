@@ -31,6 +31,8 @@ export interface SessionState {
   sound: { volume: number; muted: boolean; blocked: boolean };
   /** Score of the evening on the shared screen: games that gave points, and whether it is shown. */
   evening: { games: number; hidden: boolean };
+  /** The QR code fills the shared screen, because the main remote asked for it. */
+  invite: boolean;
   players: { id: string; name: string; color: string; here: boolean }[];
 }
 
@@ -59,6 +61,8 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
   evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" }) => void;
+  /** Main remote or the shared screen: the QR code large on the shared screen, between games or while one is paused. */
+  invite_show: (payload: { roomCode: string; open: boolean }) => void;
   host_evening: (payload: { games: number; hidden: boolean }) => void;
   /** Main remote: start now. `rules_done`: the shared screen took the card away. */
   rules_skip: (payload: { roomCode: string }) => void;

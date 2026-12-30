@@ -13,11 +13,14 @@ import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
 import { RulesSeen } from "@/lib/rules";
 import { groundOf, PAPER, TAB } from "@/look/grounds";
-import { TvBar } from "@/look/tv-bar";
+import { BAR, TvBar } from "@/look/tv-bar";
 import { TvCorner } from "@/look/tv-corner";
+import { TvInvite } from "@/look/tv-invite";
+import { CornerQr } from "@/look/tv-parts";
 import { TvMoved, TvPause } from "@/look/tv-pause";
 import { TvRules } from "@/look/tv-rules";
 import { TvHome } from "@/look/tv-home";
+import look from "@/look/tv.module.css";
 import { turn as around } from "@/look/shelf";
 import type { Happening } from "@/look/status";
 import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
@@ -715,6 +718,7 @@ export default function HostPage() {
   useEffect(() => status === "ready" ? keepAwake() : undefined, [status]);
 
   const handleGalleryBack = () => command("menu");
+  const closeInvite = useCallback(() => { getSocket().emit("invite_show", { roomCode, open: false }); }, [roomCode]);
 
   useEffect(() => {
     executeRef.current = action => {
@@ -740,6 +744,7 @@ export default function HostPage() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (session?.invite) { if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); if (!e.repeat) closeInvite(); } return; }
       if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
@@ -749,7 +754,7 @@ export default function HostPage() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, card, session, roomCode, turnSound]);
+  }, [activeGame, card, session, roomCode, turnSound, closeInvite]);
 
   const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
@@ -758,7 +763,7 @@ export default function HostPage() {
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
-  const home = activeGame === null && card === null, join = useJoinLink(roomCode, inviting || home);
+  const home = activeGame === null && card === null, invite = Boolean(session?.invite) && link === "ok", join = useJoinLink(roomCode, inviting || home || invite);
   const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
   // PackDrift fills the screen and has the room code on its cloth: the bar comes only when it has something to say.
@@ -767,14 +772,16 @@ export default function HostPage() {
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden" style={ground ? { ["--np-ground" as string]: ground, ...(ground === TAB && { ["--np-tab" as string]: PAPER }) } : undefined}>
-      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : 53 * hudZoom} />}
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : BAR * hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
+      {invite && <TvInvite link={join.link} roomCode={roomCode} onClose={closeInvite} />}
       {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
-      <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
+      <TvHome shown={home} keys={link !== "moved" && !invite} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
-      {!home && !ground && !bare && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && !ground && !bare && <TvBar roomCode={roomCode} link={join.link} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      {bare && <CornerQr link={join.link} roomCode={roomCode} className={look.sewn} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (

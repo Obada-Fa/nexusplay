@@ -86,7 +86,9 @@ const io = new Server(httpServer, {
 function session(room) {
   const controller = mainRemote(room);
   const players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: Boolean(room.seats.get(id).socketId) }));
-  return { ...room.session, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
+  // Whoever asked for the large QR code still has the remote, and no game is being played.
+  const invite = Boolean(room.inviting) && room.inviting === controller?.id && (!room.currentGame || room.session.paused);
+  return { ...room.session, invite, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
 function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); syncRoulette(io, room); }
 function controls(room, socket) { return room?.hostSocketId && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
@@ -224,6 +226,7 @@ io.on("connection", (socket) => {
       hostKey: isKey(hostKey) ? hostKey : null,
       hostTimer: null,
       leadId: null,
+      inviting: null, // the player who asked for the large QR code
       players: new Map(),
       seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
       past: new Map(), // playerKey → player whose seat ran out or who left
@@ -356,6 +359,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || !room.currentGame) return;
     const s = room.session;
+    room.inviting = null;
     if (action === "menu") { s.paused = true; s.confirm = null; s.menuIndex = 0; }
     else if (!s.paused) return;
     else if (action === "cancel") s.confirm = null;
@@ -371,6 +375,14 @@ io.on("connection", (socket) => {
       }
     }
     broadcast(room);
+  });
+
+  // ── MAIN REMOTE: the QR code large on the shared screen; both can put it away ──
+  socket.on("invite_show", ({ roomCode, open }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || typeof open !== "boolean") return;
+    if (open && (socket.id === room.hostSocketId || (room.currentGame && !room.session.paused))) return;
+    room.inviting = open ? socket.data.playerId : null; broadcast(room);
   });
 
   // ── MAIN REMOTE: volume and the rules card; the shared screen decides and reports back ──
@@ -410,7 +422,7 @@ io.on("connection", (socket) => {
   socket.on("remote_give", ({ roomCode, playerId }) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || typeof playerId !== "string" || !room.seats.get(playerId)?.socketId) return;
-    room.leadId = playerId;
+    room.leadId = playerId; room.inviting = null;
     broadcast(room);
   });
 
@@ -504,7 +516,7 @@ io.on("connection", (socket) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
-    room.currentGame = { gameIndex, gameName };
+    room.currentGame = { gameIndex, gameName }; room.inviting = null;
     if (gameName !== "ArrowJam") songs.dropRoom(room, "closed");
     room.session.interrupted = "";
     room.session.rules = rules === true;
@@ -520,7 +532,7 @@ io.on("connection", (socket) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
-    room.currentGame = null;
+    room.currentGame = null; room.inviting = null;
     stopRoulette(room);
     songs.dropRoom(room, "closed");
     room.session.rules = false;

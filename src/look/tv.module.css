@@ -61,8 +61,8 @@
 .panel .bars { height: calc(110 * var(--np-u)); gap: calc(14 * var(--np-u)); }
 .panel .bars i { width: calc(24 * var(--np-u)); }
 
-/* Above a game or its rules. 53 px, times the zoom: the games take what is left, so another height changes their shape. */
-.bar { --np-u: calc(53px / 76); flex: none; box-sizing: content-box; height: 52px; border-bottom: 1px solid var(--np-ink); padding: 0 calc(40 * var(--np-u)); display: flex; align-items: center; gap: calc(28 * var(--np-u)); background: var(--np-ink); color: var(--np-paper); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1; white-space: nowrap; }
+/* Above a game or its rules. 72 px (BAR in tv-bar.tsx), times the zoom: as high as the QR code in it needs to be. The games take what is left. */
+.bar { --np-u: calc(53px / 76); flex: none; box-sizing: content-box; height: 71px; border-bottom: 1px solid var(--np-ink); padding: 0 calc(40 * var(--np-u)); display: flex; align-items: center; gap: calc(28 * var(--np-u)); background: var(--np-ink); color: var(--np-paper); font-family: var(--np-font); font-weight: 800; font-size: var(--np-text); line-height: 1; white-space: nowrap; }
 .mark { width: calc(84 * var(--np-u)); height: auto; }
 .bar [role="status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--np-tab); }
 .sound { display: flex; align-items: center; gap: calc(12 * var(--np-u)); transition: color var(--np-move); }
@@ -70,7 +70,7 @@
 .sound button { min-width: calc(44 * var(--np-u)); font: inherit; line-height: 1; color: inherit; cursor: pointer; }
 
 /* Rules and pause: what the bar above leaves of the screen, which is a little less than the 1080 units of the other views. */
-.under { --np-u: min(100vw / 1920, (100vh - 40px) / 1080); }
+.under { --np-u: min(100vw / 1920, (100vh - 58px) / 1080); }
 .over { position: fixed; inset: var(--bar, 0) 0 0; z-index: 100; }
 .over .title { top: calc(80 * var(--np-u)); } .over.under .title { top: calc(50 * var(--np-u)); }
 .symbol { width: 62%; color: var(--np-paper); --cut: var(--np-ink); }
@@ -96,3 +96,19 @@
 .corner[data-narrow="true"] .say > span { max-width: calc(620 * var(--np-u)); white-space: normal; }
 .turn { display: flex; align-items: center; gap: calc(20 * var(--np-u)); height: calc(72 * var(--np-u)); }
 .turn > button { min-width: calc(56 * var(--np-u)); }
+
+/* The QR code during a game: inside the bar, or in the free strip above a game without one. */
+.tag { flex: none; position: relative; z-index: 101; align-self: flex-start; box-sizing: border-box; width: calc(100 * var(--np-u)); height: calc(100 * var(--np-u)); background: var(--np-paper); }
+.bar .tag { align-self: center; width: 65px; height: 65px; margin-right: calc(-32 * var(--np-u)); }
+.corner .tag { margin: calc(-6 * var(--np-u)) calc(-38 * var(--np-u)) 0 calc(-12 * var(--np-u)); outline: calc(4 * var(--np-u)) solid var(--np-ink); }
+.corner[data-low="true"] .tag { width: calc(92 * var(--np-u)); height: calc(92 * var(--np-u)); } /* as high as the label beside it */
+/* PackDrift has no bar: left of the label with the room code. */
+.tag.sewn { position: fixed; right: calc(50vw - 660 * var(--np-u)); top: calc(50vh - 496 * var(--np-u)); width: calc(108 * var(--np-u)); height: calc(108 * var(--np-u)); }
+
+/* The QR code as large as the screen */
+.invite { z-index: 110; display: flex; align-items: center; justify-content: center; gap: calc(70 * var(--np-u)); }
+.invite .qr { flex: none; outline: var(--np-outline) solid var(--np-ink); }
+.invite > div { width: calc(700 * var(--np-u)); display: grid; gap: calc(34 * var(--np-u)); }
+.invite h2 { margin: 0; font-size: calc(110 * var(--np-u)); font-weight: 800; line-height: 1; }
+.invite p { margin: 0; overflow-wrap: anywhere; }
+.invite b { font-size: calc(190 * var(--np-u)); line-height: 1; letter-spacing: .04em; }

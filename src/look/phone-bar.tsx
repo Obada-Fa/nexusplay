@@ -14,9 +14,9 @@ type Open = "" | "menu" | "sound" | "pass" | "scores" | "new";
  * Above everything on a phone that has joined, with the panels that belong to it. `main`: this phone has the remote.
  * In a game it is dark and as high as ever; `children` is what the game itself puts there.
  */
-export function PhoneBar({ me, roomCode, session, main, away, connected, others, turn, onMenu, onGive, onEvening, onLeave, children }: {
+export function PhoneBar({ me, roomCode, session, main, away, connected, others, turn, onMenu, onInvite, onGive, onEvening, onLeave, children }: {
   me: Person; roomCode: string; session: SessionState | null; main: boolean; away: boolean; connected: boolean; others: Person[];
-  turn: (action: VolumeAction) => void; onMenu: () => void; onGive: (id: string) => void; onEvening: (action: "new" | "hide" | "show") => void; onLeave: () => void; children?: ReactNode;
+  turn: (action: VolumeAction) => void; onMenu: () => void; onInvite: () => void; onGive: (id: string) => void; onEvening: (action: "new" | "hide" | "show") => void; onLeave: () => void; children?: ReactNode;
 }) {
   const inGame = !away && Boolean(session?.gameName);
   const [open, setOpen] = useState<Open>(""), [was, setWas] = useState(inGame);
@@ -32,6 +32,7 @@ export function PhoneBar({ me, roomCode, session, main, away, connected, others,
     </header>
     {shown === "menu" && <Sheet title={`Room ${roomCode}`} onClose={close}>
       <p className={styles.who} style={{ justifyContent: "start" }}><Dot color={me.color} />{me.name}</p>
+      <button className={styles.button} onClick={() => { onInvite(); close(); }}>Show the QR code</button>
       <button className={styles.button} onClick={() => setOpen("scores")}>Scores</button>
       {others.length > 0 && <button className={styles.button} onClick={() => setOpen("pass")}>Pass the remote</button>}
       <button className={styles.button} onClick={onLeave}>Leave</button>
