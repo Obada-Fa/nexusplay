@@ -1,6 +1,6 @@
 // How everything in PackDrift is sewn: flat shapes from simple solid parts, filled with laid stitches.
 // Drawing only, for a browser. Parts are convex; the outline of each is the hull of its projected points.
-import { WOOL } from "./colours.ts";
+import { bodyOf, WOOL } from "./colours.ts";
 let depth=()=>0, proj=P=>[P[0],P[1],1];
 /** Which way the needle looks: a point in kart units to [x, y, pixels per unit], and how far away it is. */
 export const look=(project,far)=>{proj=project;depth=far};
@@ -47,23 +47,23 @@ const bbox=q=>q.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(
 // What of polygon a lies inside the convex polygon b
 function cut(a,b){const area=b.reduce((t,p,i)=>{const n=b[(i+1)%b.length];return t+p[0]*n[1]-n[0]*p[1]},0),sg=Math.sign(area);let o=a;for(let i=0;i<b.length;i++){const p=b[i],n=b[(i+1)%b.length],side=v=>sg*((n[0]-p[0])*(v[1]-p[1])-(n[1]-p[1])*(v[0]-p[0])),q=[];for(let j=0;j<o.length;j++){const u=o[j],v=o[(j+1)%o.length],a1=side(u),a2=side(v);if(a1>=0)q.push(u);if((a1>=0)!==(a2>=0)){const t=a1/(a1-a2);q.push([u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t])}}o=q;if(!o.length)break}return o}
 const steering=(y,z,sleeve,ring,reach=.5)=>[line([[-.27,y,z-.1],[-.2,y+reach,z-.16]],.13,sleeve,.05),line([[.27,y,z-.1],[.2,y+reach,z-.16]],.13,sleeve,.05),line(ell(.23,.07,0,y+reach+.03,18).map((p,i)=>[p[0],p[1],z-.12+.16*Math.sin(i/18*6.283)]),.06,ring,-.05)];
-// Eight objects. One colour each, one joke each. st: the look (people, wheels, tones).
+// Eight objects. One joke each, in the colour such a thing has. st.paint: whose colour the player wears, on the driver, on a part or, where such things come in any colour, on all of it. st: the look (people, wheels, tones).
 function wheels(st,w,f,b,r=.24,odd=0){const t=.2;return[wheel(-w,f,r,t,st.tyre,st.hub,odd||st.steer),wheel(w,f,r,t,st.tyre,st.hub,st.steer),wheel(-w,b,r,t,st.tyre,st.hub),wheel(w,b,r,t,st.tyre,st.hub)]}
 // y: seat, z: height of the shoulders
 function driver(st,id,y,z,o={}){return st.person(id,y,z,o)}
 const shiftX=(p,d)=>{const q={...p};for(const n of['a','b','pts','in','out'])if(p[n])q[n]=p[n].map(v=>[v[0]+d,v[1],v[2]]);if(p.p)q.p=[p.p[0]+d,p.p[1],p.p[2]];return q};
 const K={
- bath(st){const c=WOOL.bath,d=st.dark(c),rim=rr(1.42,2.4,.66),inn=rr(1.14,2.1,.54);
+ bath(st){const paint=st.paint??'bath',own=WOOL[paint],c=bodyOf('bath',paint),d=st.dark(c),rim=rr(1.42,2.4,.66),inn=rr(1.14,2.1,.54);
   // The water arrives at the outside of the bend a moment after the tub does.
-  const w=(x,y)=>.66-x*.30;return[...wheels(st,.62,.72,-.72),loft(rr(.86,1.7,.4),.2,rim,.9,c,d),flat(at(inn,.9),st.deep(c),.02),{...flat(at(rr(1.12,2.08,.53),w),st.water,.45),clip:1,in:at(inn,.9)},
+  const w=(x,y)=>.66-x*.30;return[...wheels(st,.62,.72,-.72),loft(rr(.86,1.7,.4),.2,rim,.9,own,d),flat(at(inn,.9),st.deep(c),.02),{...flat(at(rr(1.12,2.08,.53),w),st.water,.45),clip:1,in:at(inn,.9)},
    line([[0,1.12,.9],[0,1.12,1.22],[0,.86,1.22]],.1,st.metal,.5),...driver(st,'bath',-.3,1.04,{bare:1}).map(p=>({...p,bias:p.bias+.5}))]},
  // Always already turning. Unripe at both ends.
- banana(st){const c=WOOL.banana,d=mix(c,st.dark(c),.62),gr=st.unripe,R=1.12,A=1.36;
+ banana(st){const paint=st.paint??'banana',own=WOOL[paint],c=bodyOf('banana',paint),d=mix(c,st.dark(c),.62),gr=st.unripe,R=1.12,A=1.36;
   const rib=(a0,a1,r,z,dx=0)=>{const L=[],Q=[];for(let i=0;i<=26;i++){const t=a0+(a1-a0)*i/26,w=r*Math.pow(Math.max(.02,1-Math.pow(Math.abs(t)/(A*1.06),3.2)),.6),x=R*(1-Math.cos(t))-.14+dx,y=R*Math.sin(t)*1.12;const n=[-Math.cos(t),Math.sin(t)],up=z+.3*Math.pow(Math.abs(t)/A,2);L.push([x+n[0]*w,y+n[1]*w,up]);Q.push([x-n[0]*w,y-n[1]*w,up])}return[...L,...Q.reverse()]};
   const f=(p,col,kind,b)=>({...flat(p,col,b),kind}),tip=(s)=>{const t=s*A;return[R*(1-Math.cos(t))-.14,R*Math.sin(t)*1.12,.98]};
   return[...wheels(st,.5,.55,-.55),f(rib(-A,A,.38,.4),d,'side',-.2),f(rib(-A,A,.42,.58),d,'side',-.1),f(rib(-A,A,.31,.76,-.06),c,'top',.1),f(rib(A*.72,A,.31,.765,-.06),gr,'tip',.2),f(rib(-A,-A*.72,.31,.765,-.06),gr,'tip',.2),
-   line([[tip(1)[0]-.05,tip(1)[1]-.05,1.08],[tip(1)[0]+.2,tip(1)[1]+.06,1.2]],.15,mix(gr,'#2b2a18',.35),.3),flat(at(ell(.27,.36,-.17,-.12),.8),st.deep(c),.3),...driver(st,'banana',-.12,1.0).map(p=>shiftX(p,-.16))]},
- shoe(st){const c=WOOL.shoe,d=st.dark(c);
+   line([[tip(1)[0]-.05,tip(1)[1]-.05,1.08],[tip(1)[0]+.2,tip(1)[1]+.06,1.2]],.15,mix(gr,'#2b2a18',.35),.3),flat(at(ell(.27,.36,-.17,-.12),.8),st.deep(c),.3),...(paint==='banana'?[]:[flat(at(ell(.2,.15,.02,.74,18),.79),own,.4)]),...driver(st,'banana',-.12,1.0).map(p=>shiftX(p,-.16))]},
+ shoe(st){const paint=st.paint??'shoe',own=WOOL[paint],c=bodyOf('shoe',paint),d=st.dark(c);
   const foot=(g,s=1)=>{const o=[];const P=[[0,1.28],[.34,1.2],[.56,.92],[.58,.5],[.46,.05],[.42,-.5],[.42,-.86],[.28,-1.12],[0,-1.18]];const m=[...P,...P.slice(1,-1).reverse().map(p=>[-p[0]*.92,p[1]])];const n=m.length;
    for(let i=0;i<n;i++)for(let j=0;j<6;j++){const t=j/6,a=m[(i+n-1)%n],b=m[i],e=m[(i+1)%n],f=m[(i+2)%n],q=k=>.5*(2*b[k]+(e[k]-a[k])*t+(2*a[k]-5*b[k]+4*e[k]-f[k])*t*t+(3*b[k]-a[k]-3*e[k]+f[k])*t*t*t);o.push([q(0)*s+Math.sign(q(0))*g,q(1)*s+g*Math.sign(q(1))*.6])}return o};
   return[...wheels(st,.5,.62,-.7),loft(foot(.07),.18,foot(.07),.36,st.pale,st.paleD),
@@ -71,28 +71,28 @@ const K={
    loft(rr(.92,1.35,.34,0,-.42),.5,rr(.82,1.12,.36,0,-.46),1.06,c,d,.2),flat(at(rr(.62,.9,.29,0,-.48),1.06),st.deep(c),.3),
    ...[0,1,2].map(i=>line([[-.24,.3+i*.2,.9-i*.13],[.24,.3+i*.2,.9-i*.13]],.075,st.pale,.6)),
    line([[.24,.3,.9],[.6,.1,.62],[.72,-.5,.08],[.66,-1.1,.02],[.86,-1.6,.02],[.74,-2.05,.02]],.07,st.pale,.1),...driver(st,'shoe',-.46,1.12)]},
- duck(st){const c=WOOL.duck,d=st.dark(c);return[...wheels(st,.62,.5,-.55),loft(ell(.5,.8),.2,ell(.78,1.08),.62,null,d),loft(ell(.78,1.08),.6,ell(.62,.84,0,.02),.92,c,mix(c,d,.35),.02),
+ duck(st){const paint=st.paint??'duck',own=WOOL[paint],c=bodyOf('duck',paint),d=st.dark(c);return[...wheels(st,.62,.5,-.55),loft(ell(.5,.8),.2,ell(.78,1.08),.62,null,d),loft(ell(.78,1.08),.6,ell(.62,.84,0,.02),.92,c,mix(c,d,.35),.02),
    solid([[-.3,-.86,.62],[.3,-.86,.62],[-.2,-.7,.9],[.2,-.7,.9],[-.06,-1.42,1.14],[.06,-1.42,1.14]],c,.3),
    flat(at(ell(.36,.42,0,-.2),.92),st.deep(c),.1),
    solid([...at(ell(.24,.1,0,1.36),1.24),...at(ell(.2,.1,0,1.0),1.24)],st.beak,-.2),ball(0,.78,1.34,.46,c,.1),...driver(st,'duck',-.24,1.0)]},
- toaster(st){const c=WOOL.toaster,d=st.dark(c);const slice=(y,z)=>{const o=[];for(const[x,h]of[[-.36,0],[-.36,.3],[-.44,.42],[-.4,.58],[-.24,.64],[0,.6],[.24,.64],[.4,.58],[.44,.42],[.36,.3],[.36,0]])o.push([x,y,z+h]);return o};
-  return[...wheels(st,.62,.46,-.46),loft(rr(1.3,1.5,.3),.22,rr(1.22,1.4,.3),1.02,c,d),flat(at(rr(.98,.22,.08,0,.36),1.02),st.deep(c),.1),flat(at(rr(.98,.4,.12,0,-.3),1.02),st.deep(c),.1),
+ toaster(st){const paint=st.paint??'toaster',own=WOOL[paint],c=bodyOf('toaster',paint),d=st.dark(c);const slice=(y,z)=>{const o=[];for(const[x,h]of[[-.36,0],[-.36,.3],[-.44,.42],[-.4,.58],[-.24,.64],[0,.6],[.24,.64],[.4,.58],[.44,.42],[.36,.3],[.36,0]])o.push([x,y,z+h]);return o};
+  return[...wheels(st,.62,.46,-.46),loft(rr(1.3,1.5,.3),.22,rr(1.27,1.46,.3),.48,null,d,-.02),loft(rr(1.27,1.46,.3),.48,rr(1.245,1.43,.3),.74,null,own,-.01),loft(rr(1.245,1.43,.3),.74,rr(1.22,1.4,.3),1.02,c,d),flat(at(rr(.98,.22,.08,0,.36),1.02),st.deep(c),.1),flat(at(rr(.98,.4,.12,0,-.3),1.02),st.deep(c),.1),
    {...solid(slice(.42,1.0),st.crust,.12)},{...flat(slice(.35,1.0).map(p=>[p[0]*.8,p[1],1+(p[2]-1)*.86]),st.toast,.3)},
    ...driver(st,'toaster',-.3,1.16)]},
- trolley(st){const c=WOOL.trolley,d=st.dark(c),b=rr(.86,1.5,.1,0,.05),t=rr(1.3,2.0,.12);const B=at(b,.48),T=at(t,1.06),n=t.length,wires=[];
+ trolley(st){const paint=st.paint??'trolley',own=WOOL[paint],c=bodyOf('trolley',paint),d=st.dark(c),b=rr(.86,1.5,.1,0,.05),t=rr(1.3,2.0,.12);const B=at(b,.48),T=at(t,1.06),n=t.length,wires=[];
   // Bars on the back and the two sides, two rings
   const P=(u,z)=>{const f=(z-.48)/.58,i=u%n;return[b[i][0]+(t[i][0]-b[i][0])*f,b[i][1]+(t[i][1]-b[i][1])*f,z]};
   const side=(x0,y0,x1,y1,X0,Y0,X1,Y1,m,bias)=>{for(let i=0;i<=m;i++){const f=i/m;wires.push(line([[x0+(x1-x0)*f,y0+(y1-y0)*f,.48],[X0+(X1-X0)*f,Y0+(Y1-Y0)*f,1.06]],.055,c,bias))}wires.push(line([[(x0+X0)/2,(y0+Y0)/2,.77],[(x1+X1)/2,(y1+Y1)/2,.77]],.055,c,bias))};
   side(-.41,-.68,.41,-.68,-.62,-.98,.62,-.98,4,.95);side(-.41,-.68,-.41,.78,-.62,-.98,-.62,.98,4,.5);side(.41,-.68,.41,.78,.62,-.98,.62,.98,4,.5);side(-.41,.78,.41,.78,-.62,.98,.62,.98,3,.5);
   return[...wheels(st,.46,.66,-.56,.19,1.15),line([[-.42,-.56,.2],[-.42,.7,.36],[-.42,.7,.48]],.07,c,.2),line([[.42,-.56,.2],[.42,.7,.36],[.42,.7,.48]],.07,c,.2),
-   loft(b,.48,t,1.06,st.deep(c),d),{t:'line',pts:[...T,T[0]],w:.12,c,bias:.75,cap:'round'},...wires,
-   line([[-.6,-.98,1.06],[-.6,-1.22,1.3]],.09,c,1),line([[.6,-.98,1.06],[.6,-1.22,1.3]],.09,c,1),line([[-.68,-1.22,1.3],[.68,-1.22,1.3]],.17,c,1.2),...driver(st,'trolley',-.05,1.12)]},
- toilet(st){const c=WOOL.toilet,d=st.dark(c),l=st.lite(c);const tail=[];for(let i=0;i<=13;i++)tail.push([.78+.1*Math.sin(i*.75),-.55-i*.12,.02]);
-  return[...wheels(st,.5,.5,-.5),loft(rr(.6,1.2,.28,0,.1),.2,ell(.6,.78,0,.36),.72,null,d),loft(ell(.62,.8,0,.36),.72,ell(.62,.8,0,.36),.82,c,d,.05),flat(at(ell(.4,.54,0,.4),.82),st.deep(c),.1),
-   loft(rr(1.12,.4,.1,0,-.62),.5,rr(1.16,.42,.1,0,-.62),1.3,c,d,.5),loft(rr(1.28,.52,.1,0,-.62),1.3,rr(1.28,.52,.1,0,-.62),1.42,l,c,.7),loft(ell(.1,.1,0,-.62,16),1.42,ell(.1,.1,0,-.62,16),1.48,st.metal,st.metal,.8),
+   loft(b,.48,t,1.06,st.deep(c),d),{t:'line',pts:[...T,T[0]],w:.12,c:own,bias:.75,cap:'round'},...wires,
+   line([[-.6,-.98,1.06],[-.6,-1.22,1.3]],.09,c,1),line([[.6,-.98,1.06],[.6,-1.22,1.3]],.09,c,1),line([[-.68,-1.22,1.3],[.68,-1.22,1.3]],.17,own,1.2),...driver(st,'trolley',-.05,1.12)]},
+ toilet(st){const paint=st.paint??'toilet',own=WOOL[paint],c=bodyOf('toilet',paint),d=mix(c,'#2b2430',.24);const tail=[];for(let i=0;i<=13;i++)tail.push([.78+.1*Math.sin(i*.75),-.55-i*.12,.02]);
+  return[...wheels(st,.5,.5,-.5),loft(rr(.6,1.2,.28,0,.1),.2,ell(.6,.78,0,.36),.72,null,d),loft(ell(.62,.8,0,.36),.72,ell(.62,.8,0,.36),.82,own,st.dark(own),.05),flat(at(ell(.4,.54,0,.4),.82),st.deep(c),.1),
+   loft(rr(1.12,.4,.1,0,-.62),.5,rr(1.16,.42,.1,0,-.62),1.3,c,d,.5),loft(rr(1.28,.52,.1,0,-.62),1.3,rr(1.28,.52,.1,0,-.62),1.42,own,st.dark(own),.7),loft(ell(.1,.1,0,-.62,16),1.42,ell(.1,.1,0,-.62,16),1.48,st.metal,st.metal,.8),
    {...line([[.78,-.42,.62],...tail],.24,st.pale,-.5,'butt'),noshadow:1},{...solid([[.62,-.62,.62],[.62,-.22,.62],[.62,-.42,.82],[.62,-.42,.42],[.92,-.62,.62],[.92,-.22,.62],[.92,-.42,.82],[.92,-.42,.42],[.62,-.56,.76],[.92,-.56,.76],[.62,-.28,.76],[.92,-.28,.76],[.62,-.56,.48],[.92,-.56,.48]],st.pale,.8)},
    ...driver(st,'toilet',-.06,1.16)]},
- snail(st){const c=WOOL.snail,d=st.dark(c),l=st.lite(c),body=st.slug;const sp=[];for(let i=0;i<=64;i++){const t=i/64,a=-2.2+t*2*Math.PI*1.55,r=.42+t*.42;sp.push([r*Math.cos(a),-.2+r*Math.sin(a),1.12-t*t*.34])}
+ snail(st){const paint=st.paint??'snail',own=WOOL[paint],c=bodyOf('snail',paint),d=st.dark(c),l=st.lite(c),body=st.slug;const sp=[];for(let i=0;i<=64;i++){const t=i/64,a=-2.2+t*2*Math.PI*1.55,r=.42+t*.42;sp.push([r*Math.cos(a),-.2+r*Math.sin(a),1.12-t*t*.34])}
   const foot=[];for(const[x,y]of[[0,1.5],[.2,1.44],[.3,1.2],[.36,.7],[.42,0],[.34,-.8],[.16,-1.35],[0,-1.62]])foot.push([x,y]);const f=[...foot,...foot.slice(1,-1).reverse().map(p=>[-p[0],p[1]])];
   return[...wheels(st,.56,.62,-.62),loft(f,.2,f.map(p=>[p[0]*.86,p[1]*.96]),.44,body,st.slugD),line([[-.12,1.3,.44],[-.24,1.5,1.02]],.085,body,.1),line([[.12,1.3,.44],[.24,1.5,1.02]],.085,body,.1),ball(-.24,1.5,1.04,.085,body,.1),ball(.24,1.5,1.04,.085,body,.1),
    loft(ell(.84,.84,0,-.2),.4,ell(.92,.92,0,-.2),.7,null,d,.1),loft(ell(.92,.92,0,-.2),.7,ell(.62,.62,0,-.2),1.12,c,c,.2),line(sp,.085,st.deep(c),.45),flat(at(ell(.34,.34,0,-.2),1.13),st.deep(c),.5),...driver(st,'snail',-.2,1.2)]}
@@ -114,10 +114,10 @@ const wool={rust:'#a4482f',teal:'#4f7f7a',ochre:'#c69a45',dark:'#2f3a3c'};
    if(big&&(s.k==='top'||s.k==='side'))stem(gg,s.q,mix(s.c,'#1d1a22',.42),3.6,9,true)}}
  const hair={bath:'#a4482f',banana:'#8d9a8e',shoe:'#2f3a3c',duck:'#4f7f7a',toaster:'#2f3a3c',trolley:'#a4482f',toilet:'#8a5a2e',snail:'#c69a45'},sk='#e6c9a4';
  const st={dark:c=>mix(c,'#2b2430',.38),lite:c=>mix(c,'#fff6e0',.25),deep:c=>mix(c,'#1d1a22',.68),pale:'#efe3c6',paleD:'#b7a581',tyre:'#8a6a42',tyreLine:'#8a6a42',hub:null,steer:.3,metal:'#c69a45',water:'#7fa8a4',shade:'#e4d3a0',shadeTop:'#f4e8c4',beak:'#f0dba0',unripe:'#93a545',toast:'#d3a562',crust:'#8a5a2e',slug:'#cdb98c',slugD:'#8f7d56',
-  person(id,y,z,o){const h=hair[id],tun=o.bare?sk:({shoe:wool.rust,banana:wool.teal,duck:wool.rust,toaster:wool.ochre,trolley:wool.teal,toilet:wool.teal,snail:wool.rust})[id],head=z+.44;
+  person(id,y,z,o){const h=hair[id],paint=this.paint??id,tun=o.bare?sk:id==='toaster'||id==='toilet'?WOOL[paint]:id==='banana'||id==='trolley'?paint===id?wool.teal:WOOL[paint]:['trolley','duck','toilet'].includes(paint)&&paint!==id?wool.teal:wool.rust,head=z+.44;
    return[loft(ell(.29,.18,0,y),z-.55,ell(.36,.2,0,y),z,null,mix(tun,'#2b2430',.25),.3),loft(ell(.36,.2,0,y),z,ell(.15,.12,0,y),z+.16,tun,tun,.35),...steering(y,z,tun,'#8a6a42').map(q=>({...q,bias:q.bias+.3})),ball(-.27,y+.03,head,.08,sk,.5),ball(.27,y+.03,head,.08,sk,.5),ball(0,y,head,.29,sk,.55),{...solid([...at(ell(.285,.2,0,y+.1),head+.1),...at(ell(.25,.17,0,y+.08),head+.24),...at(ell(.12,.1,0,y+.05),head+.33)],h,.9)}]}};
 
 /** Can this be sewn? Accents are left off; other scripts keep their own letters. */
 export const plain=t=>t.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase();
 export const sewable=t=>[...t].every(c=>c===' '||F[c]);
-export {hull,mix,rr,ell,at,loft,flat,solid,ball,line,place,path,fill,circle,wool,seg,stitch,stem,width,write,sew,st,K};
+export {F as LETTERS,adv,hull,mix,rr,ell,at,loft,flat,solid,ball,line,place,path,fill,circle,wool,seg,stitch,stem,width,write,sew,st,K};

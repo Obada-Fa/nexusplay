@@ -206,7 +206,7 @@ io.on("connection", (socket) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
     // `over`: a Token Night's game has its result, so nobody starts it again.
-    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -469,6 +469,14 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_kart_input", { playerId: socket.data.playerId, steer, brake });
+  });
+  // Uses its item, votes for a map, chooses a kart or is ready to race. The screen knows whether that is possible now.
+  socket.on("kart_action", ({ roomCode, action, what } = {}) => {
+    const picks = action === "choose" || action === "map"; // a kart or a map, by its name
+    if (!["use", "choose", "ready", "map"].includes(action) || (picks && (typeof what !== "string" || what.length > 20))) return;
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_kart_action", { playerId: socket.data.playerId, action, ...(picks ? { what } : {}) });
   });
 
   socket.on("pong_move", ({ roomCode, direction }) => {

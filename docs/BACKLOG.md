@@ -149,14 +149,16 @@ Owner feedback from playing it, 30 December 2026. We take these one by one, and 
 | K2 | One press steers too far; it should be calmer. | done: a tap turns less than 9 degrees, holding builds up to the full turn. To be felt on real phones. | S |
 | K3 | Both arrows together: back up a little, to dodge somebody. | done, on phones and on the keyboard. | S |
 | K4 | Too few pictures a second on a friend's laptop. Comes before anything bigger. | done, still to be tried on that laptop: the ground is drawn once in squares (0.8 → 0.15 ms a picture on a fast graphics card), everything is ready before the start instead of when it is first seen, only the name that changed is sewn again, and a computer that is still too slow draws a smaller picture. | M |
-| K5 | The camera looks down too much from above. Tilt it back a little, so more of the road ahead and the karts' backs are seen. The owner had said so in the first planning chat already. Fine as it is until then. | open | M |
-| K6 | Choose your own car instead of getting the one of your colour. | open | M |
-| K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | open, the look to be agreed | M |
-| K8 | Boxes on the track. | open; what is in them to be agreed | L |
+| K5 | The camera looks down too much from above. Tilt it back a little, so more of the road ahead and the karts' backs are seen. The owner had said so in the first planning chat already. Fine as it is until then. | done, to be seen on the TV: tilted back from 53 to 43 degrees above the cloth. Who drops out of the picture stays the same, and the two rows at the start stand further apart. | M |
+| K6 | Choose your own car instead of getting the one of your colour. | done: before a match everybody picks a free kart on their phone, and it wears the colour of its player. | M |
+| K7 | The colours make no sense on the objects: a pink toilet, a purple toaster. Proposal: real-life colours (white toilet, metal toaster), and the player's colour on the driver or a stripe. Goes well with K6. | done, to be seen on the TV: a metal toaster with a purple band and a white toilet with a pink seat and lid, their drivers in the player's colour. The other six already had a colour that fits, and keep it. | M |
+| K8 | Boxes on the track. | done: yarn ball (tangles whoever is ahead), loose button (skid), elastic band (boost), tea cosy (takes one hit), steam iron (flattens), moth (goes for the leader). Whoever is behind gets the stronger ones. Holding a bend winds up a small boost. Balanced with simulated players only: rounds of about 20 to 35 seconds. | L |
 | K9 | Driving across the cloth is quicker than the road, for example past the pins. | done: a rope lies along both sides of the road. Before, a cut could win up to 7 seconds; a test now checks that the quickest line stays on the road. | M |
 | K10 | Steering is still a little too aggressive. | done, to be felt on real phones: a short press turns about half as much as before. | S |
 | K11 | A wider road, above all with more than four. | done: 29% wider, on a longer loop with rounder bends. The lead that wins a round shrinks from second 12 on, so rounds stay short. | M |
 | K12 | The map needs more details and personality. | done, first go: a sewing table with a tape measure, scissors, pincushion, knitted sheep, one sock, and arrows before the bends. | M |
+| K13 | Two more maps, in case the first one isn't much fun. | done, to be felt on real phones: Homework (exercise book, coloured pencils, a sliding eraser, highlighter arrows that sling you ahead) and Breakfast (chocolate biscuits on milk; where the edge has icing there is no rope, and you fall in). Everybody votes before each match. | L |
+| K14 | Countdown, winner signs, sounds and music. | done, sound not heard by a person yet: every weapon has its own sound, and a tune that gets quicker when the round gets tight. | M |
 
 ## Token Night, roulette and updates
 

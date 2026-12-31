@@ -142,6 +142,7 @@ export interface ClientToServerEvents extends RouletteClientEvents {
 
   // Pong paddle movement (controller → host)
   kart_input: (payload: { roomCode: string; steer: number; brake: boolean }) => void;
+  kart_action: (payload: { roomCode: string; action: KartAction; what?: string }) => void;
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
   /** Main remote, in PongArena: draw the court in the other look. */
   pong_look: (payload: { roomCode: string }) => void;
@@ -222,6 +223,7 @@ export interface ServerToClientEvents extends RouletteServerEvents {
 
   // Pong paddle movement relayed (server → host)
   player_kart_input: (payload: { playerId: string; steer: number; brake: boolean }) => void;
+  player_kart_action: (payload: { playerId: string; action: KartAction; what?: string }) => void;
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
   player_pong_look: (payload: Record<string, never>) => void;
 
@@ -371,6 +373,7 @@ export type GhostAction = import("@/lib/ghost/engine").GhostInput;
 export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
 
 // ─── PackDrift ──────────────────────────────────────────────────────────────
+export type KartAction = "use" | "choose" | "ready" | "map";
 export type KartStatus = import("@/lib/kart/engine").KartStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────

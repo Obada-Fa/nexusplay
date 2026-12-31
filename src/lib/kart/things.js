@@ -1,7 +1,8 @@
 // What lies on the wool map: the sewing table of somebody who was called away. Drawn into the ground once, before the race.
 import { at, ball, ell, flat, line, loft, mix, rr, solid } from "./sew.js";
-import { half, PLACES, road, VERGE } from "./track.ts";
+import { course } from "./track.ts";
 
+const { half, road, plan: { verge: VERGE } } = course("wool");
 const DARK = "#212a2d", STEEL = "#b9c3c4", RUST = "#a4482f", OCHRE = "#c69a45", CREAM = "#efe3c6", WOOD = "#b08a58";
 const turn = (q, a, x = 0, y = 0) => q.map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)]);
 /** A circle of thread; `line` with round ends, thick. */
@@ -50,8 +51,6 @@ export const THINGS = [
   [safety, 11, { x: -23, y: -15, h: .9 }], [thimble, 5, beside(352, -4.2)], [() => spare("#a4482f"), 3.4, beside(122, -3.4)], [() => spare("#c69a45"), 3.4, beside(126, -5.6, 1)], [() => spare("#4f7f7a"), 3.4, beside(119, -6.4, 2)],
   ...[[12, -4.4], [15.5, -7], [505, -4.2], [6, 6], [9, 9.5], [40, 5]].flatMap(([s, far], i) => [[leaf, 7, beside(s, far, i * 1.7)], [daisy, 4, beside(s, far, i * 1.7)]]),
 ];
-/** Tailor's chalk before the bends: which way it goes. [distance, 1 right or -1 left] */
-export const BENDS = [[PLACES.zip[1] + 7, 1], [182, -1], [263, 1], [424, -1], [462, 1]];
 /** A tape measure lies along the start. */
 export const TAPE = { from: 24, to: 54, far: 1.5, wide: 1.9 };
 /** Knitted into the big piece: the animal that all of this comes from. One letter per stitch; rows from the top. */

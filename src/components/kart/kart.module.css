@@ -8,7 +8,8 @@
 
 .pad, .page { width: 100%; height: 100%; box-sizing: border-box; background: #34444a; color: #f1e6cb; font-weight: 700; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pad { padding: 14px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); overflow: hidden; touch-action: none; overscroll-behavior: none; }
-.halves { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; touch-action: none; }
+.pad { display: grid; grid-template-rows: minmax(0, 26%) minmax(0, 1fr); gap: 14px; }
+.halves { grid-row: 2; position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; touch-action: none; }
 /* A patch of the player's wool, sewn on with a running stitch. */
 .patch { display: grid; place-items: center; background: var(--wool); color: #2f3a3c; border-radius: 18px; outline: 4px dashed #2f3a3c; outline-offset: -14px; pointer-events: none; }
 .patch[data-held="true"] { background: #2f3a3c; color: var(--wool); outline-color: var(--wool); }
@@ -19,3 +20,37 @@
 .page p { margin: 0; }
 .page button { width: min(100%, 340px); min-height: 76px; margin-top: 10px; border: 0; border-radius: 18px; background: var(--wool); color: #2f3a3c; font: inherit; font-size: 26px; outline: 4px dashed #2f3a3c; outline-offset: -12px; }
 .page button:disabled { opacity: .5; }
+
+/* What was in the box: above the arrows, or between them when the phone lies on its side. */
+.item { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 0; padding: 6px 12px; border: 0; border-radius: 18px; background: #2f3a3c; color: #b9b29c; font: inherit; font-size: 20px; touch-action: none; }
+.item[data-full="true"] { background: #efe4c8; color: #2f3a3c; outline: 4px dashed #2f3a3c; outline-offset: -10px; font-size: 26px; }
+.item[data-full="true"]:active { background: var(--wool); }
+.item span { display: contents; }
+.item canvas { height: 100%; min-width: 0; max-width: 55%; object-fit: contain; }
+.opening canvas { animation: shake .24s infinite alternate; }
+@keyframes shake { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@media (orientation: landscape) {
+  .pad { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .halves { grid-area: 1 / 1; grid-template-columns: 1fr 1fr; column-gap: calc(24% + 28px); }
+  .item { grid-area: 1 / 1; justify-self: center; width: 24%; flex-direction: column; z-index: 1; font-size: 18px; }
+  .item[data-full="true"] { font-size: 20px; }
+  .item canvas { height: auto; max-height: 62%; max-width: 100%; }
+  .halves p { left: 0; right: 76%; width: fit-content; margin: 0 auto; transform: none; bottom: 14px; font-size: 15px; }
+}
+.pick { width: 100%; max-width: 900px; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+.page .pick h2 { font-size: 30px; }
+.karts { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+.page .karts button { width: 100%; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; overflow: hidden; background: #2b383d; outline: 0; }
+.page .karts button[aria-checked="true"] { background: #efe4c8; outline: 5px dashed var(--wool); outline-offset: -9px; opacity: 1; }
+.page .karts button:disabled { opacity: .25; }
+.page .karts button[aria-checked="true"]:disabled { opacity: 1; }
+.karts canvas { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.page .ready { width: 100%; min-height: 64px; margin: 0; }
+@media (orientation: landscape) { .karts { grid-template-columns: repeat(4, minmax(0, 1fr)); } .page .pick h2 { font-size: 22px; } .page .ready { min-height: 52px; } }
+.maps { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 12px; }
+.page .maps button { width: 100%; min-height: 0; margin: 0; padding: 0; position: relative; overflow: hidden; background: #2b383d; outline: 0; }
+.page .maps button[aria-checked="true"] { outline: 6px solid var(--wool); outline-offset: -6px; }
+.maps canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.maps b { position: absolute; left: 12px; bottom: 12px; padding: 4px 12px; border-radius: 8px; background: #efe4c8; color: #2f3a3c; font-size: 20px; }
+@media (orientation: landscape) { .maps { grid-auto-rows: auto; grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .opening canvas { animation: none; } }
