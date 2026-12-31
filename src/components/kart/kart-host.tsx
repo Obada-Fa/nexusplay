@@ -41,7 +41,7 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       if (!synth || voice !== way.ctx) { synth = new Synth(way.ctx, way.out); voice = way.ctx; }
       synth.at = way.ctx.currentTime; KART_SOUNDS[kind as keyof typeof KART_SOUNDS](synth);
     };
-    let raf = 0, last = 0, acc = 0, told = 0, resting: boolean | null = null, stopped = false, steered = false, phase = "", warned = -2000;
+    let raf = 0, last = 0, acc = 0, told = 0, resting: boolean | null = null, stopped = false, steered = false, phase = "", warned = -2000, resume = 0, count = 0;
     const sent = new Map<string, string>(), down = new Set<string>(), inDanger = new Set<string>();
 
     /** A soft knock when somebody gets into danger, at most once in two seconds. */
@@ -70,16 +70,19 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       // A new match: the pictures of the last one's pairs are let go.
       if (game.phase !== phase) { phase = game.phase; if (phase === "map") pictures.tidy?.(game.people); }
       // A thumb may have come up during the pause; phones say again what they hold.
-      if (stopped) { stopped = false; down.clear(); game.release(); }
+      if (stopped) { stopped = false; down.clear(); game.release(); resume = game.phase === "go" ? ts + 1800 : 0; }
       // The chosen pairs are sewn before the race. While anything is, a slow picture says nothing about the screen.
       const whole = sewn === 1 && pictures.ready(game.people, asking || game.phase === "ready" ? 10 : 2);
       if (last && whole && pace.frame(ts - last)) { ctx.canvas.width = Math.round(1920 * pace.sharp); ctx.canvas.height = Math.round(1080 * pace.sharp); pictures.use(ctx); }
-      const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts; acc += dt;
+      const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts;
+      // Nobody is thrown back into the race: 3, 2, 1, and on it goes.
+      const left = Math.max(0, Math.ceil((resume - ts) / 600)); if (left !== count) { count = left; hear(left ? "tick" : "go"); }
+      if (!left) acc += dt;
       while (acc >= 1 / 60 - 1e-4) { game.step(); acc -= 1 / 60; }
       const events = game.events; game.events = [];
       for (const e of events) hear(e.kind);
       if (game.phase === "waiting" || game.phase === "over") tune.stop(); else tune.play(sound.way, game.phase === "go" ? 1 - (game.lead - KART.hurry[2]) / (KART.lead - KART.hurry[2]) : 0);
-      pictures.live(game, events, dt); pictures.paint(game, { code: roomCode, hint: game.phase === "waiting" || (!steered && !asking && Boolean(game.seat(KEYBOARD))) });
+      pictures.live(game, events, dt); pictures.paint(game, { code: roomCode, count, hint: game.phase === "waiting" || (!steered && !asking && Boolean(game.seat(KEYBOARD))) });
       const over = finish.once(KART_RACE, game); if (over) onFinish(over);
       const rest = game.phase === "over" || game.phase === "waiting"; if (rest !== resting) onRest(resting = rest);
       tell(ts);

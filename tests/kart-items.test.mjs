@@ -99,3 +99,8 @@ test('one press at the right moment is a start boost, hammering is not', () => {
   const boosts = presses => { const { g } = scene(0, 3); g.startRace(); const k = g.racers.find(r => r.seat.id === 'p0'), seen = []; for (let i = 0; i < 60 * 5 && g.phase === 'ready'; i++) { const left = g.wait - g.clock; g.input('p0', 0, presses(left)); g.step(); seen.push(...g.events); g.events = []; } return seen.some(e => e.kind === 'rev' && e.id === 'p0') && k.boost > 0; };
   assert.ok(boosts(left => left < .3)); assert.ok(!boosts(left => left < 1)); assert.ok(!boosts(() => true)); assert.ok(!boosts(left => Math.floor(left * 5) % 2 === 0), 'hammering'); assert.ok(boosts(left => left < .3 || (left < 2 && left > 1.8)), 'an early try is forgiven');
 });
+test('somebody left behind early is pulled along, but not at the end of a round', () => {
+  // How far the last of two gets in one second on a straight, with the first one well ahead
+  const run = clock => { const { g } = scene(0, 2); g.startRace(); while (g.phase !== 'go') g.step(); const [a, b] = g.racers, s = 60; Object.assign(a, g.map.road(s + 12, 0)); Object.assign(b, g.map.road(s, 0)); g.clock = clock; for (const k of [a, b]) { k.boost = 0; k.vx = Math.sin(k.h) * KART.top; k.vy = Math.cos(k.h) * KART.top; g.follow(k); } const from = b.s; for (let i = 0; i < 60; i++) g.step(); return b.s - from; };
+  assert.ok(run(1) > run(KART.aided[1]) + 1, `${run(1)} ${run(KART.aided[1])}`);
+});

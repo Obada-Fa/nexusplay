@@ -2,7 +2,7 @@
 import { VIEW } from "./engine.ts";
 import { at, ball, ell, flat, K, line, loft, look, mix, place, reseed, rr, sew, solid, st, wool } from "./sew.js";
 
-const DARK = '#212a2d', CREAM = '#f1e6cb', RUBBER = '#c98a4b';
+const DARK = '#212a2d', CREAM = '#f1e6cb', RUBBER = '#a5602c';
 /** A parcel in pale cloth, so it shows on every road, tied with yarn. */
 export const box = () => [loft(rr(1.25, 1.1, .12), .02, rr(1.25, 1.1, .12), .95, '#f3e6c6', '#cbb083'),
   line([[0, -.56, .02], [0, -.56, .96], [0, .56, .96]], .13, wool.rust, .5), line([[-.63, 0, .96], [.63, 0, .96]], .13, wool.rust, .5),
@@ -11,7 +11,7 @@ export const yarn = c => { const d = mix(c, '#2b2430', .35), l = mix(c, '#fff6e0
   arc = (a, bend, col) => line(Array.from({ length: 13 }, (_, i) => { const t = -1.35 + i * .225, x = .52 * Math.sin(t), v = .52 * Math.cos(t) * bend, u = x * Math.cos(a) - v * Math.sin(a), w = x * Math.sin(a) + v * Math.cos(a); return [u, w * VIEW.tilt, .56 + w * VIEW.rise]; }), .065, col, 1.2);
   return [ball(0, 0, .56, .56, c), arc(.6, .75, d), arc(.6, .45, l), arc(.6, .15, d), arc(-2.2, .8, l), arc(-2.2, .5, d), arc(-2.2, .2, l)]; };
 export const trap = (c = wool.rust, r = .8) => [loft(ell(r, r), 0, ell(r, r), .16, c, mix(c, '#2b2430', .4)), flat(at(ell(r * .72, r * .72), .165), mix(c, '#2b2430', .2), .1), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => flat(at(ell(r * .12, r * .12, x * r * .26, y * r * .26, 14), .17), DARK, .3))];
-const elastic = () => [line(at(rr(1.5, .8, .38, 0, 0), .5).map(([x, y]) => [x * .9 + y * .35, 0, .62 + y * 1.1 - x * .1]).concat([[.81, 0, .53]]), .17, RUBBER, .2)];
+const elastic = () => [line(at(rr(1.5, .8, .38, 0, 0), .5).map(([x, y]) => [x * .9 + y * .35, 0, .62 + y * 1.1 - x * .1]).concat([[.81, 0, .53]]), .22, RUBBER, .2)];
 const dome = (r, z) => ell(r * Math.sqrt(1 - z * z * .92), r * Math.sqrt(1 - z * z * .92), 0, 0, 30);
 const teapot = () => [0, 1, 2, 3].map(i => loft(dome(.85, i / 4), i * .3, dome(.85, (i + 1) / 4), (i + 1) * .3, null, i % 2 ? CREAM : wool.teal, i * .3)).concat([flat(at(dome(.85, 1), 1.2), wool.teal, 1.3), ball(0, 0, 1.36, .22, wool.rust, 2)]);
 /** The sole: straight behind, pointed in front. */

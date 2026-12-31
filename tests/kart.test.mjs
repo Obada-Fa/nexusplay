@@ -42,7 +42,7 @@ for (const id of MAPS) test(`${id}: nobody gets past the rope or stuck on it, an
 });
 test('a round that goes on for long needs less and less of a lead', () => {
   const g = party(4); g.phase = 'go'; const lead = t => { g.clock = t; return g.lead; };
-  assert.equal(lead(0), KART.lead); assert.equal(lead(12), KART.lead); assert.ok(lead(30) < lead(20)); assert.equal(lead(45), 5); assert.equal(lead(300), 5);
+  assert.equal(lead(0), KART.lead); const [from, to, least] = KART.hurry; assert.equal(lead(from), KART.lead); assert.ok(lead(35) < lead(25)); assert.equal(lead(to), least); assert.equal(lead(300), least); assert.ok(from >= 12 && to <= 60 && least < 8);
 });
 test('the ball of any pin throws you beside the track', () => {
   for (const [s, o] of PINS) {
@@ -181,7 +181,14 @@ test('a brake pressed just before GO slings you ahead; earlier or held gives not
   };
   const { g, seen } = start(true); assert.deepEqual(seen.filter(e => e.kind === 'rev').map(e => e.id), ['p0']); assert.equal(kartOf(g, 'p0').boost, KART.start); assert.equal(kartOf(g, 'p2').boost, 0);
   assert.equal(seen.filter(e => e.kind === 'tick').length, 2); const k = kartOf(g, 'p2'), from = k.s; frames(g, KART.latch - .1); assert.ok(k.s > from, 'held brake is ignored'); frames(g, 1); assert.ok(k.vx * Math.sin(k.h) + k.vy * Math.cos(k.h) < 0, 'then it counts');
-  const h = start(true).g; h.input('p2', 0, false); h.input('p2', 0, true); assert.equal(kartOf(h, 'p2').held, false);
+  const h = start(true).g; frames(h, KART.latch + .1); h.input('p2', 0, false); h.input('p2', 0, true); assert.equal(kartOf(h, 'p2').held, false, 'later on a brake is a brake');
+});
+test('both sides pressed on GO, a little late, still sling you ahead and never brake', () => {
+  const start = (late, before = false) => { const g = party(3); g.random = () => .99; while (g.phase === 'ready') { if (before) g.input('p0', 0, g.wait - g.clock < .3); g.step(); } g.events = []; frames(g, late); g.input('p0', 0, false); g.input('p0', 0, true); const revs = g.events.filter(e => e.kind === 'rev' && e.id === 'p0').length, from = kartOf(g, 'p0').s; frames(g, .5); g.input('p0', 0, false); frames(g, .5); return [revs, kartOf(g, 'p0').s - from]; };
+  const [on, far] = start(.2), [late, less] = start(.7); assert.equal(on, 1); assert.equal(late, 0); assert.ok(less > 0, 'too late is no brake either'); assert.ok(far > 0); assert.equal(start(.1, true)[0], 0, 'not twice');
+});
+test('the kart of somebody whose phone is gone drives no faster than a computer', () => {
+  const g = going(3), k = kartOf(g, 'p0'); g.setAway('p0', true); let most = 0; for (let i = 0; i < 180 && !k.out; i++) { k.boost = 0; g.step(); most = Math.max(most, Math.hypot(k.vx, k.vy)); } assert.ok(most > 5 && most < KART.top * KART.pace * 1.15, `${most}`);
 });
 test('later rounds count down 2.4 s, and computers get the start boost now and then', () => {
   const g = going(1); g.line(16); assert.equal(g.wait, KART.ready); assert.equal(frames(g, KART.ready + .05).filter(e => e.kind === 'tick').length, 2);
@@ -192,6 +199,7 @@ test('whoever is out throws one button ahead of the leader, clear of pins and sp
   const g = going(3), k = kartOf(g, 'p0'); g.drop(k); g.events = []; assert.equal(g.status('p0').heckle, false); g.use('p0'); assert.equal(g.arms.traps.length, 0, 'not at once');
   g.t += KART.heckle + .1; assert.equal(g.status('p0').heckle, true); g.setAway('p0', true); g.use('p0'); assert.equal(g.arms.traps.length, 0); g.setAway('p0', false); g.use('p0'); g.use('p0');
   assert.equal(g.arms.traps.length, 1); assert.equal(g.arms.traps[0].paint, k.seat.paint); assert.equal(g.arms.traps[0].owner, 'p0'); assert.deepEqual(g.events.map(e => e.kind), ['heckle']); assert.equal(g.status('p0').heckle, false);
+  g.t += KART.reload + .1; assert.equal(g.status('p0').heckle, true, 'the next one'); g.use('p0'); assert.equal(g.arms.traps.length, 2); assert.equal(g.status('p0').heckle, false);
   for (const id of MAPS) for (let s = 0; s < course(id).total; s += 3) {
     const g = going(3), k = kartOf(g, 'p0'); g.setMap(id); g.drop(k); g.t += 3; const l = g.racers.find(r => r !== k); l.s = s; g.use('p0'); const q = g.arms.traps[0], c = g.map;
     let near = Infinity, at = 0; for (let u = s; u < s + c.total / 2; u += .25) { const p = c.road(u, 0), d = Math.hypot(p.x - q.x, p.y - q.y); if (d < near) { near = d; at = u; } }

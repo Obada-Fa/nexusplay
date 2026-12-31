@@ -10,6 +10,7 @@ import { mapCard } from "@/lib/kart/cards";
 import { MAP_NAMES, MAPS, type MapId } from "@/lib/kart/track";
 import { drawKart, drawWare } from "@/lib/kart/wares";
 import { useStayOnPage } from "@/components/swipe-area";
+import { keepAwake } from "@/lib/awake";
 import s from "./kart.module.css";
 
 /** Sewing takes a slow phone a long moment, so each picture is sewn once for as long as this page is open, one a frame. */
@@ -70,12 +71,12 @@ function Vote({ st, roomCode }: { st: KartStatus; roomCode: string }) {
 const NAMES: Record<KartId, string> = { trolley: "Shopping trolley", shoe: "Shoe", banana: "Banana", snail: "Snail", toaster: "Toaster", duck: "Duck", bath: "Bathtub", toilet: "Toilet" };
 
 /** Eight karts; the ones that others have are dimmed, and all of them once one is ready. */
-function Pick({ st, player, roomCode }: { st: KartStatus; player: Player; roomCode: string }) {
+function Pick({ st, roomCode }: { st: KartStatus; roomCode: string }) {
   const act = (action: "choose" | "ready", kart?: KartId) => getSocket().emit("kart_action", { roomCode, action, ...(kart ? { what: kart } : {}) }), paint = st.paint ?? undefined;
   // The weapons are sewn after the karts, so none of them is sewn in the middle of a race.
   useEffect(() => { for (const item of ["box", ...Object.keys(ITEM_NAMES)]) want(item); }, []);
   return <div className={s.pick}>
-    <h2 className={s.one}>{st.ready ? `Ready, ${player.name}` : "Pick your kart"}</h2>
+    <h2 className={s.one}>{st.ready ? "Ready!" : "Pick your kart"}</h2>
     <div className={s.karts} data-ready={st.ready} role="radiogroup" aria-label="Your kart">{KARTS.map(id => { const mine = st.kart === id, gone = st.taken.includes(id); return <button key={id} role="radio" aria-checked={mine} aria-label={`${NAMES[id]}${gone ? ", taken" : ""}`} disabled={gone || st.ready} onClick={() => act("choose", id)}><Sewn pic={kartPic(id, mine ? paint ?? id : id)} /></button>; })}</div>
     <button className={s.ready} onClick={() => act("ready")}>{st.ready ? `Change kart (${st.left})` : `Ready (${st.left})`}</button>
   </div>;
@@ -84,10 +85,12 @@ function Pick({ st, player, roomCode }: { st: KartStatus; player: Player; roomCo
 /** Left half and right half steer, both together brake and then back up; the other button uses what was in the box. The kart goes by itself. */
 export function KartPhone({ player, roomCode }: { player: Player; roomCode: string }) {
   const [st, setSt] = useState<KartStatus | null>(null), was = useRef<KartStatus | null>(null), line = useRef("");
-  const [steered, setSteered] = useState(false), [thrown, setThrown] = useState(false);
+  const [steered, setSteered] = useState(false);
   // A first countdown has two things to say: how to drive, and a moment later the boost.
   const [later, setLater] = useState(false), rev = Boolean(st?.rev);
   useStayOnPage();
+  // A phone that goes dark in mid-race cannot be steered. (Browsers allow this only over https or on localhost.)
+  useEffect(() => keepAwake(), []);
   useEffect(() => { if (!rev) return; const t = setTimeout(() => setLater(true), 1600); return () => { clearTimeout(t); setLater(false); }; }, [rev]);
   useEffect(() => {
     const sock = getSocket(), got = (next: KartStatus) => {
@@ -98,7 +101,6 @@ export function KartPhone({ player, roomCode }: { player: Player; roomCode: stri
       if (next.item && !next.opening && before?.opening) navigator.vibrate?.(35);
       if (next.danger && !before?.danger) navigator.vibrate?.([30, 60, 30]);
       else if (next.charge > (before?.charge ?? 0)) navigator.vibrate?.(next.charge === 2 ? 45 : 18);
-      if (next.role !== "out") setThrown(false);
       was.current = next; setSt(next);
     };
     sock.on("kart_status", got); return () => { sock.off("kart_status", got); };
@@ -106,25 +108,29 @@ export function KartPhone({ player, roomCode }: { player: Player; roomCode: stri
 
   const wool = st?.paint ? WOOL[st.paint] : player.color, cloth = { ["--wool" as string]: tint(wool) }, rounds = (n: number) => `${n} ${n === 1 ? "round" : "rounds"}`;
   const use = () => { navigator.vibrate?.(20); getSocket().emit("kart_action", { roomCode, action: "use" }); };
-  if (st?.phase === "map") return <div className={s.page} style={cloth}><Vote st={st} roomCode={roomCode} /></div>;
-  if (st?.phase === "pick") return <div className={s.page} style={cloth}><Pick st={st} player={player} roomCode={roomCode} /></div>;
-  if (st?.phase === "over") return <div className={s.page} style={cloth}>
+  if (!st) return <div className={s.page} style={cloth}><h2><bdi>{player.name}</bdi></h2><p>Getting your kart…</p></div>;
+  if (st.phase === "map") return <div className={s.page} style={cloth}><Vote st={st} roomCode={roomCode} /></div>;
+  if (st.phase === "pick") return <div className={s.page} style={cloth}><Pick st={st} roomCode={roomCode} /></div>;
+  if (st.phase === "over") return <div className={s.page} style={cloth}>
     <h2>{st.won ? "You win!" : "Match over"}</h2><p>You won {rounds(st.wins)}.</p>
     <button disabled={!st.again} onClick={() => getSocket().emit("respawn_request", { roomCode })}>Play again</button>
   </div>;
-  if (st && st.phase !== "waiting" && st.role !== "in") return <div className={s.page} style={cloth}>
-    <h2>{st.role === "out" ? "Out!" : player.name}</h2><p>{st.role === "out" ? "You're back next round." : "You start in the next round."}</p>
-    {st.role === "out" && st.phase === "go" && <button className={s.heckle} disabled={!st.heckle} onClick={() => { setThrown(true); use(); }}>Throw a button on the road{!st.heckle && <small>{thrown ? "Thrown" : "Soon"}</small>}</button>}
+  if (st.phase === "won" && st.role === "in") return <div className={s.page} style={cloth}>
+    <h2>{st.won ? "You win the round!" : "Round over"}</h2><p>You have won {rounds(st.wins)}.</p>
+  </div>;
+  if (st.phase !== "waiting" && st.role !== "in") return <div className={s.page} style={cloth}>
+    <h2>{st.role === "out" ? "Out!" : <bdi>{player.name}</bdi>}</h2><p>{st.role === "out" ? "You're back next round." : "You start in the next round."}</p>
+    {st.role === "out" && st.phase === "go" && <button className={s.heckle} disabled={!st.heckle} onClick={use}>Throw a button<small>{st.heckle ? "on the road" : "Soon"}</small></button>}
   </div>;
 
-  const item = st?.item && !st.opening ? st.item : null;
-  const hint = rev && (steered || later) ? "Press both sides on GO for a boost" : !steered && (st?.phase === "ready" || st?.phase === "go") ? "Your kart drives itself. Hold a side to steer." : null;
-  return <div className={s.pad} style={cloth} data-danger={Boolean(st?.danger)}>
+  const item = st.item && !st.opening ? st.item : null;
+  const hint = st.danger ? "Catch up!" : rev && (steered || later) ? "Press both sides on GO for a boost" : !steered && (st.phase === "ready" || st.phase === "go") ? "Your kart drives itself. Hold a side to steer." : null;
+  return <div className={s.pad} style={cloth} data-danger={Boolean(st.danger)}>
     <p className={s.hint} data-hint={Boolean(hint)} aria-live="polite">{hint ?? "Both sides: back up"}</p>
     <Halves roomCode={roomCode} onSteer={setSteered} />
     <button className={s.item} data-full={Boolean(item)} aria-label={item ? `Use: ${ITEM_NAMES[item]}` : "No weapon yet"}
       onPointerDown={e => { e.preventDefault(); if (item && e.button === 0) use(); }} onClick={e => { if (item && e.detail === 0) use(); }} onContextMenu={e => e.preventDefault()}>
-      {st?.item ? <><span className={st.opening ? s.opening : undefined}><Sewn pic={st.opening ? "box" : st.item} first /></span><b>{st.opening ? "Opening" : ITEM_NAMES[st.item]}</b></> : <b>Drive into a box</b>}
+      {st.item ? <><span className={st.opening ? s.opening : undefined}><Sewn pic={st.opening ? "box" : st.item} first /></span><b>{st.opening ? "Opening" : ITEM_NAMES[st.item]}</b></> : <b>Drive into a box</b>}
     </button></div>;
 }
 
@@ -150,12 +156,16 @@ function Halves({ roomCode, onSteer }: { roomCode: string; onSteer: (steered: tr
     const key = (e: KeyboardEvent) => { const k = KEYS[e.key]; if (!k || e.repeat || (e.key === " " && e.target instanceof HTMLButtonElement)) return; /* Space on the item button is its own */ e.preventDefault(); if (e.type === "keydown") keys.add(k); else keys.delete(k); send(); };
     // Said again while a thumb is down: what was pressed during a pause or a lost connection never arrived.
     const repeat = setInterval(() => { if (last && last !== "falsefalsefalse" && !el.closest("[inert]") && getSocket().connected) send(true); }, 400);
-    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move);
+    // On the window: a thumb lifted while a pause covers the halves must still count as lifted.
+    window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true);
+    // A turned phone has its halves somewhere else: press again.
+    const turned = window.matchMedia("(orientation: portrait)"); turned.addEventListener("change", clear);
     for (const type of ["touchstart", "touchmove", "contextmenu"]) el.addEventListener(type, still, { passive: false });
     window.addEventListener("keydown", key); window.addEventListener("keyup", key); window.addEventListener("blur", clear); document.addEventListener("visibilitychange", clear);
     return () => {
       clearInterval(repeat); fingers.clear(); keys.clear(); if (last && last !== "falsefalsefalse") getSocket().emit("kart_input", { roomCode, steer: 0, brake: false });
-      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true); turned.removeEventListener("change", clear);
       for (const type of ["touchstart", "touchmove", "contextmenu"]) el.removeEventListener(type, still);
       window.removeEventListener("keydown", key); window.removeEventListener("keyup", key); window.removeEventListener("blur", clear); document.removeEventListener("visibilitychange", clear);
     };

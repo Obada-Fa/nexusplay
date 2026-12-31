@@ -8,14 +8,16 @@ const COLORS = ["#ff5a5f", "#3b9dff", "#ffe14d", "#2ed573", "#b66dff", "#ff9416"
 
 export const KART = {
   wins: 3, fill: 4, most: 8, firstReady: 3, ready: 2.4, rest: 2.6, again: 1.5, skip: 1.5,
-  top: 12, accel: 9, turn: 2, stop: 22, back: 3.4, tap: 0.15, press: 2.6, let: 10, cloth: 5.2, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 18, row: 3.4, gone: 0.7, hurry: [12, 45, 5], pace: 0.86, easy: 0.5, wait: 10,
+  top: 12, accel: 13, turn: 2, stop: 22, back: 3.4, tap: 0.15, press: 2.6, let: 10, cloth: 8, ball: 0.6, reach: 0.62, flight: 0.8, up: 7.2, lead: 18, row: 3.4, gone: 0.9, hurry: [18, 50, 5], pace: 0.86, easy: 0.5, wait: 10,
   vote: 14, sure: 0.9, fell: 0.55, afloat: 0.35, fast: 0.65, pick: 15, sling: 1.42, steam: 1.2, drift: [0.6, 1.1], push: [0.7, 1.2],
   /** The map waits longer than the kart, so there is time to change one's mind. */
   sureMap: 2,
-  /** Start boost: a brake pressed this shortly before GO, how long it pushes, how long a brake still held is ignored, and how often a computer does it. */
-  rev: 0.5, calm: 0.8, tow: 0.1, start: 1, latch: 0.6, keen: 0.2,
-  /** Whoever is out may throw after `heckle` seconds: a button this far ahead of the leader, and this far from pins and spool. */
-  heckle: 2, toss: 9, clear: 8,
+  /** One early mistake should not decide a round: whoever is left behind is pulled along by up to this much, in full until the first second, not at all from the last. */
+  aid: 0.35, aided: [8, 16],
+  /** Start boost: a brake pressed this shortly before GO, or this shortly after (one reads GO, then presses, and Wi-Fi takes its time), how long it pushes, how long a brake still held is ignored, and how often a computer does it. */
+  rev: 0.5, late: 0.4, calm: 0.8, tow: 0.1, start: 1, latch: 1.2, keen: 0.2,
+  /** Whoever is out may throw after `heckle` seconds, and once more every `reload` seconds: a button this far ahead of the leader, and this far from pins and spool. */
+  heckle: 2, reload: 8, toss: 9, clear: 8,
   /** Pixels before the edge where a kart is warned. */
   edge: 150,
 };
@@ -46,10 +48,10 @@ export interface Racer {
   boost: number; cosy: number; iron: number; tangle: number; skid: number; flat: number; eaten: number; grace: number; charge: number;
   /** Fell off the road: seconds until it is back. */
   fell: number;
-  /** rev: pressed the brake just in time. held: that brake is still down and does not count. threw: has heckled this round. */
+  /** rev: pressed the brake just in time. held: that brake is still down and does not count. threw: when it last heckled. */
   /** When it last pressed during the countdown: hammering the brake gets no boost. */
   press: number;
-  rev: boolean; held: boolean; threw: boolean;
+  rev: boolean; held: boolean; threw: number;
 }
 export type Phase = "waiting" | "map" | "pick" | "ready" | "go" | "won" | "over";
 export type KartEvent = { kind: "tick" | "go" | "round" | "match" } | { kind: "pin" | "land" | "spool" | "out" | "splash" | "fast" | "box" | "drift" | "tangle" | "skid" | "flat" | "eaten" | "pop" | "rev" | "heckle" | Item; id: string } | { kind: "bump"; id: string; other: string };
@@ -118,20 +120,25 @@ export class KartEngine {
   setAway(id: string, away: boolean) { const p = this.seat(id); if (p) { p.away = away; p.steer = 0; p.brake = false; } }
   input(id: string, steer: number, brake: boolean) { const p = this.seat(id); if (!p || p.away) return;
     const r = this.racers.find(k => k.seat === p);
-    if (r && brake && !p.brake && this.phase === "ready") { r.rev = this.clock >= this.wait - KART.rev && this.clock - r.press > KART.calm; r.press = this.clock; }
+    if (r && brake && !p.brake) {
+      const calm = this.t - r.press > KART.calm; r.press = this.t;
+      if (this.phase === "ready") r.rev = calm && this.clock >= this.wait - KART.rev;
+      // A little late is still a start, never a brake
+      else if (this.phase === "go" && this.clock < KART.latch && !r.out) { r.held = true; if (calm && !r.rev && this.clock <= KART.late) { r.rev = true; this.sling(r); } }
+    }
     if (r && !brake) r.held = false;
     p.steer = clamp(Math.sign(steer) || 0, -1, 1); p.brake = brake;
   }
   /** Taps on the item: out it goes. Whoever is out throws a button at the leader instead. */
   use(id: string) { const k = this.racers.find(r => r.seat.id === id); if (!k || k.seat.away) return; if (!k.out) this.arms.use(k); else if (this.canHeckle(k)) this.heckle(k); }
-  private canHeckle(k: Racer) { return this.phase === "go" && k.out && !k.threw && !k.seat.cpu && !k.seat.away && this.t - k.when > KART.heckle && this.alive.length > 0; }
+  private canHeckle(k: Racer) { return this.phase === "go" && k.out && this.t - k.threw > KART.reload && !k.seat.cpu && !k.seat.away && this.t - k.when > KART.heckle && this.alive.length > 0; }
   private heckle(k: Racer) {
     const { road, half, lap, total, plan } = this.map, marks = [...plan.pins.map(([s]) => s), plan.spool];
     const crowded = (s: number) => marks.some(m => { const d = lap(s - m); return Math.min(d, total - d) < KART.clear; });
     // Never right at a pin or the spool, where nobody could get round it: then a little further on.
     let s = this.leader.s + KART.toss; for (let i = 0; i < 60 && crowded(s); i++) s += 1;
     const o = (this.random() - 0.5) * half(s);
-    k.threw = true; this.arms.drop({ ...road(s, o), t: 0, owner: k.seat.id, paint: k.seat.paint }); this.events.push({ kind: "heckle", id: k.seat.id });
+    k.threw = this.t; this.arms.drop({ ...road(s, o), t: 0, owner: k.seat.id, paint: k.seat.paint }); this.events.push({ kind: "heckle", id: k.seat.id });
   }
   /** Before a match: any kart that no other person has. */
   choose(id: string, kart: string) {
@@ -173,7 +180,7 @@ export class KartEngine {
       const row = i >> 2, inRow = Math.min(4, grid.length - row * 4), o = LANES[inRow][i % 4], s = s0 - row * KART.row, p = road(s, o);
       this.raced.add(seat);
       return { seat, ...p, vx: 0, vy: 0, s, o, z: 0, vz: 0, air: 0, spin: 0, safe: 0, steer: 0, slip: 0, land: 0, off: false, out: false, gone: 0, when: 0, last: [0, 0], lane: o, care: 0.68 + this.random() * 0.3, pace: KART.pace - (seat.kart === "snail" ? 0.02 : 0) + this.random() * 0.06, dodge: new Map(),
-        item: null, open: 0, itch: 0, boost: 0, cosy: 0, iron: 0, tangle: 0, skid: 0, flat: 0, eaten: 0, grace: 0, charge: 0, fell: 0, press: -9, rev: false, held: false, threw: false };
+        item: null, open: 0, itch: 0, boost: 0, cosy: 0, iron: 0, tangle: 0, skid: 0, flat: 0, eaten: 0, grace: 0, charge: 0, fell: 0, press: -9, rev: false, held: false, threw: -99 };
     });
     this.arms.fresh(grid.length);
     this.round++; this.phase = "ready"; this.clock = 0; this.wait = this.round === 1 ? KART.firstReady : KART.ready; this.winner = null; this.lookAt(s0);
@@ -200,6 +207,7 @@ export class KartEngine {
   /** Whoever never had a kart in this match is left out, not placed level with those who raced. */
   standings() { const all = [...this.people, ...this.racers.map(r => r.seat).filter(s => s.cpu)], raced = all.filter(s => this.raced.has(s)); return (raced.length ? raced : all).sort((a, b) => b.wins - a.wins); }
 
+  private get aid() { const [from, to] = KART.aided; return KART.aid * clamp((to - this.clock) / (to - from), 0, 1); }
   /** How far ahead wins the round: less and less when it goes on for long. */
   get lead() { const [from, to, least] = KART.hurry; return KART.lead + (least - KART.lead) * clamp((this.clock - from) / (to - from), 0, 1); }
 
@@ -256,7 +264,7 @@ export class KartEngine {
     const fx = Math.sin(k.h), fy = Math.cos(k.h); let sp = k.vx * fx + k.vy * fy, lx = k.vx - fx * sp, ly = k.vy - fy * sp;
     const person = inp === k.seat, slippery = this.buttons.some(b => Math.hypot(k.x - b.x, k.y - b.y) < b.r + 0.25); k.off = Math.abs(k.o) > half(k.s);
     // Behind the leader is a little faster, for everybody alike.
-    const top = KART.top * (k.seat.cpu ? k.pace * this.easy(k) : 1) * (1 + KART.tow * clamp((this.front - k.s) / 10, 0, 1)), quick = k.iron > 0 ? KART.steam : k.boost > 0 ? KART.sling : 1;
+    const top = KART.top * (k.seat.cpu ? k.pace * this.easy(k) : k.seat.away ? KART.pace * this.easy(k) : 1) * (1 + KART.tow * clamp((this.front - k.s) / 10, 0, 1) + (k.seat.cpu || k.seat.away ? 0 : this.aid * clamp((this.front - k.s - 5) / 8, 0, 1))), quick = k.iron > 0 ? KART.steam : k.boost > 0 ? KART.sling : 1;
     // Tangled up or on a button it hardly goes; flat or eaten at, it goes slowly.
     const lame = k.tangle > 0 ? 0.15 : k.skid > 0 ? 0.35 : k.flat > 0 || k.eaten > 0 ? 0.6 : 1, helpless = k.tangle > 0 || k.skid > 0;
     const braking = inp.brake && !(person && k.held), goal = braking && !helpless ? (person ? -KART.back : 3.5) : (k.off && quick === 1 ? KART.cloth : top * quick) * lame;
@@ -350,9 +358,10 @@ export class KartEngine {
     this.phase = "go"; this.clock = 0; this.events.push({ kind: "go" });
     for (const k of this.alive) {
       k.held = !k.seat.cpu && k.seat.brake;
-      if (k.seat.cpu ? this.random() < KART.keen : k.rev) { k.boost = KART.start; this.events.push({ kind: "rev", id: k.seat.id }); }
+      if (k.seat.cpu ? this.random() < KART.keen : k.rev) this.sling(k);
     }
   }
+  private sling(k: Racer) { k.boost = KART.start; this.events.push({ kind: "rev", id: k.seat.id }); }
   private win(seat: Seat) {
     this.winner = seat; seat.wins++; this.clock = 0;
     if (seat.wins >= KART.wins) { this.champion = seat; this.phase = "over"; this.events.push({ kind: "match" }); } else { this.phase = "won"; this.events.push({ kind: "round" }); }
