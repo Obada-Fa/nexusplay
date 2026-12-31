@@ -3,7 +3,7 @@ import type { KartEvent } from "./engine.ts";
 
 /** Every sound of a race: small wooden and woolly ones. The loud moments of a match are the console's own. */
 type Make = (s: Synth) => void;
-export const KART_SOUNDS: Record<Exclude<KartEvent["kind"], "tick" | "go" | "round" | "match">, Make> = {
+export const KART_SOUNDS: Record<Exclude<KartEvent["kind"], "tick" | "go" | "round" | "match"> | "danger", Make> = {
   bump: s => { s.tone(170, 70, 0.16, 0.24, { type: "triangle" }); s.puff(900, 300, 0.07, 0.14); },
   pin: s => { s.tone(260, 780, 0.3, 0.22, { type: "triangle" }); s.tone(1300, 1250, 0.35, 0.05); },
   land: s => { s.tone(150, 60, 0.16, 0.26, { type: "triangle" }); s.puff(700, 200, 0.12, 0.16); },
@@ -25,6 +25,12 @@ export const KART_SOUNDS: Record<Exclude<KartEvent["kind"], "tick" | "go" | "rou
   flat: s => { s.tone(420, 60, 0.3, 0.26, { type: "triangle" }); s.puff(4200, 1500, 0.35, 0.16, { type: "highpass" }); },
   eaten: s => { for (let i = 0; i < 4; i++) s.puff(1100, 500, 0.06, 0.8, { type: "bandpass", q: 2, delay: i * 0.12 }); },
   pop: s => { s.tone(300, 900, 0.09, 0.22, { type: "triangle" }); s.puff(1500, 500, 0.12, 0.16); },
+  // Wound up on the grid: a ratchet that gets quicker, then lets go
+  rev: s => { [0, 0.09, 0.16, 0.22, 0.27].forEach((delay, i) => s.tone(320 + i * 60, 260 + i * 60, 0.04, 0.13, { type: "triangle", delay })); s.puff(600, 2200, 0.22, 0.14, { type: "bandpass", delay: 0.3 }); },
+  // Somebody who is out throws a button: it rattles down, with a cheeky two notes
+  heckle: s => { [1200, 950, 1050].forEach((f, i) => s.tone(f, f * 0.85, 0.05, 0.13, { type: "triangle", delay: i * 0.08 })); s.tone(note(4), note(4), 0.09, 0.13, { type: "triangle", delay: 0.28 }); s.tone(note(2), note(1), 0.18, 0.13, { type: "triangle", delay: 0.38 }); },
+  // Not an event: somebody is about to be left behind. Two soft knocks
+  danger: s => { [0, 0.16].forEach(delay => { s.tone(392, 370, 0.11, 0.15, { type: "triangle", delay }); s.puff(800, 400, 0.04, 0.08, { delay }); }); },
 };
 
 /**

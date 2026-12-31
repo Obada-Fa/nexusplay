@@ -68,11 +68,11 @@ test('a whole evening of eight: every weapon is used, nothing gets stuck, and ev
 });
 test('the map with most votes is driven, a draw is decided by chance, and without votes it is another one than before', () => {
   const start = votes => { const g = new KartEngine(seeded(7)); votes.forEach((v, i) => { g.addPlayer({ id: `p${i}`, name: `P${i}`, color: COLORS[i] }); }); votes.forEach((v, i) => v && g.vote(`p${i}`, v)); return g; };
-  let g = start(['milk', 'desk', 'milk']); g.ready('p0'); assert.equal(g.phase, 'map'); run(g, 1); assert.equal(g.phase, 'pick'); assert.equal(g.map.id, 'milk'); assert.equal(g.status('p1').map, 'milk'); assert.ok(g.people.every(p => !p.ready)); g.vote('p0', 'wool'); assert.equal(g.map.id, 'milk', 'too late');
+  let g = start(['milk', 'desk', 'milk']); g.ready('p0'); assert.equal(g.phase, 'map'); run(g, KART.sureMap + .1); assert.equal(g.phase, 'pick'); assert.equal(g.map.id, 'milk'); assert.equal(g.status('p1').map, 'milk'); assert.ok(g.people.every(p => !p.ready)); g.vote('p0', 'wool'); assert.equal(g.map.id, 'milk', 'too late');
   g = start(['milk', 'nonsense', null]); g.ready('p2'); run(g, 3); assert.equal(g.phase, 'map', 'somebody still thinks'); run(g, KART.vote); assert.equal(g.map.id, 'milk'); assert.equal(g.seat('p1').vote, null);
-  g = start(['milk', 'desk']); run(g, 1); assert.ok(['milk', 'desk'].includes(g.map.id));
+  g = start(['milk', 'desk']); run(g, KART.sureMap + .1); assert.ok(['milk', 'desk'].includes(g.map.id));
   g = start([null]); run(g, KART.vote + .1); assert.equal(g.map.id, 'wool'); g.startRace(); g.startMatch(); run(g, KART.vote + .1); assert.equal(g.map.id, 'desk');
-  g = start([null]); g.vote('p0', 'desk', false); run(g, 2); assert.equal(g.phase, 'map', 'only looked at'); g.ready('p0'); run(g, 1); assert.equal(g.map.id, 'desk');
+  g = start([null]); g.vote('p0', 'desk', false); run(g, 2); assert.equal(g.phase, 'map', 'only looked at'); g.ready('p0'); run(g, KART.sureMap + .1); assert.equal(g.map.id, 'desk');
 });
 test('an arrow on the road slings you ahead; falling in costs time but not the round', () => {
   const on = (id, s, o) => { const { g, ks: [k] } = scene(0, 3); g.setMap(id); g.arms.boxes = []; const p = course(id).road(s, o); g.racers = [k]; Object.assign(k, p, { s, o, vx: Math.sin(p.h) * 11, vy: Math.cos(p.h) * 11 }); return { g, k }; };
@@ -84,4 +84,18 @@ for (const id of MAPS) test(`${id}: computers alone get all the way round, and s
   const g = new KartEngine(seeded(21)); for (let i = 0; i < 4; i++) g.addPlayer({ id: `p${i}`, name: `P${i}`, color: COLORS[i] }); for (const p of g.people) p.away = true; g.setMap(id); g.startRace(); let far = 0, fell = 0, rounds = 0, was = '';
   for (let i = 0; i < 60 * 900 && g.phase !== 'over'; i++) { g.step(); far = Math.max(far, g.leader?.s ?? 0); fell += g.events.filter(e => e.kind === 'splash').length; g.events = []; if (g.phase !== was) { if (g.phase === 'ready') rounds++; was = g.phase; } }
   assert.equal(g.phase, 'over'); assert.ok(far > course(id).total * .4, `only ${far}`); assert.ok(fell / rounds < 8, `${fell} falls in ${rounds} rounds`); console.log(id, 'far', far.toFixed(0), 'falls', fell, 'rounds', rounds);
+});
+test('only one moth flies: a second one is kept, and a computer does not try', () => {
+  const { g, ks: [a, b, c] } = scene(0, 5, 10); give(g, c, 'moth'); const first = g.arms.moth; give(g, b, 'moth'); assert.equal(b.item, 'moth'); assert.equal(g.arms.moth, first); assert.ok(!g.arms.wants(b));
+});
+test('a loose button is wide enough to be hit', () => {
+  const { g, ks: [a] } = scene(0, 30); g.arms.traps.push({ ...road(a.s, a.o + 1.4), t: 2, owner: 'x' }); g.step(); assert.ok(a.skid > 0);
+});
+test('who changes their vote gets the wait again', () => {
+  const g = new KartEngine(seeded(7)); g.addPlayer({ id: 'a', name: 'A', color: COLORS[0] }); g.vote('a', 'milk'); run(g, 1.5); g.vote('a', 'desk'); run(g, 1.5); assert.equal(g.phase, 'map'); run(g, .6); assert.equal(g.phase, 'pick'); assert.equal(g.map.id, 'desk');
+  g.ready('a'); assert.equal(g.seat('a').ready, true); g.ready('a'); assert.equal(g.seat('a').ready, false, 'to choose again'); run(g, 2); assert.equal(g.phase, 'pick');
+});
+test('one press at the right moment is a start boost, hammering is not', () => {
+  const boosts = presses => { const { g } = scene(0, 3); g.startRace(); const k = g.racers.find(r => r.seat.id === 'p0'), seen = []; for (let i = 0; i < 60 * 5 && g.phase === 'ready'; i++) { const left = g.wait - g.clock; g.input('p0', 0, presses(left)); g.step(); seen.push(...g.events); g.events = []; } return seen.some(e => e.kind === 'rev' && e.id === 'p0') && k.boost > 0; };
+  assert.ok(boosts(left => left < .3)); assert.ok(!boosts(left => left < 1)); assert.ok(!boosts(() => true)); assert.ok(!boosts(left => Math.floor(left * 5) % 2 === 0), 'hammering'); assert.ok(boosts(left => left < .3 || (left < 2 && left > 1.8)), 'an early try is forgiven');
 });

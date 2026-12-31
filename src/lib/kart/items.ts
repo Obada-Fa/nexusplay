@@ -9,7 +9,7 @@ export const ITEM_NAMES: Record<Item, string> = { yarn: "Yarn ball", button: "Lo
 export const ARMS = {
   reach: 1.35, again: 2.5, open: 0.8, grace: 2.4,
   tangle: 1, skid: 0.75, flat: 2, eaten: 2, elastic: 1.25, cosy: 9, iron: 3.4,
-  ball: 22, back: 8, rolls: 2.4, seeks: 14, turns: 4, lies: 22, traps: 10, moth: 25,
+  button: 1.5, ball: 22, back: 8, rolls: 2.4, seeks: 14, turns: 4, lies: 22, traps: 10, moth: 25,
 };
 /** How likely each item is for the first, in the middle and for the last. Whoever is behind gets what brings them back. */
 const ODDS: Record<Item, [number, number, number]> = { yarn: [1.5, 4, 2.5], button: [4, 2, 0], elastic: [0.5, 2, 3.5], cosy: [3, 2, 0.5], iron: [0, 0.7, 2], moth: [0, 0.6, 1.8] };
@@ -22,7 +22,9 @@ export function drawItem(f: number, dice: number, moth = true): Item {
 }
 
 export interface Ball { x: number; y: number; h: number; s: number; o: number; way: 1 | -1; t: number; owner: string; paint: Racer["seat"]["paint"] }
-export interface Trap { x: number; y: number; h: number; t: number; owner: string }
+export interface Trap { x: number; y: number; h: number; t: number; owner: string;
+  /** Thrown by somebody who is out: their colour. */
+  paint?: Racer["seat"]["paint"] }
 export interface Moth { x: number; y: number; t: number; owner: string; target: Racer }
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -53,13 +55,15 @@ export class Arsenal {
     if (item === "yarn") {
       // It rolls ahead; from the front there is nobody ahead, so it rolls back.
       const way = k === g.leader ? -1 : 1, s = k.s + way * 1.9; this.balls.push({ ...g.map.road(s, k.o), s, o: k.o, way, t: 0, owner: id, paint: k.seat.paint });
-    } else if (item === "button") { this.traps.push({ ...g.map.road(k.s - 2, k.o), t: 0, owner: id }); if (this.traps.length > ARMS.traps) this.traps.shift(); }
+    } else if (item === "button") this.drop({ ...g.map.road(k.s - 2, k.o), t: 0, owner: id });
     else if (item === "elastic") k.boost = Math.max(k.boost, ARMS.elastic);
     else if (item === "cosy") k.cosy = ARMS.cosy;
     else if (item === "iron") { k.iron = ARMS.iron; k.flat = k.eaten = k.skid = 0; }
-    else { const target = this.prey(k); if (!target) { k.item = item; return; } this.moth = { x: k.x, y: k.y, t: 0, owner: id, target }; }
+    else { const target = this.moth ? undefined : this.prey(k); if (!target) { k.item = item; return; } this.moth = { x: k.x, y: k.y, t: 0, owner: id, target }; }
     g.events.push({ kind: item, id });
   }
+  /** A loose button on the road; the oldest goes when there are too many. */
+  drop(q: Trap) { this.traps.push(q); if (this.traps.length > ARMS.traps) this.traps.shift(); }
   /** The moth goes for whoever is first, and never for whoever sent it. */
   private prey(k: Racer) { return this.g.alive.filter(r => r !== k).sort((a, b) => b.s - a.s)[0]; }
 
@@ -70,7 +74,7 @@ export class Arsenal {
       case "yarn": return k === this.g.leader ? behind : ahead;
       case "button": return behind;
       case "iron": return others.some(d => d > -3 && d < 9);
-      case "moth": return k !== this.g.leader;
+      case "moth": return !this.moth && k !== this.g.leader;
       default: return true;
     }
   }
@@ -97,7 +101,7 @@ export class Arsenal {
       if (on) for (const k of alive) if (k.seat.id !== b.owner && k.z < 0.8 && !k.fell && near(k, b) < 1.35 && !(k.grace > 0)) { this.hit(k, "tangle"); b.t = Infinity; break; }
     }
     this.balls = this.balls.filter(b => b.t < ARMS.rolls);
-    for (const q of this.traps) { q.t += dt; if (on) for (const k of alive) if (k.z < 0.4 && near(k, q) < 1.15 && (k.seat.id !== q.owner || q.t > 1) && this.hit(k, "skid")) { q.t = Infinity; break; } }
+    for (const q of this.traps) { q.t += dt; if (on) for (const k of alive) if (k.z < 0.4 && near(k, q) < ARMS.button && (k.seat.id !== q.owner || q.t > 1) && this.hit(k, "skid")) { q.t = Infinity; break; } }
     this.traps = this.traps.filter(q => q.t < ARMS.lies);
     const m = this.moth;
     if (m) {

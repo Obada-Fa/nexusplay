@@ -47,7 +47,7 @@ export const RULES: Record<string, Rules> = {
     middle: "Swipe anywhere to turn",
   },
   kart: {
-    lines: () => ["Stay in the picture, or you're out.", "Drive into a box, then tap your weapon.", "Last one left wins. First to 3."],
+    lines: () => ["Your kart drives itself. Stay in view!", "Drive into a box, then tap your weapon.", "Last one left wins. First to 3."],
     left: "Hold to steer left", right: "Hold to steer right",
   },
   roulette: {

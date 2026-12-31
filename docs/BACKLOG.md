@@ -157,8 +157,9 @@ Owner feedback from playing it, 30 December 2026. We take these one by one, and 
 | K10 | Steering is still a little too aggressive. | done, to be felt on real phones: a short press turns about half as much as before. | S |
 | K11 | A wider road, above all with more than four. | done: 29% wider, on a longer loop with rounder bends. The lead that wins a round shrinks from second 12 on, so rounds stay short. | M |
 | K12 | The map needs more details and personality. | done, first go: a sewing table with a tape measure, scissors, pincushion, knitted sheep, one sock, and arrows before the bends. | M |
-| K13 | Two more maps, in case the first one isn't much fun. | done, to be felt on real phones: Homework (exercise book, coloured pencils, a sliding eraser, highlighter arrows that sling you ahead) and Breakfast (chocolate biscuits on milk; where the edge has icing there is no rope, and you fall in). Everybody votes before each match. | L |
+| K13 | Two more maps, in case the first one isn't much fun. | done, to be felt on real phones: Homework (exercise book, coloured pencils, a sliding eraser, highlighter arrows that sling you ahead) and Breakfast (chocolate biscuits on milk; where the edge is bitten off, with a dark and red line, there is no rope, and you fall in). Everybody votes before each match. | L |
 | K14 | Countdown, winner signs, sounds and music. | done, sound not heard by a person yet: every weapon has its own sound, and a tune that gets quicker when the round gets tight. | M |
+| K15 | A critical look at the whole game: what could be better? | done, to be felt on real phones: easier computers, a start boost (both sides just before GO), players who are out throw one button per round, a warning before you drop out, a line in the final duel, the weapon under the thumbs, controls explained, less memory. Still open: with eight players about 2.6 are out within the first 8 seconds (simulated). | L |
 
 ## Token Night, roulette and updates
 

@@ -90,8 +90,9 @@ test('somebody joins, drops out, comes back and leaves in the middle', () => {
   const g = party(2); race(g, 5); g.addPlayer({ id: 'late', name: 'Late', color: COLORS[4] }); assert.equal(g.status('late').role, 'wait'); assert.ok(g.shown.some(s => s.id === 'late'));
   let r = g.round; race(g, 200, () => g.round === r); assert.equal(g.status('late').role, 'in');
   g.input('late', 1, true); g.setAway('late', true); assert.equal(g.seat('late').steer, 0); g.input('late', 1, true); assert.equal(g.seat('late').steer, 0); r = g.round; race(g, 200, () => g.round === r); assert.equal(g.status('late').role, 'wait', 'not lined up without a phone');
+  for (const s of g.standings()) s.wins = 0; // or the match may be over, and there is no next round
   g.addPlayer({ id: 'late', name: 'Late', color: COLORS[4] }); r = g.round; race(g, 200, () => g.round === r); assert.equal(g.status('late').role, 'in');
-  g.removePlayer('p0'); race(g, 3); g.removePlayer('p1'); g.removePlayer('late'); assert.equal(g.phase, 'waiting'); g.step(); g.addPlayer({ id: 'n', name: 'N', color: COLORS[1] }); assert.equal(g.phase, 'map'); g.vote('n', 'wool'); for (let i = 0; i < 60; i++) g.step(); g.ready('n'); for (let i = 0; i < 60; i++) g.step(); assert.equal(g.phase, 'ready'); assert.equal(g.round, 1);
+  g.removePlayer('p0'); race(g, 3); g.removePlayer('p1'); g.removePlayer('late'); assert.equal(g.phase, 'waiting'); g.step(); g.addPlayer({ id: 'n', name: 'N', color: COLORS[1] }); assert.equal(g.phase, 'map'); g.vote('n', 'wool'); for (let i = 0; i < KART.sureMap * 60 + 6; i++) g.step(); assert.equal(g.phase, 'pick'); g.ready('n'); for (let i = 0; i < 60; i++) g.step(); assert.equal(g.phase, 'ready'); assert.equal(g.round, 1);
 });
 test('the keyboard gives way to the first phone, and input is only ever left, right, straight', () => {
   const g = new KartEngine(seeded(1)); assert.equal(g.phase, 'waiting'); g.step(); g.addPlayer({ id: KEYBOARD, name: 'You', color: COLORS[2] }); assert.equal(g.people.length, 1);
@@ -133,4 +134,78 @@ test('the picture gets smaller only where that helps', () => {
   const slow = new Pace(); run(slow, p => 40 * p.sharp ** 2, 900); assert.equal(slow.sharp, SHARP[1]);
   const tv = new Pace(); run(tv, () => 33.3, 90); assert.equal(tv.sharp, SHARP[1]); run(tv, () => 33.3, 900); assert.equal(tv.sharp, 1, 'a screen with 30 pictures a second');
   const away = new Pace(); run(away, () => 5000, 200); assert.equal(away.sharp, 1); // another tab
+});
+
+/** A round under way; everybody but the first kart of p0 keeps driving by itself. */
+const going = (n, seed) => { const g = party(n, seed); g.phase = 'go'; g.arms.boxes = []; return g; };
+const frames = (g, seconds) => { const seen = []; for (let i = 0; i < seconds * 60; i++) { g.step(); seen.push(...g.events); g.events = []; } return seen; };
+const kartOf = (g, id) => g.racers.find(r => r.seat.id === id);
+test('a match that is over stays over when the champion goes home, and is scored once', () => {
+  const g = going(2); const [a, b] = ['p0', 'p1'].map(id => kartOf(g, id)); a.seat.wins = KART.wins - 1; for (const k of g.racers) if (k !== a) g.drop(k); g.events = [];
+  assert.equal(frames(g, .1).filter(e => e.kind === 'match').length, 1); assert.equal(g.phase, 'over'); g.removePlayer('p0');
+  const seen = frames(g, 3); assert.equal(g.phase, 'over'); assert.equal(seen.filter(e => e.kind === 'match' || e.kind === 'round').length, 0);
+  assert.ok(g.leader); g.status('p1'); g.standings(); assert.equal(g.danger(b), 0); assert.ok(Number.isFinite(g.cam.x + g.cam.y)); assert.ok(g.canAgain);
+});
+test('a late joiner does not get the kart or paint of a computer that is racing', () => {
+  for (let seed = 1; seed < 20; seed++) {
+    const g = going(1, seed), cpus = g.racers.filter(r => r.seat.cpu).map(r => r.seat);
+    g.addPlayer({ id: 'late', name: 'L', color: COLORS[KARTS.indexOf(cpus[0].kart)] }); const late = g.seat('late');
+    assert.ok(!cpus.some(c => c.kart === late.kart || c.paint === late.paint), `seed ${seed}`);
+  }
+});
+test('the hem has room for people first, then computers', () => {
+  const g = party(1); g.line(16); for (let i = 1; i < 8; i++) g.addPlayer({ id: `p${i}`, name: `P${i}`, color: COLORS[i] }); g.round = 2;
+  assert.equal(g.shown.length, KART.most); assert.equal(g.shown.filter(s => !s.cpu).length, 8);
+});
+test('whoever never had a kart is not level with those who raced', () => {
+  const g = going(2); g.addPlayer({ id: 'late', name: 'L', color: COLORS[5] }); assert.ok(!g.standings().some(s => s.id === 'late')); assert.ok(g.standings().some(s => s.id === 'p1'));
+  assert.ok(!KART_RACE.places(g).some(p => p.ids.includes('late'))); g.startMatch(); assert.equal(g.standings().length, 3, 'before anybody raced, everybody is there');
+});
+for (const id of MAPS) test(`${id}: no round starts beside an open edge, in the zip, among pins or at the spool`, () => {
+  const c = course(id);
+  for (let s = 0; s < c.total * 2; s += .5) {
+    const at = c.startAt(s); assert.ok(at <= s && s - at < c.total / 2, `${s} -> ${at}`);
+    for (const [a, b] of c.busy) assert.ok(!(c.lap(at) > a + 1e-5 && c.lap(at) < b), `${s} -> ${at} inside ${a}..${b}`);
+    for (let back = 0; back <= KART.row; back += .2) assert.ok(!c.open(at - back), `${s} -> ${at}`);
+  }
+});
+test('a new match has a clean road', () => {
+  const g = going(2); g.arms.traps.push({ ...g.map.road(100, 0), t: 0, owner: 'x' }); g.arms.balls.push({ t: 0 }); g.arms.moth = { t: 0 }; g.startMatch();
+  assert.equal(g.arms.traps.length + g.arms.balls.length, 0); assert.equal(g.arms.moth, null);
+});
+test('a brake pressed just before GO slings you ahead; earlier or held gives nothing and nobody rolls back', () => {
+  const start = press => {
+    const g = party(3); g.random = () => .99; const seen = [];
+    while (g.phase === 'ready') { const left = g.wait - g.clock; g.input('p0', 0, left < .3); g.input('p1', 0, left < 1.5 && left > 1); g.input('p2', 0, press); g.step(); seen.push(...g.events); g.events = []; }
+    return { g, seen };
+  };
+  const { g, seen } = start(true); assert.deepEqual(seen.filter(e => e.kind === 'rev').map(e => e.id), ['p0']); assert.equal(kartOf(g, 'p0').boost, KART.start); assert.equal(kartOf(g, 'p2').boost, 0);
+  assert.equal(seen.filter(e => e.kind === 'tick').length, 2); const k = kartOf(g, 'p2'), from = k.s; frames(g, KART.latch - .1); assert.ok(k.s > from, 'held brake is ignored'); frames(g, 1); assert.ok(k.vx * Math.sin(k.h) + k.vy * Math.cos(k.h) < 0, 'then it counts');
+  const h = start(true).g; h.input('p2', 0, false); h.input('p2', 0, true); assert.equal(kartOf(h, 'p2').held, false);
+});
+test('later rounds count down 2.4 s, and computers get the start boost now and then', () => {
+  const g = going(1); g.line(16); assert.equal(g.wait, KART.ready); assert.equal(frames(g, KART.ready + .05).filter(e => e.kind === 'tick').length, 2);
+  let n = 0, all = 0; for (let i = 0; i < 200; i++) { g.line(16); g.events = []; g.go(); n += g.events.filter(e => e.kind === 'rev').length; all += 3; g.events = []; }
+  assert.ok(n / all > .12 && n / all < .3, `${n / all}`);
+});
+test('whoever is out throws one button ahead of the leader, clear of pins and spool', () => {
+  const g = going(3), k = kartOf(g, 'p0'); g.drop(k); g.events = []; assert.equal(g.status('p0').heckle, false); g.use('p0'); assert.equal(g.arms.traps.length, 0, 'not at once');
+  g.t += KART.heckle + .1; assert.equal(g.status('p0').heckle, true); g.setAway('p0', true); g.use('p0'); assert.equal(g.arms.traps.length, 0); g.setAway('p0', false); g.use('p0'); g.use('p0');
+  assert.equal(g.arms.traps.length, 1); assert.equal(g.arms.traps[0].paint, k.seat.paint); assert.equal(g.arms.traps[0].owner, 'p0'); assert.deepEqual(g.events.map(e => e.kind), ['heckle']); assert.equal(g.status('p0').heckle, false);
+  for (const id of MAPS) for (let s = 0; s < course(id).total; s += 3) {
+    const g = going(3), k = kartOf(g, 'p0'); g.setMap(id); g.drop(k); g.t += 3; const l = g.racers.find(r => r !== k); l.s = s; g.use('p0'); const q = g.arms.traps[0], c = g.map;
+    let near = Infinity, at = 0; for (let u = s; u < s + c.total / 2; u += .25) { const p = c.road(u, 0), d = Math.hypot(p.x - q.x, p.y - q.y); if (d < near) { near = d; at = u; } }
+    assert.ok(near < c.half(at), `on the road ${id} ${s}`);
+    for (const m of [...c.plan.pins.map(p => p[0]), c.plan.spool]) assert.ok(Math.abs(c.lap(at - m + c.total / 2) - c.total / 2) > KART.clear - 1, `${id} ${s}: by ${m}`);
+  }
+});
+test('danger rises towards the edge of the picture; a duel is two left', () => {
+  const g = going(3), l = g.leader, k = g.racers.find(r => r !== l); assert.equal(g.danger(l), 0); assert.equal(g.duel, false);
+  const at = y => { g.view = () => [960, y]; return g.danger(k); }, edge = VIEW.floor + 30;
+  assert.equal(at(edge - KART.edge - 1), 0); assert.ok(Math.abs(at(edge - KART.edge / 2) - .5) < 1e-9); assert.equal(at(edge + 5), 1); assert.equal(g.status(k.seat.id).danger, true);
+  g.view = () => [1960 - 30, 400]; assert.ok(g.danger(k) > .7); g.view = () => [-10, 400]; assert.ok(g.danger(k) > .7);
+  for (const r of g.alive.slice(2)) g.drop(r); assert.equal(g.duel, true); g.phase = 'ready'; assert.equal(g.duel, false); assert.equal(g.danger(k), 0); assert.equal(g.status('p0').rev, true);
+});
+test('the phone knows how far the drift is wound up', () => {
+  const g = going(1), k = kartOf(g, 'p0'); for (const [held, want] of [[0, 0], [KART.drift[0], 1], [KART.drift[1], 2]]) { k.charge = held; assert.equal(g.status('p0').charge, want); }
 });

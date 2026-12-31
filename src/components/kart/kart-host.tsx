@@ -41,8 +41,15 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       if (!synth || voice !== way.ctx) { synth = new Synth(way.ctx, way.out); voice = way.ctx; }
       synth.at = way.ctx.currentTime; KART_SOUNDS[kind as keyof typeof KART_SOUNDS](synth);
     };
-    let raf = 0, last = 0, acc = 0, told = 0, resting: boolean | null = null, stopped = false, steered = false;
-    const sent = new Map<string, string>(), down = new Set<string>();
+    let raf = 0, last = 0, acc = 0, told = 0, resting: boolean | null = null, stopped = false, steered = false, phase = "", warned = -2000;
+    const sent = new Map<string, string>(), down = new Set<string>(), inDanger = new Set<string>();
+
+    /** A soft knock when somebody gets into danger, at most once in two seconds. */
+    const warn = (id: string, danger: boolean, ts: number) => {
+      if (!danger) { inDanger.delete(id); return; }
+      if (inDanger.has(id)) return;
+      inDanger.add(id); if (ts - warned >= 2000) { warned = ts; hear("danger"); }
+    };
 
     const tell = (ts: number) => {
       // Said again now and then, for a phone that has just come back.
@@ -50,6 +57,7 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       for (const id of players.current.keys()) {
         if (away.current.has(id)) { sent.delete(id); continue; }
         const status = game.status(id), line = JSON.stringify(status);
+        warn(id, status.danger, ts);
         if (all || sent.get(id) !== line) { sent.set(id, line); sock.emit("kart_status", status); }
       }
     };
@@ -59,19 +67,23 @@ export function KartHost({ players, away, paused, roomCode, onMenu, onRest, onFi
       const asking = game.phase === "map" || game.phase === "pick"; if (game.phase !== "map") pictures.map(game.map.id);
       const sewn = pictures.work(asking ? 9 : 20); if (sewn < 1 && !asking) { pictures.waiting(sewn); last = ts; return; }
       if (paused.current) { stopped = true; last = 0; tune.stop(); return; }
+      // A new match: the pictures of the last one's pairs are let go.
+      if (game.phase !== phase) { phase = game.phase; if (phase === "map") pictures.tidy?.(game.people); }
       // A thumb may have come up during the pause; phones say again what they hold.
       if (stopped) { stopped = false; down.clear(); game.release(); }
-      if (last && pace.frame(ts - last)) { ctx.canvas.width = Math.round(1920 * pace.sharp); ctx.canvas.height = Math.round(1080 * pace.sharp); pictures.use(ctx); }
+      // The chosen pairs are sewn before the race. While anything is, a slow picture says nothing about the screen.
+      const whole = sewn === 1 && pictures.ready(game.people, asking || game.phase === "ready" ? 10 : 2);
+      if (last && whole && pace.frame(ts - last)) { ctx.canvas.width = Math.round(1920 * pace.sharp); ctx.canvas.height = Math.round(1080 * pace.sharp); pictures.use(ctx); }
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts; acc += dt;
       while (acc >= 1 / 60 - 1e-4) { game.step(); acc -= 1 / 60; }
       const events = game.events; game.events = [];
       for (const e of events) hear(e.kind);
       if (game.phase === "waiting" || game.phase === "over") tune.stop(); else tune.play(sound.way, game.phase === "go" ? 1 - (game.lead - KART.hurry[2]) / (KART.lead - KART.hurry[2]) : 0);
-      if (sewn === 1) pictures.ready(game.people, asking ? 8 : 2);
       pictures.live(game, events, dt); pictures.paint(game, { code: roomCode, hint: game.phase === "waiting" || (!steered && !asking && Boolean(game.seat(KEYBOARD))) });
       const over = finish.once(KART_RACE, game); if (over) onFinish(over);
       const rest = game.phase === "over" || game.phase === "waiting"; if (rest !== resting) onRest(resting = rest);
       tell(ts);
+      if (game.seat(KEYBOARD)) warn(KEYBOARD, game.status(KEYBOARD).danger, ts);
     };
     raf = requestAnimationFrame(frame);
 

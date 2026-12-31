@@ -17,5 +17,7 @@ test('votes, karts and weapons go from the phone to its own screen, and nothing 
     const stranger = await connect(); stranger.emit('kart_action', { ...room, action: 'use' }); await new Promise(r => setTimeout(r, 120));
     assert.deepEqual(seen, [{ playerId: id, action: 'map', what: 'milk' }, { playerId: id, action: 'choose', what: 'duck' }, { playerId: id, action: 'ready' }, { playerId: id, action: 'use' }]);
     event = once(host, 'player_kart_action'); send({ ...room, action: 'use' }); assert.equal((await event).action, 'use', 'the server is still there');
+    // And back: the screen's word about danger, drifting and the buttons of those who are out reaches that phone as it is.
+    const status = { playerId: id, phase: 'go', role: 'out', danger: true, charge: 2, heckle: true, rev: false }; event = once(phone, 'kart_status'); host.emit('kart_status', status); assert.deepEqual(await event, status);
   } finally { for (const client of clients) client.disconnect(); server.kill(); }
 });

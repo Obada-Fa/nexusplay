@@ -77,7 +77,7 @@ export const GAMES: GameInfo[] = [
     id: "kart",
     name: "PackDrift",
     icon: "",
-    description: "Household objects race with weapons from boxes, on 3 maps. Fall out of the picture and you're out. First to 3 rounds. The computer fills up to 4.",
+    description: "Your household kart drives itself: hold a side to steer, drive into a box, tap the weapon. Fall out of the picture and you're out. First to 3. Computers fill up to 4.",
     color: "#c5432e",
   },
   {

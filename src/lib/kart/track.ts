@@ -50,7 +50,8 @@ export const WIDE = 5.4;
 /** One map to drive on. Its curve is smooth, its corners rounded, and it is measured along the road. */
 export class Course {
   readonly id: MapId; readonly plan: Plan; readonly total: number;
-  /** No round starts in the narrow part, among the pins or at the spool: it starts just before them. */
+  /** No round starts in the narrow part, among the pins, at the spool or beside an open edge: it starts just before them.
+   * Behind each there is room for both rows of the grid. */
   readonly busy: [number, number][];
   private q: Pt[]; private len: number[];
   constructor(id: MapId) {
@@ -70,7 +71,7 @@ export class Course {
     const len = [0]; for (let i = 1; i <= q.length; i++) len.push(len[i - 1] + Math.hypot(q[i % q.length][0] - q[i - 1][0], q[i % q.length][1] - q[i - 1][1]));
     this.q = q; this.len = len; this.total = len[q.length];
     const pins: [number, number][] = []; for (const [s] of plan.pins) { const last = pins.at(-1); if (last && s - last[1] < 14) last[1] = s; else pins.push([s, s]); }
-    this.busy = [[plan.zip[0] - 2, plan.zip[1] + 8], ...pins.map(([a, b]): [number, number] => [a - 6, b + 8]), [plan.spool - 6, plan.spool + 8]];
+    this.busy = [[plan.zip[0] - 2, plan.zip[1] + 8], ...pins.map(([a, b]): [number, number] => [a - 6, b + 8]), [plan.spool - 6, plan.spool + 8], ...plan.falls.map(([a, b]): [number, number] => [a - 6, b + 8])];
   }
   /** Any distance, brought back into one lap. */
   lap = (s: number) => ((s % this.total) + this.total) % this.total;
@@ -86,7 +87,7 @@ export class Course {
   road = (s: number, o: number) => { const c = this.centre(s), h = this.heading(s); return { x: c[0] + o * Math.cos(h), y: c[1] - o * Math.sin(h), h }; };
   /** Is there nothing beside the road at s? */
   open = (s: number) => { const at = this.lap(s); return this.plan.falls.some(([a, b]) => at > a && at < b); };
-  startAt = (s: number) => { for (let i = 0; i < 9; i++) { const at = this.lap(s), busy = this.busy.find(([a, b]) => at > a + 1e-6 && at < b); if (!busy) break; s -= at - busy[0]; } return s; };
+  startAt = (s: number) => { for (let i = 0; i <= this.busy.length; i++) { const at = this.lap(s), busy = this.busy.find(([a, b]) => at > a + 1e-6 && at < b); if (!busy) break; s -= at - busy[0]; } return s; };
 }
 const made = new Map<MapId, Course>();
 /** Worked out when it is first needed: a phone never needs one. */
