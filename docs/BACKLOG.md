@@ -91,7 +91,7 @@ the code. The other numbers come from the playtest only. The rows say what was f
 | P8 | Winners can stay on court for as long as they win. | open: a limit (say three games) if it bothers people | S |
 | P7 | The computer paddle hardly ever misses. | open, question 3 | S |
 | P12 | Nobody catches the serve (owner, 1 January 2027): start slower, then faster and faster, and whoever lost the point serves. | done, to be felt on real phones: the first serve of a game at half speed, later ones at 60%, and every hit makes the ball 1.25 times as fast until it is at the usual speed. The ball lies on the paddle that let it past; holding ▲ or ▼ aims it, and it leaves by itself after 1.25 s. Simulated people who react in 0.3 to 0.4 s return 83 to 93% of the first serves (before: 51 to 63%) and 52 to 58% of the later ones (29 to 44%); a match takes about 50 s instead of 20 to 25 s. | S |
-| P13 | The dark court from before the new look, as a choice (owner, 1 January 2027). | done: "Look" in the game's menu goes through Board (standard), Letters and Original, and the screen remembers it | S |
+| P13 | The dark neon court from before the new look is the standard again; only the court, not the menus (owner, 1 January 2027). | done: "Look" in the game's menu goes through Original (standard), Board and Letters, and the screen remembers it | S |
 
 ## DashZone
 

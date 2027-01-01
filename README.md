@@ -69,8 +69,8 @@ its entry says why, and every other game works.
 - **PongArena**, 1–8: one plays the computer, two duel, three play two against one (someone else is
   alone each game), four play two against two. From five on there is a queue: winners stay.
   Every rally starts gently, the first one of a game slowest, and every hit makes the ball faster. Whoever missed serves from
-  their paddle, and holding ▲ or ▼ aims it. The court has three looks, a board, giant letters or the original dark
-  one: **Look** in the game's menu or on the main remote, or **L** on the TV's keyboard.
+  their paddle, and holding ▲ or ▼ aims it. The court has three looks, the original dark neon one,
+  a board or giant letters: **Look** in the game's menu or on the main remote, or **L** on the TV's keyboard.
 - **PolarBash**, 1–4 bears, computer bears fill up; **WormBlitz**, 1–4 teams. With more phones the
   winner stays after a match and the others make room for whoever is waiting.
 - **Snake**, 1–8 at once: the old one with square blocks, everyone on one board. Alone you play until you crash, for the best

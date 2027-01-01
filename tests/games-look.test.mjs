@@ -152,10 +152,10 @@ test('PongArena, giant letters: the same court for the engine, clear of the room
     assert.ok(Math.abs(c.w / c.h - width / PONG.height) < 1e-9); assert.ok(c.x >= 0 && c.x + c.w <= w + 1e-6 && c.y >= 94 - 1e-6 && c.y + c.h <= h - 10 + 1e-6, `${W} x ${H}`);
     assert.ok(scoreRoom(c, 0) > 700); assert.ok(scoreRoom(c, 470) > 200, `${W} x ${H}: ${Math.round(scoreRoom(c, 470))}`);
   }
-  assert.deepEqual(['box', 'letters', 'original'].map(nextLook), ['letters', 'original', 'box']); assert.equal(savedLook(), STANDARD, 'unless this screen remembers something else'); assert.equal(STANDARD, 'box');
+  assert.deepEqual(['box', 'letters', 'original'].map(nextLook), ['letters', 'original', 'box'], 'round and round'); assert.equal(savedLook(), STANDARD, 'unless this screen remembers something else'); assert.equal(STANDARD, 'original');
   const kept = new Map(); globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-  try { saveLook('original'); assert.equal(savedLook(), 'original'); saveLook('neon'); assert.equal(savedLook(), STANDARD); } finally { delete globalThis.localStorage; }
-  const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8'); assert.deepEqual(JSON.parse(server.match(/\["box",[^\]]*\]/)[0]), Object.keys(LOOKS)); assert.ok(isLook('letters') && !isLook('toString'));
+  try { saveLook('letters'); assert.equal(savedLook(), 'letters'); saveLook('neon'); assert.equal(savedLook(), STANDARD); } finally { delete globalThis.localStorage; }
+  const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8'); assert.deepEqual(JSON.parse(server.match(/\["original",[^\]]*\]/)[0]), Object.keys(LOOKS)); assert.ok(isLook('letters') && !isLook('toString'));
 });
 const slither = n => { const g = new SlitherEngine(new Map(Array.from({ length: n }, (_, i) => ['p' + i, createSnake({ id: 'p' + i, name: 'P' + i, color: '#fff', joinedAt: 0 })])), () => 0.5); g.reset(); g.phase = 'playing'; g.food = []; return g; };
 const lay = (s, x, y, angle) => { s.angle = s.targetAngle = angle; s.shield = 0; s.segments = Array.from({ length: 26 }, (_, i) => ({ x: x - Math.cos(angle) * i * 5, y: y - Math.sin(angle) * i * 5 })); };
@@ -253,7 +253,7 @@ test('server: only the main remote changes the look, only in PongArena, and not 
     assert.equal((await press('up')).menuIndex, 3); const open = await press('select'); await new Promise(r => setTimeout(r, 60)); assert.equal(looks, 1); assert.equal(open.paused, true); assert.equal(open.confirm, null);
     assert.equal((await press('down')).menuIndex, 0);
     for (const look of Object.keys(LOOKS)) { event = once(main, 'session_state'); host.emit('host_pong_look', { look }); assert.equal((await event).pongLook, look); }
-    host.emit('host_pong_look', { look: 'neon' }); main.emit('host_pong_look', { look: 'box' }); assert.equal((await press('down')).pongLook, 'original', 'only the screen says so, and only a look there is');
+    host.emit('host_pong_look', { look: 'neon' }); main.emit('host_pong_look', { look: 'box' }); assert.equal((await press('down')).pongLook, 'letters', 'only the screen says so, and only a look there is');
     await play('Ghost House'); await press('menu'); assert.equal((await press('up')).menuIndex, 2, 'three entries elsewhere'); await press('look'); await new Promise(r => setTimeout(r, 60)); assert.equal(looks, 0);
     assert.deepEqual(others, [], 'no phone hears of it');
   } finally { for (const s of all) s.disconnect(); server.kill(); }

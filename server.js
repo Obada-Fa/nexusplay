@@ -240,7 +240,7 @@ io.on("connection", (socket) => {
         // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
         rules: false, sound: { volume: 8, muted: false, blocked: false },
         // How the shared screen draws PongArena's court; the screen owns it, the menu names it.
-        pongLook: "box",
+        pongLook: "original",
         // The score of the evening lives on the shared screen; the main remote only needs to know this much.
         evening: { games: 0, hidden: false },
         // The server restarted under a running game: the screen tells which one was lost.
@@ -407,7 +407,7 @@ io.on("connection", (socket) => {
   });
   socket.on("host_pong_look", ({ look }) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || room.hostSocketId !== socket.id || !["box", "letters", "original"].includes(look)) return;
+    if (!room || room.hostSocketId !== socket.id || !["original", "box", "letters"].includes(look)) return;
     room.session.pongLook = look; broadcast(room);
   });
   // ── MAIN REMOTE: the score of the evening; the shared screen keeps it ──

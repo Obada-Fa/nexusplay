@@ -52,7 +52,7 @@ export function renderPong(ctx: Ctx, g: PongEngine, W: number, H: number, look: 
   ctx.restore();
 }
 
-/** The standard look: a cream board with the scores above it. */
+/** A cream board with the scores above it. */
 function renderBox(ctx: Ctx, g: PongEngine, w: number, h: number) {
   const c = boxCourt(w, h, g.width);
   box(ctx, c.x - WALL, c.y - WALL, c.w + 2 * WALL, c.h + 2 * WALL, PAPER, WALL);
@@ -195,7 +195,7 @@ function renderOriginal(ctx: Ctx, g: PongEngine, w: number, h: number, u: number
       const [top, bottom, len] = g.zone(side, i);
       if (team.paddles.length === 2) { ctx.globalAlpha = 0.09; ctx.fillStyle = p.color; ctx.fillRect(left ? 0 : W - 130, top, 130, bottom - top); }
       ctx.globalAlpha = p.away ? 0.5 : 1;
-      ctx.shadowColor = ctx.fillStyle = p.color; ctx.shadowBlur = (6 + 24 * g.flash[side]) * glow;
+      ctx.shadowColor = ctx.fillStyle = p.color; ctx.shadowBlur = (14 + 22 * g.flash[side]) * glow;
       ctx.beginPath(); ctx.roundRect(x, p.y, PONG.paddleW, len, 6); ctx.fill();
       ctx.shadowBlur = 0; ctx.globalAlpha = 1;
       if (!g.teams) return;
@@ -208,7 +208,7 @@ function renderOriginal(ctx: Ctx, g: PongEngine, w: number, h: number, u: number
     }
   }
   if (count) { ctx.textAlign = "center"; text(String(count), W / 2, H / 2 - 50, 150, "#ffffff", undefined, 900); }
-  ctx.shadowColor = "#8b5cf6"; ctx.shadowBlur = 20 * glow; ctx.fillStyle = "#c084fc";
+  ctx.shadowColor = "#a855f7"; ctx.shadowBlur = 28 * glow; ctx.fillStyle = "#c084fc";
   ctx.beginPath(); ctx.arc(g.ball.x, g.ball.y, PONG.ball, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
