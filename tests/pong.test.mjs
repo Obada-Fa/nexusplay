@@ -79,19 +79,45 @@ test('late joiners wait for the next game and are in it', () => {
 /** Steps from one paddle face to the other. */
 const CROSS = 1067 - 2 * (PONG.margin + PONG.paddleW + PONG.ball);
 test('the ball crosses in about 1.6 s one against one, teams are half again as fast as before, and a rally gets faster', () => {
-  const g = court('a', 'b'); assert.ok(Math.abs(CROSS / Math.abs(g.ball.vx) / 60 - 1.6) < 0.05, 'one against one');
-  assert.equal(TEAMS.ballSpeed, 6 * 1.5); assert.equal(TEAMS.maxVx, 15 * 1.5); assert.equal(Math.abs(court('a', 'b', 'c').ball.vx), TEAMS.ballSpeed);
-  g.phase = 'playing'; let speed = Math.abs(g.ball.vx);
+  const g = court('a', 'b'), three = court('a', 'b', 'c'); g.point('left'); three.point('left'); assert.ok(Math.abs(CROSS / PONG.ballSpeed / 60 - 1.6) < 0.05, 'one against one');
+  assert.equal(TEAMS.ballSpeed, 6 * 1.5); assert.equal(TEAMS.maxVx, 15 * 1.5); assert.equal(Math.abs(three.ball.vx), TEAMS.ballSpeed * PONG.serveSpeed);
+  assert.equal(Math.abs(g.ball.vx), PONG.ballSpeed * PONG.serveSpeed, 'a serve is gentler');
+  g.phase = 'playing'; g.serving = null; let speed = PONG.ballSpeed;
   for (let hit = 0; hit < 20; hit++) {
     Object.assign(g.ball, { x: 60, y: 300, vx: -speed, vy: 0 }); g.left.paddles[0].y = 255; g.step();
     assert.ok(g.ball.vx > 0); assert.ok(g.ball.vx >= speed); speed = g.ball.vx;
   }
   assert.equal(speed, PONG.maxVx);
 });
+test('the first serve of a game is half as fast, and every hit brings the ball closer to the usual speed, then past it', () => {
+  for (const names of ['ab', 'abc']) {
+    const g = court(...names), usual = names.length > 2 ? TEAMS.ballSpeed : PONG.ballSpeed, speeds = [Math.abs(g.ball.vx)]; assert.equal(speeds[0], usual / 2); assert.equal(g.serving, null);
+    g.phase = 'playing';
+    for (let hit = 0; hit < 5; hit++) { Object.assign(g.ball, { x: 50, y: 300, vx: -speeds.at(-1), vy: 0 }); g.left.paddles[0].y = 255; g.step(); speeds.push(g.ball.vx); }
+    for (let i = 1; i < 6; i++) assert.ok(speeds[i] > speeds[i - 1] * 1.04 && speeds[i] <= speeds[i - 1] * PONG.warmUp + 1e-9, speeds.join(' '));
+    assert.ok(speeds[3] < usual && speeds[4] > usual, speeds.join(' '));
+  }
+});
+test('whoever lets the ball past serves: it lies on their paddle, goes along with it, and leaves the way the paddle moves', () => {
+  for (const loser of ['left', 'right']) for (const dir of ['up', 'down', 'stop']) {
+    const g = court('a', 'b'), id = ids(g, loser)[0], p = g[loser].paddles[0]; g.point(loser === 'left' ? 'right' : 'left');
+    assert.deepEqual(g.serving, { side: loser, i: 0 }); const from = g.ball.y; g.move(id, dir); steps(g, 10);
+    assert.equal(g.ball.y, p.y + PONG.paddleH / 2); assert.equal(Math.sign(g.ball.y - from), { up: -1, down: 1, stop: 0 }[dir]);
+    const face = PONG.margin + PONG.paddleW + PONG.ball; assert.equal(g.ball.x, loser === 'left' ? face : g.width - face);
+    steps(g, PONG.serveSteps); assert.equal(g.phase, 'playing'); assert.equal(g.serving, null); assert.equal(Math.sign(g.ball.vx), loser === 'left' ? 1 : -1, 'away from the server');
+    steps(g, 20); assert.equal(g.left.score + g.right.score, 1, 'the ball does not hit the paddle it came from');
+  }
+  const aimed = court('a', 'b'); aimed.point('left'); aimed.move('b', 'up'); while (aimed.phase === 'serve') aimed.step(); assert.ok(aimed.ball.vy <= -PONG.serveSpread * PONG.serveSpeed / 2 && aimed.ball.vy >= -PONG.serveSpread * PONG.serveSpeed);
+});
+test('in a team the partner serves whose half the ball went through, also when the other one leaves', () => {
+  const g = court('a', 'b', 'c', 'd'); g.ball.y = 500; g.point('right'); assert.deepEqual(g.serving, { side: 'left', i: 1 }); assert.ok(g.ball.y > 300);
+  g.removePlayer(ids(g, 'left')[0]); steps(g, 5); assert.deepEqual(g.serving, { side: 'left', i: 0 }); assert.equal(g.ball.y, g.left.paddles[0].y + TEAMS.soloH / 2);
+  g.ball.y = 100; g.point('left'); assert.deepEqual(g.serving, { side: 'right', i: 0 }); win(g, 'left'); assert.equal(g.serving, null);
+});
 test('the first serve of a game waits longer and flies flatter', () => {
   for (let seed = 1; seed < 40; seed++) {
     const g = new PongEngine(seeded(seed * 313)); g.addPlayer(player('a')); g.addPlayer(player('b')); g.start();
-    assert.equal(g.timer, PONG.firstServe); assert.ok(Math.abs(g.ball.vy) <= PONG.serveSpread / 2);
+    assert.equal(g.timer, PONG.firstServe); assert.ok(Math.abs(g.ball.vy) <= PONG.serveSpread / 2 * PONG.firstSpeed);
     g.point('left'); assert.equal(g.timer, PONG.serveSteps); assert.ok(Math.abs(g.ball.vy) <= PONG.serveSpread);
   }
 });

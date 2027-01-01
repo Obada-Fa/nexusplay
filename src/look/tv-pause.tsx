@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { GameInfo, RemoteCommand, SessionState } from "@/types/socket";
 import { Dock } from "./dock";
 import { GameSymbol } from "./game-symbol";
-import { ENDS, ENTRIES, question } from "./pause";
+import { ENDS, entriesOf, question } from "./pause";
 import { u } from "./tv-parts";
 import styles from "./tv.module.css";
 
@@ -31,7 +31,7 @@ export function TvPause({ state, game, command, bar }: { state: SessionState; ga
       <div className={styles.dock} style={{ top: u(240) }}><Dock x={850} r={190} tab={270} text={150} label="Paused">{game && <span className={styles.symbol}><GameSymbol id={game.id} name={game.name} /></span>}</Dock></div>
       <div className={styles.entries} ref={list}>
         {asked ? <><button onClick={() => command("cancel")}>Cancel</button><button onClick={() => command("confirm")}>{asked.yes}</button></>
-          : ENTRIES.map(([action, text]) => <button key={action} onClick={() => command(action)}>{text}</button>)}
+          : entriesOf(state).map(([action, text]) => <button key={action} onClick={() => command(action)}>{text}</button>)}
       </div>
       {asked && <p className={styles.why} style={{ top: u(690) }}>{ENDS}</p>}
     </div>
