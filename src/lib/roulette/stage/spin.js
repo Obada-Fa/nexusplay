@@ -31,7 +31,7 @@ export function plan(number, { leave = 4.6, land = 6.5, settled = 8.3, showAt = 
   const landed = wheel(land) + pocketAngle(number) + hops[0].p;
 
   // Before landing it runs against the wheel and slows down; counted back from where it has to land.
-  const v0 = 7.2, v1 = 1.5, run = t => v0 * t - (v0 - v1) * t * t / (2 * land);
+  const v0 = 5.6, v1 = 1.3, run = t => v0 * t - (v0 - v1) * t * t / (2 * land);
   return {
     number, leave, land, settled, wheel,
     ball(t) {

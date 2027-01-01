@@ -22,7 +22,7 @@ export const Stake = ({ amount }: { amount: number }) => amount > 0 ? <span key=
 export function BetLabel({ bet }: { bet: BetId }) {
   const n = numberOf(bet), [name, range] = betWords(bet);
   if (n !== null) return <span className={styles.label}><Pocket n={n} /></span>;
-  return <span className={styles.label}>{(bet === "red" || bet === "black") && <i data-colour={bet}><Suit colour={bet} /></i>}{name} {range}</span>;
+  return <span className={styles.label} data-long={name.length > 12}>{(bet === "red" || bet === "black") && <i data-colour={bet}><Suit colour={bet} /></i>}{name} {range}</span>;
 }
 
 /** Your bets as a list, with what came back or could come back. */
@@ -32,3 +32,6 @@ export function BetList({ bets, note }: { bets: Bet[]; note: (bet: Bet) => { tex
     return <li key={b.bet} data-won={won}><BetLabel bet={b.bet} /><Stake amount={b.amount} /><em>{text}</em></li>;
   })}</ul>;
 }
+/** What people play with: the chips of the house, or in a Token Night their own tokens. */
+export const money = (state: { tokens: boolean }) => state.tokens ? "tokens" : "chips";
+export const inTokens = (state: { tokens: boolean }, text: string) => state.tokens ? text.replace("chips", "tokens") : text;

@@ -8,7 +8,7 @@ import { GAMES } from '../src/lib/games.ts';
 
 const source = name => readFileSync(new URL(`../src/lib/${name}/engine.ts`, import.meta.url), 'utf8');
 test('every game has at most three short lines, whose numbers are those of the game', () => {
-  assert.deepEqual(Object.keys(RULES).sort(), GAMES.map(g => g.id).sort());
+  assert.deepEqual(Object.keys(RULES).sort(), [...GAMES.map(g => g.id), 'roulette-tokens'].sort());
   for (const [id, r] of Object.entries(RULES)) for (let n = 0; n <= 8; n++) { const lines = r.lines(n); assert.ok(lines.length <= 3 && lines.every(l => l.length <= 42), `${id}: ${lines}`); assert.ok(r.middle || (r.left && r.right)); }
   const says = (id, n, text) => assert.ok(RULES[id].lines(n).join(' ').includes(text), `${id} ${n}: ${text}`), has = (name, text) => assert.ok(source(name).includes(text), `${name}: ${text}`);
   has('slither', 'duration: 180'); says('snake', 4, '3 minutes'); has('dash', 'wins: 3'); says('dash', 2, 'First to 3'); says('dash', 1, 'best score');

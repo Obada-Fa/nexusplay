@@ -34,6 +34,9 @@
 .panel { box-sizing: border-box; width: min(100%, 420px); max-height: 100%; overflow: auto; display: grid; gap: 14px; padding: 22px; background: var(--np-paper); color: var(--np-ink); border: 5px solid var(--np-ink); }
 .panel h2 { font-size: 30px; line-height: 1.1; }
 .panel p { font-size: 18px; }
+/* The code, and beside it on a phone that lies on its side the words and the button. */
+.scan { display: grid; gap: 14px; } .scan > div { display: contents; } .scan .button { order: 1; }
+.qr { display: block; justify-self: center; width: min(100%, 300px, 100dvh - 260px); min-width: 150px; aspect-ratio: 1; }
 .who { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .louder { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .louder .button { flex: none; width: 76px; font-size: 32px; line-height: 1; padding: 0; }
@@ -65,9 +68,9 @@
 .choices { display: grid; gap: 4px; }
 .choices li { min-height: 60px; box-sizing: border-box; padding: 4px 16px; display: flex; align-items: center; border: 4px solid transparent; font-size: 24px; }
 .choices li[data-on="true"] { background: var(--np-tab); border-color: var(--np-ink); }
-.foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 24px 16px; }
+.foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 8px 24px 16px; }
 .foot > span { display: flex; align-items: center; gap: 12px; } .foot > span svg { width: 36px; height: 36px; }
-.foot .button { min-width: 100px; white-space: nowrap; }
+.foot .button { min-width: 100px; white-space: nowrap; } .foot .wide { width: 100%; }
 .foot .bars { gap: 4px; } .foot .bars i { width: 6px; }
 .hands { display: flex; justify-content: space-around; gap: 16px; margin-top: 10px; text-align: center; font-size: 20px; line-height: 1.15; text-wrap: balance; }
 .hands span { flex: 1; }
@@ -118,3 +121,27 @@
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .form > :only-child { grid-column: 1 / -1; }
 @media (orientation: landscape) and (max-width: 640px) { .choices li { font-size: 20px; padding: 4px 12px; } .pause .foot > span svg { display: none; } }
+@media (orientation: landscape) and (max-height: 480px) {
+  .over:has(.scan) .panel { width: min(100%, 620px); padding: 16px 20px; }
+  .over:has(.scan) h2 { display: none; }
+  .scan { grid-template-columns: 1fr auto; align-items: center; } .scan > div { display: grid; gap: 18px; } .qr { width: min(300px, 100dvh - 76px); }
+}
+
+/* Token Night */
+.token { width: 74%; height: 74%; color: var(--np-paper); --cut: var(--np-hot); }
+.about { min-height: 72px; }
+.balance { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; } .bar .balance svg { width: 26px; height: 26px; }
+.bar[data-game="true"] .balance { --cut: var(--np-ink); } .shell:has([data-paint]) .bar .balance { --cut: var(--np-paper); }
+@media (max-width: 370px) { .bar[data-game="true"] .balance span { display: none; } }
+.bet { height: 100%; box-sizing: border-box; overflow: auto; padding: 4px 20px 16px; display: flex; flex-direction: column; justify-content: space-evenly; gap: 12px; }
+.bet > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.bet h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 32px; line-height: 1.1; } .bet h2 b { font-variant-numeric: tabular-nums; }
+.bet p { font-size: 18px; text-wrap: balance; }
+.back { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .back[data-one] { grid-template-columns: minmax(0, 1fr); }
+.back button { min-height: 84px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 4px solid var(--np-ink); color: var(--np-ink); font-size: 22px; line-height: 1.1; }
+.back button[aria-pressed="true"] { border-width: 9px; padding: 1px 5px; } .back button:focus-visible { outline: 4px solid var(--np-paper); outline-offset: -13px; }
+.back span { min-width: 0; overflow-wrap: anywhere; } .back svg { flex: none; width: 30px; height: 30px; }
+.bet .louder p { flex: 1; display: grid; text-align: center; } .bet .louder b { font-size: 26px; line-height: 1.15; }
+.stakes { text-align: center; } .bet .main[aria-pressed="true"] { background: var(--np-paper); }
+@media (max-height: 620px) { .bet, .bet > div { gap: 8px; } .back button { min-height: 60px; } .bet h2 { font-size: 28px; } }
+@media (orientation: landscape) { .bet { flex-direction: row; align-items: center; justify-content: stretch; gap: 24px; } .bet > div { flex: 1 1 0; min-width: 0; } }

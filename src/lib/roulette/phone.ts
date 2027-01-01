@@ -1,7 +1,8 @@
 // What the phone of roulette knows and does, without React or a socket, so it can be tested.
 // A tap is shown at once and laid over the server's last state until the server has answered: docs/ROULETTE.md
 import { RULES_OF_PLAY } from "./constants.js";
-import { RED, payout } from "./engine.js";
+import { payout } from "./engine.js";
+import { RED, spot } from "./table.js";
 import type { Answer, Bet, BetId, PhonePlayer, PhoneState, Refusal } from "./types.ts";
 
 export type Pick = number | "all";
@@ -17,16 +18,20 @@ export const BUZZ = { tap: 10, no: [18, 40, 18], tick: 8, chaos: [30, 50, 30, 50
 
 // ─── Words ───────────────────────────────────────────────────────────────────
 const NAMES: Record<string, [string, string]> = {
-  red: ["Red", ""], black: ["Black", ""], low: ["Low", "1–18"], high: ["High", "19–36"],
-  dozen1: ["1–12", ""], dozen2: ["13–24", ""], dozen3: ["25–36", ""],
+  red: ["Red", ""], black: ["Black", ""], low: ["Low", "1–18"], high: ["High", "19–36"], odd: ["Odd", ""], even: ["Even", ""],
+  dozen1: ["1–12", ""], dozen2: ["13–24", ""], dozen3: ["25–36", ""], col1: ["Column 1", ""], col2: ["Column 2", ""], col3: ["Column 3", ""],
 };
 /** The number of a bet on one number, else null. */
-export const numberOf = (bet: BetId) => bet.startsWith("n") ? Number(bet.slice(1)) : null;
-export const betWords = (bet: BetId): [string, string] => NAMES[bet] ?? ["Number", bet.slice(1)];
+export const numberOf = (bet: BetId) => /^n\d+$/.test(bet) ? Number(bet.slice(1)) : null;
+/** A chip between numbers is called by its numbers: "17 + 20", or "1–6" for six of them. */
+function between(bet: BetId): [string, string] {
+  const { numbers } = spot(bet);
+  return numbers.length > 4 ? [`${numbers[0]}–${numbers[numbers.length - 1]}`, "six numbers"] : [numbers.join(" + "), ""];
+}
+export const betWords = (bet: BetId): [string, string] => NAMES[bet] ?? (numberOf(bet) === null ? between(bet) : ["Number", bet.slice(1)]);
 export const betName = (bet: BetId) => betWords(bet).filter(Boolean).join(" ");
-const kindOf = (bet: BetId) => bet.startsWith("dozen") ? "dozen" : bet.startsWith("n") ? "number" : "even";
 /** How many chips come back for each chip, on a normal and on a golden number. */
-export const pays = (bet: BetId, golden = false) => (golden ? RULES_OF_PLAY.goldPays : RULES_OF_PLAY.pays)[kindOf(bet)];
+export const pays = (bet: BetId, golden = false) => (golden ? RULES_OF_PLAY.goldPays : RULES_OF_PLAY.pays)[spot(bet).kind];
 export const colourOf = (n: number) => n === 0 ? "green" : RED.has(n) ? "red" : "black";
 
 /** Short and friendly, or null where nothing needs saying. */
@@ -61,7 +66,6 @@ const add = (bets: Bet[], bet: BetId, amount: number): Bet[] => {
 };
 const sum = (bets: Bet[]) => bets.reduce((n, b) => n + b.amount, 0);
 export const onBet = (me: PhonePlayer, bet: BetId) => me.bets.find(b => b.bet === bet)?.amount ?? 0;
-export const onNumbers = (me: PhonePlayer) => me.bets.filter(b => numberOf(b.bet) !== null);
 
 /** Won or lost, and what every bet brought back. */
 export function outcome({ number, gold, me }: PhoneState) {

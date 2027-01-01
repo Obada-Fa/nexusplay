@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import ts from 'typescript';
 registerHooks({
-  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/lib/') && /^\.\.?\//.test(id) && !id.endsWith('.ts') ? `${id}.ts` : id, ctx),
+  resolve: (id, ctx, next) => next(id.startsWith('@/') ? new URL(`../src/${id.slice(2)}.ts`, import.meta.url).href : ctx.parentURL?.includes('/src/lib/') && /^\.\.?\//.test(id) && !/\.(ts|js)$/.test(id) ? `${id}.ts` : id, ctx),
   load: (url, ctx, next) => !url.includes('/src/lib/') ? next(url, ctx) : { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText },
 });
 const { Evening, Finish, placesOf, points, RULE, POINTS } = await import('../src/lib/evening.ts');
@@ -70,7 +70,7 @@ test('server: only the main remote turns the score, only the TV reports it, and 
     const a = await join(1, key), b = await join(2); assert.match(a.tag, /^[0-9a-f]{32}$/); assert.equal(b.tag, '');
     wait = once(b.s, 'session_state', s => s.evening.games === 3); tv.emit('host_evening', { games: 3, hidden: true }); assert.deepEqual((await wait).evening, { games: 3, hidden: true });
     await quiet(b.s, 'session_state', () => { a.s.emit('host_evening', { games: 9, hidden: false }); for (const games of [-1, 1.5, '3', 1e9, null]) tv.emit('host_evening', { games, hidden: false }); tv.emit('host_evening', null); });
-    for (const action of ['new', 'hide', 'show']) { wait = once(tv, 'evening_turn'); a.s.emit('evening_turn', { roomCode, action }); assert.deepEqual(await wait, { action }); }
+    for (const action of ['new', 'hide', 'show', 'end']) { wait = once(tv, 'evening_turn'); a.s.emit('evening_turn', { roomCode, action }); assert.deepEqual(await wait, { action }); }
     await quiet(tv, 'evening_turn', () => { b.s.emit('evening_turn', { roomCode, action: 'new' }); a.s.emit('evening_turn', { roomCode, action: 'drop' }); a.s.emit('evening_turn', { roomCode: '9999', action: 'new' }); a.s.emit('evening_turn', null); });
     assert.ok(![...a.log, ...b.log].some(m => JSON.stringify(m).includes(a.tag)), 'no phone sees a tag');
   } finally { for (const s of all) s.disconnect(); server.kill(); }

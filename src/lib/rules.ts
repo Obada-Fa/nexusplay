@@ -47,14 +47,20 @@ export const RULES: Record<string, Rules> = {
     middle: "Swipe anywhere to turn",
   },
   kart: {
-    lines: () => ["Stay in the picture, or you're out.", "A pin's ball throws you off the road.", "Last one left wins. First to 3."],
+    lines: () => ["Your kart drives itself. Stay in view!", "Drive into a box, then tap your weapon.", "Last one left wins. First to 3."],
     left: "Hold to steer left", right: "Hold to steer right",
   },
   roulette: {
     lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You get 50.", "Most chips after 8 rounds wins."],
     middle: "Pick a chip, then tap your bets",
   },
+  "roulette-tokens": {
+    lines: () => ["You play with your own tokens.", "Bet on your phone. Rarer bets pay more.", "No bet? Then you keep your tokens."],
+    middle: "Pick a chip, then tap your bets",
+  },
 };
+/** Which rules a game has now: in a Token Night roulette is played without the help of the house. */
+export const rulesOf = (game: string, tokens: boolean) => tokens && `${game}-tokens` in RULES ? `${game}-tokens` : game;
 
 /** The card is for whoever hasn't seen it: a game everybody here already got the rules of starts straight away. */
 export class RulesSeen {

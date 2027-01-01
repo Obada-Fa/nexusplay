@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import QRCode from "qrcode";
 import { addresses, chosenAddress, nextAddress, type Address, type LocalAddresses } from "@/lib/address";
+import { drawQr } from "@/lib/qr";
 
-/** What a guest needs: the link, the short address to type by hand (phones are sent on to /join), and the QR code. */
-export interface JoinLink { url: string; address: string; qr: string; kind: Address["kind"]; at: number; of: number }
+/** What a guest needs: the link, the short address to type by hand (phones are sent on to /join), and the QR code. `small`: the same code for the corner of a game. */
+export interface JoinLink { url: string; address: string; qr: string; small: string; kind: Address["kind"]; at: number; of: number }
 
 const REMEMBER = "nexus-address";
 const remembered = () => { try { return localStorage.getItem(REMEMBER); } catch { return null; } };
@@ -12,15 +12,12 @@ async function make(roomCode: string, list: Address[], now: Address): Promise<Jo
   const target = new URL("/join", window.location.origin);
   target.hostname = now.address;
   target.searchParams.set("code", roomCode);
-  // Dark on light: many phone cameras don't read an inverted code. The edge of 4 modules belongs to it, and whoever shows it puts
-  // something light behind it. Drawn as lines, so it is sharp in every size. The colour is --np-ink of look.css.
-  const drawn = await QRCode.toString(target.toString(), { type: "svg", margin: 4, color: { dark: "#12291b", light: "#0000" } });
-  const qr = `data:image/svg+xml,${encodeURIComponent(drawn)}`;
-  return { url: target.toString(), address: target.host, qr, kind: now.kind, at: list.indexOf(now) + 1, of: list.length };
+  const url = target.toString(), [qr, small] = await Promise.all([drawQr(url), drawQr(url, true)]);
+  return { url, address: target.host, qr, small, kind: now.kind, at: list.indexOf(now) + 1, of: list.length };
 }
 
-/** The invitation, and a way to try the computer's other addresses. `shown`: the computer is asked again each time the QR code appears. */
-export function useJoinLink(roomCode: string, shown: boolean) {
+/** The invitation, and a way to try the computer's other addresses. The small code is always there; `large`: the computer is asked again each time a large one appears. */
+export function useJoinLink(roomCode: string, large: boolean) {
   const [known, setKnown] = useState<{ list: Address[]; choice: string | null } | null>(null);
   const [link, setLink] = useState<JoinLink | null>(null);
   const refresh = useCallback(() => {
@@ -30,11 +27,10 @@ export function useJoinLink(roomCode: string, shown: boolean) {
       .catch(() => setKnown(old => old ?? { list: addresses(host, null), choice: null })); // No answer: keep what worked.
   }, []);
   useEffect(() => {
-    if (!shown) return;
     refresh();
     window.addEventListener("online", refresh);
     return () => window.removeEventListener("online", refresh);
-  }, [shown, refresh]);
+  }, [large, refresh]);
   useEffect(() => {
     if (!roomCode || !known) return;
     let stale = false;

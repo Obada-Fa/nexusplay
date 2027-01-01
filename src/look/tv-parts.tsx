@@ -23,6 +23,12 @@ export function Message({ now, room }: { now: Happening; room: number }) {
   return firstThatFits(message(now), room / LEAST, width);
 }
 
+/** The code that is always there during a game, top right, so a late guest never has to wait. `className`: where a game without a bar has room for it. */
+export function CornerQr({ link, roomCode, className = "" }: { link: JoinLink | null; roomCode: string; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a data: URL made here; next/image has nothing to optimise
+  return link && <img className={`${styles.tag} ${className}`} src={link.small} alt={`QR code to join room ${roomCode}`} />;
+}
+
 /** `size`: with the light edge that belongs to the code. */
 export function Qr({ link, roomCode, size }: { link: JoinLink | null; roomCode: string; size?: number }) {
   const side = size && { width: u(size), height: u(size) };

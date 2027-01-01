@@ -2,7 +2,7 @@
 // Plain JavaScript, like server.js. Events and states: docs/ROULETTE.md
 import { randomInt, randomUUID } from "node:crypto";
 import { Bucket } from "../rhythm/trust.js";
-import { TIMES } from "./constants.js";
+import { RULES_OF_PLAY, TIMES } from "./constants.js";
 import { Roulette } from "./engine.js";
 
 // For tests only: a number below 1 makes every phase shorter.
@@ -22,10 +22,21 @@ function reason(room) {
   return people(room).some(p => p.here) ? null : "empty";
 }
 
-/** A new game at this table. Nothing is sent before `syncRoulette`. @param {any} room */
-export function startRoulette(room) {
+/**
+ * The tokens each player has in a Token Night, by id. null: an ordinary game with the house's chips; undefined: not
+ * something the TV would send. Somebody who left a moment ago is passed over. @param {any} room @param {unknown} chips
+ */
+export function broughtBy(room, chips) {
+  if (chips === undefined) return null;
+  if (!chips || typeof chips !== "object" || Array.isArray(chips)) return undefined;
+  const all = Object.entries(chips), most = RULES_OF_PLAY.maxChips;
+  if (all.length > RULES_OF_PLAY.maxPlayers || !all.every(([, n]) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= most)) return undefined;
+  return new Map(all.filter(([id]) => room.players.has(id)));
+}
+/** A new game at this table. Nothing is sent before `syncRoulette`. @param {any} room @param {Map<string, number> | null} brought see `broughtBy` */
+export function startRoulette(room, brought = null) {
   stopRoulette(room);
-  const at = now(), game = new Roulette({ id: randomUUID(), players: people(room), now: at, random: n => randomInt(n), times });
+  const at = now(), game = new Roulette({ id: randomUUID(), players: people(room), now: at, random: n => randomInt(n), times, brought });
   // With a rules card the clock stands from the start: not a moment of the betting is used up.
   game.setPaused(reason(room), at);
   room.roulette = { game, timer: null };
@@ -82,6 +93,14 @@ export function wireRoulette(io, socket, rooms) {
     const { game } = room.roulette, at = now();
     if (isHost(room)) socket.emit("roulette_state", game.tvState(at));
     else if (room.players.has(socket.data.playerId)) socket.emit("roulette_state", game.phoneState(socket.data.playerId, at));
+  });
+
+  // Somebody came to a table with tokens later: only the TV knows what they have.
+  socket.on("roulette_seat", ({ gameId, playerId, chips, from }) => {
+    const room = mine();
+    if (!isHost(room) || room.roulette?.game.id !== gameId || !room.players.has(playerId)) return;
+    if (!Number.isInteger(chips) || chips < 0 || chips > RULES_OF_PLAY.maxChips) return;
+    if (room.roulette.game.bring(playerId, chips, typeof from === "string" ? from : "", now())) push(io, room);
   });
 
   socket.on("roulette_scored", ({ gameId }) => {

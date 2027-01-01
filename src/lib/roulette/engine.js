@@ -1,6 +1,7 @@
 // The rules of roulette, with no clock, socket or dice of its own: the caller passes the time (ms) and `random`.
 // Plain JavaScript, like server.js, which runs it. Types: ./types.ts
-import { RULES_OF_PLAY, TIMES } from "./constants.js";
+import { RULES_OF_PLAY, TIMES, TOKEN_RULES } from "./constants.js";
+import { RED, SPOTS, spot } from "./table.js";
 
 /** @typedef {import("./types.ts").BetId} BetId */
 /** @typedef {import("./types.ts").Bet} Bet */
@@ -15,21 +16,14 @@ import { RULES_OF_PLAY, TIMES } from "./constants.js";
  * }} Seat
  */
 
-export const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+export { RED };
 /** Every bet there is. Anything else is refused. */
-export const BETS = new Set(/** @type {BetId[]} */ ([
-  "red", "black", "low", "high", "dozen1", "dozen2", "dozen3",
-  ...Array.from({ length: 37 }, (_, n) => `n${n}`),
-]));
+export const BETS = new Set(SPOTS.keys());
 
-/** @param {BetId} bet @param {number} number @returns {"even" | "dozen" | "number" | null} null: the bet lost */
+/** @param {BetId} bet @param {number} number @returns {import("./table.js").Kind | null} null: the bet lost */
 export function wins(bet, number) {
-  if (bet === "red") return RED.has(number) ? "even" : null;
-  if (bet === "black") return number > 0 && !RED.has(number) ? "even" : null;
-  if (bet === "low") return number >= 1 && number <= 18 ? "even" : null;
-  if (bet === "high") return number >= 19 ? "even" : null;
-  if (bet.startsWith("dozen")) return number > 0 && Math.ceil(number / 12) === Number(bet.slice(5)) ? "dozen" : null;
-  return bet === `n${number}` ? "number" : null;
+  const { kind, numbers } = spot(bet);
+  return numbers.includes(number) ? kind : null;
 }
 /** Chips that come back for one bet. @param {Bet} bet @param {number} number @param {number[]} gold */
 export function payout({ bet, amount }, number, gold, rules = RULES_OF_PLAY) {
@@ -47,11 +41,12 @@ function summed(bets) {
 
 export class Roulette {
   /**
-   * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY }} options
+   * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY, brought?: Map<string, number> | null }} options
+   * `brought`: a Token Night; what each player has, by id. Whoever comes later sits down with `bring`.
    * `random(n)` gives a whole number from 0 to n-1, each as likely.
    */
-  constructor({ id, players, now, random, times = TIMES, rules = RULES_OF_PLAY }) {
-    this.id = id; this.random = random; this.times = times; this.rules = rules;
+  constructor({ id, players, now, random, times = TIMES, brought = null, rules = brought ? TOKEN_RULES : RULES_OF_PLAY }) {
+    this.id = id; this.random = random; this.times = times; this.rules = rules; this.brought = brought;
     /** @type {Map<string, Seat>} */ this.seats = new Map();
     /** @type {Phase} */ this.phase = "bets";
     /** @type {Paused} */ this.paused = null;
@@ -65,6 +60,7 @@ export class Roulette {
     /** @type {number | null} */ this.doneEnd = null;
     this.setPlayers(players, now);
     this.startRound(now);
+    if (brought && !this.holders().length) this.phase = "finished";
   }
 
   // ─── Money ─────────────────────────────────────────────────────────────────
@@ -93,7 +89,7 @@ export class Roulette {
     if (this.phase === "bets") this.close(now);
     else if (this.phase === "closed") this.enter("spin", now);
     else if (this.phase === "spin") this.settle(now);
-    else if (this.round < this.rules.rounds) this.startRound(now);
+    else if (this.round < this.rules.rounds && !(this.brought && !this.holders().length)) this.startRound(now);
     else { this.phase = "finished"; this.doneEnd = null; }
     return true;
   }
@@ -118,13 +114,36 @@ export class Roulette {
     for (const s of this.seats.values()) if (!s.playing && !s.gone) this.seat(s);
     for (const s of this.seats.values()) if (s.playing) { s.fromStart = true; this.ready(s); }
   }
+  /** With tokens: who still has any, of those who are in the room. */
+  holders() { return [...this.seats.values()].filter(s => s.playing && !s.gone && this.total(s) > 0); }
   /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
   seat(seat) {
+    if (this.brought) { // Tokens: with their own, once. Until the TV has said how many they wait.
+      const own = this.brought.get(seat.id); if (own === undefined) return;
+      this.brought.delete(seat.id); seat.chips = own; seat.playing = true;
+      return;
+    }
     const others = [...this.seats.values()].filter(s => s !== seat && s.playing && !s.gone);
     const last = others.sort((a, b) => this.total(a) - this.total(b))[0];
     seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips;
     seat.loan = last ? last.loan : 0;
     seat.playing = true;
+  }
+  /**
+   * Tokens: somebody who came later sits down, at once while the bets are open and else in the next round. Returns whether they are new.
+   * `from`: the seat they left and come back to under another number, with the bets that still lie there.
+   * @param {string} id @param {number} chips @param {string} from @param {number} now
+   */
+  bring(id, chips, from, now) {
+    const s = this.seats.get(id), old = this.seats.get(from);
+    if (!this.brought || this.phase === "finished" || !s || s.gone || s.playing || this.brought.has(id)) return false;
+    if (old?.gone && old.playing) {
+      this.seats.delete(from); this.seats.set(id, Object.assign(old, { id, name: s.name, color: s.color, here: s.here, gone: false }));
+    } else {
+      this.brought.set(id, chips);
+      if (this.phase === "bets") { this.seat(s); this.ready(s); }
+    }
+    this.hurry(now); return true;
   }
   /** The loan and the least to bet, as a player enters a betting phase. @param {Seat} s */
   ready(s) {
@@ -175,7 +194,7 @@ export class Roulette {
       }
       if (this.phase === "finished") continue;
       if (this.seats.size >= this.rules.maxPlayers) {
-        const spare = [...this.seats.values()].find(s => s.gone && !s.bets.length);
+        const spare = [...this.seats.values()].find(s => s.gone && !s.bets.length && !(this.brought && s.chips));
         if (!spare) continue;
         this.seats.delete(spare.id);
       }
@@ -190,8 +209,10 @@ export class Roulette {
   /** Everybody who can bet pressed Done: a few seconds are left. Somebody changing their mind gives the time back. @param {number} now */
   hurry(now) {
     if (this.phase !== "bets") return;
-    const there = [...this.seats.values()].filter(s => s.playing && s.here && !s.gone);
-    if (!there.length || !there.every(s => s.done)) this.doneEnd = null;
+    const can = this.brought ? this.holders() : [...this.seats.values()].filter(s => s.playing && !s.gone), there = can.filter(s => s.here);
+    // With tokens nobody waits for people who have none, nor for a table that everybody left.
+    const empty = !there.length && !(this.brought && !can.length);
+    if (empty || !there.every(s => s.done)) this.doneEnd = null;
     else this.doneEnd ??= (this.paused ? 0 : now) + this.times.done;
   }
 
@@ -260,14 +281,14 @@ export class Roulette {
   }
   /** Those whose places count: at the end, whoever had chips on the table at least once. */
   standings() {
-    return this.ranked([...this.seats.values()].filter(s => this.phase === "finished" ? s.played : s.playing));
+    return this.ranked([...this.seats.values()].filter(s => this.phase === "finished" && !this.brought ? s.played : s.playing));
   }
   /** The TV took the places for the score of the evening. */
   scored() { if (this.phase === "finished") this.reported = true; }
   /** @param {number} now */
   common(now) {
     return {
-      gameId: this.id, phase: this.phase, round: this.round, rounds: this.rules.rounds,
+      gameId: this.id, tokens: this.brought !== null, phase: this.phase, round: this.round, rounds: this.rules.rounds,
       chaos: /** @type {import("./types.ts").Chaos} */ (this.chaos()), gold: [...this.gold],
       msLeft: this.msLeft(now), msTotal: this.phase === "finished" ? 0 : this.length, paused: this.paused,
       history: [...this.history],
@@ -285,7 +306,7 @@ export class Roulette {
       })),
       final: this.phase !== "finished" ? null : {
         places: list.map(r => ({ ids: [r.seat.id], place: r.place })),
-        report: !this.reported && list.length >= 2,
+        report: !this.brought && !this.reported && list.length >= 2,
       },
     };
   }

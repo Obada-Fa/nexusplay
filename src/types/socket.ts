@@ -12,6 +12,18 @@ export interface Player {
 export interface JoinRequest { roomCode: string; playerName: string; playerKey?: string; tabKey?: string; resume?: boolean }
 
 export type RemoteCommand = "menu" | "resume" | "restart" | "lobby" | "up" | "down" | "select" | "confirm" | "cancel";
+/** Token Night. `choose`: how this evening is played. The others: see night-flow.ts. */
+export type NightPhase = "" | "choose" | "bets" | "reveal" | "over" | "payout" | "final";
+export interface NightBet { /** null: no bet */ on: string | null; own: number; done: boolean }
+/** What the last game changed for somebody. `place`: 0 is didn't play. */
+export interface NightChange { earned: number; place: number; bet: { name: string; own: number; net: number; outcome: "won" | "lost" | "back" } | null; /** At the roulette table: what they had before and after. */ chips: { in: number; out: number } | null }
+interface NightShared { /** null: not chosen yet */ mode: "points" | "tokens" | null; phase: NightPhase; round: number; game: string; msLeft: number; pays: number }
+interface NightMine { balance: number; /** In the evening so far; 0 is none. */ place: number; /** Whom they may back. */ may: string[]; bet: NightBet | null; change: NightChange | null }
+/** From the shared screen to the server, about everybody. */
+export interface NightState extends NightShared { people: (NightMine & { id: string })[] }
+/** What one phone gets. */
+export interface NightStatus extends NightShared, NightMine {}
+
 export interface SessionState {
   controllerId: string | null;
   controllerName: string;
@@ -31,6 +43,8 @@ export interface SessionState {
   sound: { volume: number; muted: boolean; blocked: boolean };
   /** Score of the evening on the shared screen: games that gave points, and whether it is shown. */
   evening: { games: number; hidden: boolean };
+  /** The QR code fills the shared screen, because the main remote asked for it. */
+  invite: boolean;
   players: { id: string; name: string; color: string; here: boolean }[];
 }
 
@@ -60,8 +74,16 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
-  evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" }) => void;
+  /** `end`: Token Night has a winner now. */
+  evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" | "end" }) => void;
+  /** Main remote or the shared screen: the QR code large on the shared screen, between games or while one is paused. */
+  invite_show: (payload: { roomCode: string; open: boolean }) => void;
   host_evening: (payload: { games: number; hidden: boolean }) => void;
+  /** Main remote: how the evening is played, and go on without waiting. */
+  night_choose: (payload: { roomCode: string; mode: "points" | "tokens" }) => void;
+  night_skip: (payload: { roomCode: string }) => void;
+  night_bet: (payload: { roomCode: string; round: number } & NightBet) => void;
+  host_night: (payload: NightState) => void;
   /** Main remote: start now. `rules_done`: the shared screen took the card away. */
   rules_skip: (payload: { roomCode: string }) => void;
   rules_done: (payload: Record<string, never>) => void;
@@ -118,10 +140,14 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   player_died: (payload: { playerId: string; score: number }) => void;
   
   // Host -> Server: Game started (relayed to controllers)
-  game_started: (payload: { gameIndex: number; gameName: string; rules?: boolean }) => void;
+  /** `chips`: roulette in a Token Night, what everybody has, by id. */
+  game_started: (payload: { gameIndex: number; gameName: string; rules?: boolean; chips?: Record<string, number> }) => void;
+  /** Somebody came to that table later. `from`: the seat they had under another number. */
+  roulette_seat: (payload: { gameId: string; playerId: string; chips: number; from?: string }) => void;
 
   // Pong paddle movement (controller → host)
   kart_input: (payload: { roomCode: string; steer: number; brake: boolean }) => void;
+  kart_action: (payload: { roomCode: string; action: KartAction; what?: string }) => void;
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
   /** Main remote, in PongArena: draw the court in the other look. */
   pong_look: (payload: { roomCode: string }) => void;
@@ -142,7 +168,11 @@ export interface ServerToClientEvents extends RouletteServerEvents {
   session_state: (payload: SessionState) => void;
   sound_turn: (payload: { action: "up" | "down" | "mute" }) => void;
   rules_skip: (payload: Record<string, never>) => void;
-  evening_turn: (payload: { action: "new" | "hide" | "show" }) => void;
+  evening_turn: (payload: { action: "new" | "hide" | "show" | "end" }) => void;
+  night_choose: (payload: { mode: "points" | "tokens" }) => void;
+  night_skip: (payload: Record<string, never>) => void;
+  player_night_bet: (payload: { playerId: string; round: number } & NightBet) => void;
+  night_state: (payload: NightStatus) => void;
   remote_execute: (payload: { action: "restart" | "lobby" }) => void;
   ghost_status: (payload: GhostStatus) => void;
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
@@ -200,6 +230,7 @@ export interface ServerToClientEvents extends RouletteServerEvents {
 
   // Pong paddle movement relayed (server → host)
   player_kart_input: (payload: { playerId: string; steer: number; brake: boolean }) => void;
+  player_kart_action: (payload: { playerId: string; action: KartAction; what?: string }) => void;
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
   player_pong_look: (payload: Record<string, never>) => void;
 
@@ -363,6 +394,7 @@ export type GhostAction = import("@/lib/ghost/engine").GhostInput;
 export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
 
 // ─── PackDrift ──────────────────────────────────────────────────────────────
+export type KartAction = "use" | "choose" | "ready" | "map";
 export type KartStatus = import("@/lib/kart/engine").KartStatus;
 
 // ─── Dot World ──────────────────────────────────────────────────────────────

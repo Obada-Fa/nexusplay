@@ -12,8 +12,9 @@ import { cleanGhostInput } from "./src/lib/ghost/server.js";
 import { GAME_COUNT } from "./src/lib/game-count.js";
 import { TOWER_NAME, cleanTowerStatus, isTicket } from "./src/lib/tower/server.js";
 import { ROULETTE_NAME } from "./src/lib/roulette/constants.js";
-import { startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
+import { broughtBy, startRoulette, stopRoulette, syncRoulette, wireRoulette } from "./src/lib/roulette/server.js";
 import { createRelay } from "./src/lib/songs/relay.js";
+import { dropNight, tellNight, wireNight } from "./src/lib/night-server.js";
 
 const PORT = Number(process.env.SOCKET_PORT || 3001);
 const HOST = "0.0.0.0"; // Listen on all interfaces so LAN devices can connect
@@ -86,7 +87,9 @@ const io = new Server(httpServer, {
 function session(room) {
   const controller = mainRemote(room);
   const players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: Boolean(room.seats.get(id).socketId) }));
-  return { ...room.session, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
+  // Whoever asked for the large QR code still has the remote, and no game is being played.
+  const invite = Boolean(room.inviting) && room.inviting === controller?.id && (!room.currentGame || room.session.paused);
+  return { ...room.session, invite, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
 function broadcast(room) { io.to(room.hostSocketId).emit("session_state", session(room)); for (const id of room.players.keys()) io.to(id).emit("session_state", session(room)); syncRoulette(io, room); }
 function controls(room, socket) { return room?.hostSocketId && (room.hostSocketId === socket.id || (socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId)); }
@@ -136,6 +139,7 @@ function hostGone(roomCode, room) {
   }
   room.session.rules = false;
   for (const seat of room.seats.values()) { clearTimeout(seat.timer); seat.timer = null; }
+  dropNight(io, room);
   room.hostTimer = setTimeout(() => {
     console.log(`[R] Host of room ${roomCode} did not return.`);
     closeRoom(roomCode, room, "The TV didn't come back, so the room was closed.");
@@ -201,11 +205,13 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    // `over`: a Token Night's game has its result, so nobody starts it again.
+    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
   wireRoulette(io, socket, rooms);
+  wireNight(io, socket, rooms, controls);
 
   // ── HOST: Creates a room ──────────────────────────────────────────────────
   // The same screen gets its room back with `hostKey`. `reclaim` means a new tab that only wants
@@ -224,10 +230,12 @@ io.on("connection", (socket) => {
       hostKey: isKey(hostKey) ? hostKey : null,
       hostTimer: null,
       leadId: null,
+      inviting: null, // the player who asked for the large QR code
       players: new Map(),
       seats: new Map(), // playerId → { playerKey, tabKey, socketId | null, timer }
       past: new Map(), // playerKey → player whose seat ran out or who left
       currentGame: null,
+      night: null, // { state, at }: what the shared screen last said about the Token Night, for phones that come back
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
         // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
         rules: false, sound: { volume: 8, muted: false, blocked: false },
@@ -272,7 +280,7 @@ io.on("connection", (socket) => {
       socket.join([roomCode, seatId]);
       console.log(`[P] ${player.name} is back in room ${roomCode}`);
       socket.emit("join_success", { player, roomCode, gameName: room.currentGame?.gameName ?? "" });
-      broadcast(room);
+      broadcast(room); tellNight(io, room, [seatId]);
       io.to(room.hostSocketId).emit("player_back", { playerId: seatId });
       return;
     }
@@ -311,7 +319,7 @@ io.on("connection", (socket) => {
     // Confirm to the controller
     socket.emit("join_success", { player, roomCode, gameName: room.currentGame?.gameName ?? "" });
 
-    broadcast(room);
+    broadcast(room); tellNight(io, room, [id]);
 
     // If a game is already active, tell the new player
     if (room.currentGame) {
@@ -356,6 +364,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || !room.currentGame) return;
     const s = room.session;
+    room.inviting = null;
     if (action === "menu") { s.paused = true; s.confirm = null; s.menuIndex = 0; }
     else if (!s.paused) return;
     else if (action === "cancel") s.confirm = null;
@@ -373,6 +382,14 @@ io.on("connection", (socket) => {
     broadcast(room);
   });
 
+  // ── MAIN REMOTE: the QR code large on the shared screen; both can put it away ──
+  socket.on("invite_show", ({ roomCode, open }) => {
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || typeof open !== "boolean") return;
+    if (open && (socket.id === room.hostSocketId || (room.currentGame && !room.session.paused))) return;
+    room.inviting = open ? socket.data.playerId : null; broadcast(room);
+  });
+
   // ── MAIN REMOTE: volume and the rules card; the shared screen decides and reports back ──
   socket.on("sound_turn", ({ roomCode, action }) => {
     const room = rooms.get(roomCode);
@@ -387,7 +404,7 @@ io.on("connection", (socket) => {
   // ── MAIN REMOTE: the score of the evening; the shared screen keeps it ──
   socket.on("evening_turn", ({ roomCode, action }) => {
     const room = rooms.get(roomCode);
-    if (!controls(room, socket) || !["new", "hide", "show"].includes(action)) return;
+    if (!controls(room, socket) || !["new", "hide", "show", "end"].includes(action) || (action === "end" && room.currentGame)) return;
     io.to(room.hostSocketId).emit("evening_turn", { action });
   });
   socket.on("host_evening", ({ games, hidden }) => {
@@ -410,7 +427,7 @@ io.on("connection", (socket) => {
   socket.on("remote_give", ({ roomCode, playerId }) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || typeof playerId !== "string" || !room.seats.get(playerId)?.socketId) return;
-    room.leadId = playerId;
+    room.leadId = playerId; room.inviting = null;
     broadcast(room);
   });
 
@@ -452,6 +469,14 @@ io.on("connection", (socket) => {
     const room = rooms.get(roomCode);
     if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
     io.to(room.hostSocketId).emit("player_kart_input", { playerId: socket.data.playerId, steer, brake });
+  });
+  // Uses its item, votes for a map, chooses a kart or is ready to race. The screen knows whether that is possible now.
+  socket.on("kart_action", ({ roomCode, action, what } = {}) => {
+    const picks = action === "choose" || action === "map"; // a kart or a map, by its name
+    if (!["use", "choose", "ready", "map"].includes(action) || (picks && (typeof what !== "string" || what.length > 20))) return;
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_kart_action", { playerId: socket.data.playerId, action, ...(picks ? { what } : {}) });
   });
 
   socket.on("pong_move", ({ roomCode, direction }) => {
@@ -512,17 +537,20 @@ io.on("connection", (socket) => {
   });
 
   // ── HOST: Game started (relay to controllers) ─────────────────────────────
-  socket.on("game_started", ({ gameIndex, gameName, rules }) => {
+  // `chips`: only for roulette in a Token Night, what everybody has.
+  socket.on("game_started", ({ gameIndex, gameName, rules, chips }) => {
     const roomCode = socket.data.roomCode;
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
-    room.currentGame = { gameIndex, gameName };
+    const brought = gameName === ROULETTE_NAME ? broughtBy(room, chips) : null;
+    if (brought === undefined) return;
+    room.currentGame = { gameIndex, gameName }; room.inviting = null;
     if (gameName !== "ArrowJam") songs.dropRoom(room, "closed");
     room.session.interrupted = "";
     room.session.rules = rules === true;
     room.session.paused = false; room.session.confirm = null; room.session.revision++;
-    if (gameName === ROULETTE_NAME) startRoulette(room); else stopRoulette(room);
+    if (gameName === ROULETTE_NAME) startRoulette(room, brought); else stopRoulette(room);
     broadcast(room);
     io.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName });
   });
@@ -533,7 +561,7 @@ io.on("connection", (socket) => {
     if (!roomCode) return;
     const room = rooms.get(roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
-    room.currentGame = null;
+    room.currentGame = null; room.inviting = null;
     stopRoulette(room);
     songs.dropRoom(room, "closed");
     room.session.rules = false;

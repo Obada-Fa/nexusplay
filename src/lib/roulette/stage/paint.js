@@ -1,5 +1,7 @@
 // All pictures are drawn here at the start; nothing is downloaded.
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from "three";
+import { spot } from "../table.js";
+import { FIELDS } from "./chips.js";
 import { ORDER, colorOf } from "./spin.js";
 
 const FONT = `"Arial Black", "Helvetica Neue", "Liberation Sans", Arial, sans-serif`;
@@ -58,7 +60,7 @@ export const clothPicture = () => canvas(256, 256, (g, w, h) => {
   g.putImageData(d, 0, 0);
 }, { repeat: true });
 
-/** The betting table: 0, 36 numbers, dozens and the simple bets. Transparent between the lines. Sizes in cells: 14 by 5. */
+/** The betting table: 0, 36 numbers, columns, dozens and the simple bets, where ../table.js says. Transparent between the lines. Sizes in cells: 14 by 5. */
 export const layoutPicture = () => canvas(2240, 800, g => {
   const c = 160, gold = "#f0cd7c";
   g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 5; g.strokeStyle = gold;
@@ -67,10 +69,7 @@ export const layoutPicture = () => canvas(2240, 800, g => {
     g.strokeRect(x * c + 2.5, y * c + 2.5, w * c - 5, h * c - 5);
     g.fillStyle = "#fff"; g.font = `900 ${size}px ${FONT}`; g.fillText(text, (x + w / 2) * c, (y + h / 2) * c + 4);
   };
-  cell(0, 0, 1, 3, "0", "#0a8a4b", 96);
-  for (let n = 1; n <= 36; n++) cell(1 + Math.floor((n - 1) / 3), 2 - (n - 1) % 3, 1, 1, n, CLOTH[colorOf(n)][0], 72);
-  ["1 – 12", "13 – 24", "25 – 36"].forEach((t, i) => cell(1 + i * 4, 3, 4, 1, t, "#ffffff10", 66));
-  cell(1, 4, 3, 1, "LOW 1–18", "#ffffff10", 50); cell(4, 4, 3, 1, "RED", CLOTH.red[0], 66); cell(7, 4, 3, 1, "BLACK", CLOTH.black[0], 66); cell(10, 4, 3, 1, "HIGH 19–36", "#ffffff10", 50);
+  for (const [bet, text, fill, size] of FIELDS) { const { x, y, w, h } = spot(bet); cell(x - w / 2, y - h / 2, w, h, text, fill ? CLOTH[fill][0] : "#ffffff10", size); }
 }, { color: true });
 
 /** Chip: red = how much of the player's colour, green = brightness. Left half the top, right half the edge. */

@@ -11,17 +11,23 @@ import { useTower, WHY } from "@/lib/tower/use-tower";
 import { FpsReadout } from "@/components/fps-readout";
 import { sound, type SoundState } from "@/lib/sound/console";
 import { START as START_LEVEL, type VolumeAction } from "@/lib/sound/level";
-import { RulesSeen } from "@/lib/rules";
+import { rulesOf, RulesSeen } from "@/lib/rules";
 import { groundOf, PAPER, TAB } from "@/look/grounds";
-import { TvBar } from "@/look/tv-bar";
+import { BAR, TvBar } from "@/look/tv-bar";
 import { TvCorner } from "@/look/tv-corner";
+import { TvInvite } from "@/look/tv-invite";
+import { CornerQr } from "@/look/tv-parts";
 import { TvMoved, TvPause } from "@/look/tv-pause";
 import { TvRules } from "@/look/tv-rules";
 import { TvHome } from "@/look/tv-home";
+import look from "@/look/tv.module.css";
 import { turn as around } from "@/look/shelf";
 import type { Happening } from "@/look/status";
 import { DASH_ZONE, POLAR_BASH, PONG_ARENA, SLITHER, WORM_BLITZ } from "@/lib/places";
-import { Evening, Finish, type Board, type Side } from "@/lib/evening";
+import { Finish, type Board, type Side } from "@/lib/evening";
+import { NightFlow, type NightStep } from "@/lib/night-flow";
+import type { Mode } from "@/lib/night";
+import type { NightView } from "@/look/tv-night";
 import type { SessionState, RemoteCommand, Player } from "@/types/socket";
 import { useJoinLink } from "@/lib/join-link";
 import { GAMES } from "@/lib/games";
@@ -52,6 +58,7 @@ import { GhostHost } from "@/components/ghost/ghost-host";
 import { KartHost } from "@/components/kart/kart-host";
 import { RouletteHost } from "@/components/roulette-host";
 import { ROULETTE_NAME } from "@/lib/roulette/constants";
+import type { TvState } from "@/lib/roulette/types";
 import { BlocksHost, forgetBest } from "@/components/blocks/blocks-host";
 
 // Host keyboard → WormBlitz keyboard team.
@@ -62,7 +69,7 @@ const WORMS_KEYMAP: Record<string, WormsKey> = {
 const SILENT: SoundState = { ...START_LEVEL, blocked: false };
 const noSound = () => SILENT;
 
-const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "" }, EVENING = "nexus:evening";
+const NO_SCORE: Board = { rows: [], games: 0, hidden: false, last: "", mode: null }, EVENING = "nexus:evening";
 const eveningText = () => { try { return localStorage.getItem(EVENING); } catch { return null; } };
 
 const hudScale = () => Math.max(1, Math.min(3.5, window.innerHeight / 720, window.innerWidth / 1240));
@@ -146,34 +153,85 @@ export default function HostPage() {
   useEffect(() => { galleryIndexRef.current = galleryIndex; }, [galleryIndex]);
   useEffect(() => { activeGameRef.current = activeGame; }, [activeGame]);
   // The score of the evening: kept in this browser, so it is still there after a reload.
-  const eveningRef = useRef(new Evening()), finishRef = useRef(new Finish());
+  // In a Token Night the bets on the next game are here as well; the page draws what `showNight` gives it.
+  const nightRef = useRef(new NightFlow()), finishRef = useRef(new Finish());
   const [score, setScore] = useState<Board>(NO_SCORE);
-  const showScore = useCallback(() => {
-    try { localStorage.setItem(EVENING, eveningRef.current.toString()); } catch { /* private window: until the page closes */ }
-    setScore(eveningRef.current.board());
+  const [night, setNight] = useState<NightView | null>(null);
+  const showNight = useCallback(() => {
+    const flow = nightRef.current, at = performance.now();
+    const who = [...playersRef.current.values()].map(({ id, name, color }) => ({ id, name, color, here: !awayRef.current.has(id) }));
+    setNight({ ...flow.view(who.map(w => w.id), at), at, index: flow.index, playing: flow.playing(), who });
   }, []);
+  const showScore = useCallback(() => {
+    const { evening } = nightRef.current;
+    try { localStorage.setItem(EVENING, evening.toString()); } catch { /* private window: until the page closes */ }
+    setScore(evening.board()); showNight();
+  }, [showNight]);
   const settle = useCallback((places: Side[] | null) => {
     if (!places) return;
-    eveningRef.current.report(GAMES.find(g => g.id === activeGameRef.current)?.name ?? "", places); showScore();
+    const flow = nightRef.current, name = GAMES.find(g => g.id === activeGameRef.current)?.name ?? "";
+    if (flow.evening.mode !== "tokens") flow.evening.report(name, places);
+    else if (!flow.settle(name, places, performance.now())) return;
+    showScore();
   }, [showScore]);
+  // Roulette with tokens: every state is saved, so a stopped game or a reload loses nothing.
+  const tableRef = useRef<TvState | null>(null);
+  /** Whoever isn't at the table yet sits down. Also asked when somebody joins: the table hears of them a moment earlier than this page knows who they are. */
+  const seatLate = useCallback(() => {
+    const state = tableRef.current; if (!state || state.phase === "finished") return;
+    for (const late of nightRef.current.evening.latecomers(state.gameId, state.players)) getSocket().emit("roulette_seat", { gameId: state.gameId, ...late });
+  }, []);
+  const watchTable = useCallback((state: TvState) => {
+    const step = nightRef.current.table(state, performance.now());
+    tableRef.current = state; seatLate();
+    if (step === "lobby") executeRef.current("lobby"); else if (step) showScore();
+  }, [showScore, seatLate]);
   const { tower, now: towerNow } = useTower(activeGame === null && card === null);
   const present = () => [...playersRef.current.keys()].filter(id => !awayRef.current.has(id));
   const begin = useCallback((idx: number) => { activeGameRef.current = GAMES[idx].id; setActiveGame(GAMES[idx].id); }, []);
-  const launchGame = useCallback((idx: number) => {
+  const startGame = useCallback((idx: number) => {
     const socket = getSocket();
     if (!socket.connected || activeGameRef.current || cardRef.current) return; // Not connected: phones can't play along, and the server wouldn't know.
-    if (GAMES[idx].id === "tower" && towerNow.current.state !== "ready") { sound.play("back"); return; } // Its tile says why.
-    const rules = rulesSeen.current.needed(GAMES[idx].id, present());
+    if (GAMES[idx].id === "tower" && towerNow.current.state !== "ready") { nightRef.current.clear(); showNight(); sound.play("back"); return; } // Its tile says why.
+    // In a Token Night everybody plays roulette with their own tokens. If nobody has any left, the house gives chips as usual.
+    const flow = nightRef.current, roulette = GAMES[idx].id === "roulette" && flow.evening.mode === "tokens", chips = roulette ? flow.evening.sit(playersRef.current.keys()) : null;
+    const { order } = flow, at = (id: string) => (order.indexOf(id) + 1) || order.length + 1;
+    if (order.length) { // Games with fewer seats than people give them to the first ones.
+      playersRef.current = new Map([...playersRef.current].sort(([a], [b]) => at(a) - at(b)));
+      snakesRef.current = new Map([...snakesRef.current].sort(([a], [b]) => at(a) - at(b)));
+    }
+    const rules = rulesSeen.current.needed(rulesOf(GAMES[idx].id, roulette), present());
     sound.play("pick");
-    socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name, rules });
+    socket.emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name, rules, ...(chips && { chips }) });
+    if (chips) showScore();
     if (rules) { cardRef.current = { index: idx, at: performance.now() }; setCard(idx); } else begin(idx);
-  }, [begin, towerNow]);
+  }, [begin, towerNow, showNight, showScore]);
+  const launchGame = useCallback((idx: number) => {
+    const flow = nightRef.current;
+    if (!getSocket().connected || activeGameRef.current || cardRef.current || flow.phase) return;
+    // How the evening is played comes first; an evening that is over asks again.
+    if (playersRef.current.size && (flow.evening.expire() || flow.evening.mode === null)) { showScore(); return; }
+    if (GAMES[idx].id === "roulette" && flow.evening.mode === "tokens" && !present().length) { sound.play("back"); return; } // Nobody to play with tokens.
+    if ((GAMES[idx].id !== "tower" || towerNow.current.state === "ready")
+      && flow.open(idx, GAMES[idx].id, [...playersRef.current.values()], awayRef.current, performance.now())) { sound.play("pick"); showNight(); return; }
+    startGame(idx);
+  }, [startGame, towerNow, showNight, showScore]);
+  const nightStep = useCallback((step: NightStep) => {
+    if (step === "start") startGame(nightRef.current.index); else if (step === "lobby") executeRef.current("lobby");
+    if (step) showNight();
+  }, [startGame, showNight]);
+  const nightSkip = useCallback(() => nightStep(nightRef.current.skip(performance.now())), [nightStep]);
+  const chooseMode = useCallback((mode: Mode) => {
+    const flow = nightRef.current;
+    if (activeGameRef.current || cardRef.current || flow.evening.mode === mode) return;
+    flow.clear(); flow.evening.choose(mode); sound.play("pick"); showScore();
+  }, [showScore]);
   const endCard = useCallback((skipped: boolean) => {
     const shown = cardRef.current;
     // The press that chose the game doesn't take its rules away as well.
     if (!shown || (skipped && performance.now() - shown.at < 700)) return;
     cardRef.current = null; setCard(null);
-    rulesSeen.current.shown(GAMES[shown.index].id, present());
+    rulesSeen.current.shown(rulesOf(GAMES[shown.index].id, nightRef.current.evening.mode === "tokens"), present());
     getSocket().emit("rules_done", {});
     begin(shown.index);
   }, [begin]);
@@ -204,6 +262,25 @@ export default function HostPage() {
   }, [turnSound]);
   const { games, hidden } = score;
   useEffect(() => { if (status === "ready") getSocket().emit("host_evening", { games, hidden }); }, [games, hidden, status]);
+  // Token Night: its clock, and what the phones may know. How the evening is played is asked once somebody is here.
+  const home = activeGame === null && card === null, choosing = home && playerCount > 0 && score.mode === null, nightPhase = night?.phase ?? "";
+  useEffect(() => {
+    if (!nightPhase) return;
+    const timer = setInterval(() => nightStep(nightRef.current.tick(performance.now())), 100);
+    return () => clearInterval(timer);
+  }, [nightPhase, nightStep]);
+  useEffect(() => {
+    if (status !== "ready" || !night) return;
+    const { mode, phase, round, pays, msLeft, people, at, index } = night;
+    getSocket().emit("host_night", { mode, phase: choosing ? "choose" : phase, round, pays, people, game: GAMES[index].name, msLeft: Math.max(0, Math.round(msLeft - (performance.now() - at))) });
+  }, [night, choosing, status]);
+  // A result is a result: this TV's own keyboard doesn't start a rematch either.
+  useEffect(() => {
+    if (nightPhase !== "over") return;
+    const stop = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener("keydown", stop, true);
+    return () => window.removeEventListener("keydown", stop, true);
+  }, [nightPhase]);
   // Quiet clicks for the menus, whoever moves through them.
   const paused = Boolean(session?.paused), menuAt = `${session?.menuIndex}${session?.confirm}`;
   const heard = useRef({ galleryIndex: 0, paused: false, menuAt });
@@ -229,7 +306,7 @@ export default function HostPage() {
     socket.on("room_created", ({ galleryIndex: index }) => {
       reclaim = false; interrupted = ""; restore = true;
       saveHostRoom(room);
-      eveningRef.current.load(eveningText()); setScore(eveningRef.current.board()); // Another tab may have gone on with it.
+      nightRef.current.evening.load(eveningText()); setScore(nightRef.current.evening.board()); showNight(); // Another tab may have gone on with it.
       setGalleryIndex(index);
       setStatus("ready"); setLink("ok");
     });
@@ -241,8 +318,8 @@ export default function HostPage() {
 
     socket.on("player_joined", ({ player }) => {
       if (!playersRef.current.has(player.id)) sound.play("join");
-      eveningRef.current.arrive(player); showScore();
       playersRef.current.set(player.id, player); awayRef.current.delete(player.id);
+      nightRef.current.evening.arrive(player); nightRef.current.arrive(player.id, player.name); showScore(); seatLate();
       const newSnake = createSnake(player);
       snakesRef.current.set(player.id, newSnake);
       slitherRef.current?.spawn(newSnake);
@@ -256,7 +333,7 @@ export default function HostPage() {
 
     socket.on("player_left", ({ playerId }) => {
       if (playersRef.current.delete(playerId)) sound.play("leave");
-      eveningRef.current.leave(playerId); showScore();
+      nightRef.current.evening.leave(playerId); nightRef.current.leave(playerId); showScore();
       awayRef.current.delete(playerId);
       setAway(list => list.filter(p => p.id !== playerId));
       snakesRef.current.delete(playerId);
@@ -275,7 +352,7 @@ export default function HostPage() {
       if (player) setAway(list => [...list.filter(p => p.id !== playerId), player]);
       const snake = snakesRef.current.get(playerId);
       if (snake) snake.isBoosting = false;
-      awayRef.current.add(playerId);
+      awayRef.current.add(playerId); nightRef.current.drop(playerId); showNight();
       pongRef.current?.setAway(playerId, true);
       dashRef.current?.setAway(playerId, true);
       polarRef.current?.setAway(playerId, true);
@@ -283,7 +360,7 @@ export default function HostPage() {
       for (const key of ["left", "right", "up", "down", "fire", "jump", "backflip"] as WormsKey[]) wormsRef.current?.pressPlayer(playerId, key, false);
     });
     socket.on("player_back", ({ playerId }) => {
-      setAway(list => list.filter(p => p.id !== playerId)); awayRef.current.delete(playerId);
+      setAway(list => list.filter(p => p.id !== playerId)); awayRef.current.delete(playerId); nightRef.current.arrive(playerId); showNight();
       pongRef.current?.setAway(playerId, false);
       dashRef.current?.setAway(playerId, false);
       polarRef.current?.setAway(playerId, false);
@@ -292,7 +369,7 @@ export default function HostPage() {
 
     // ── Gallery navigation ────────────────────────────────────────────────
     socket.on("gallery_navigate", ({ direction }) => {
-      if (activeGameRef.current) return;
+      if (activeGameRef.current || nightRef.current.phase || nightRef.current.evening.mode === null) return;
       setGalleryIndex(at => around(at, direction === "left" ? -1 : 1, GAMES.length));
     });
 
@@ -302,13 +379,22 @@ export default function HostPage() {
     socket.on("rules_skip", () => endCard(true));
     socket.on("sound_turn", ({ action }) => turnSound(action));
     socket.on("evening_turn", ({ action }) => {
-      if (action === "new") { eveningRef.current.reset(); forgetBest(); } else eveningRef.current.hidden = action === "hide";
+      if (action === "end") { if (!activeGameRef.current && !cardRef.current && nightRef.current.finish(performance.now())) { sound.play("win"); showNight(); } return; }
+      if (action === "new") { nightRef.current.clear(); nightRef.current.evening.reset(); forgetBest(); } else nightRef.current.evening.hidden = action === "hide";
       showScore();
     });
+    socket.on("night_choose", ({ mode }) => chooseMode(mode));
+    socket.on("night_skip", nightSkip);
+    socket.on("player_night_bet", ({ playerId, ...bet }) => { if (nightRef.current.bet(playerId, bet)) { sound.play("move"); showNight(); } });
 
     socket.on("session_state", (state) => {
       // Roulette runs on the server, so it goes on after this page was reloaded. Never "game_started" here: that starts over.
-      if (restore) { restore = false; if (state.gameName === ROULETTE_NAME && !activeGameRef.current && !cardRef.current) { activeGameRef.current = "roulette"; setActiveGame("roulette"); } }
+      if (restore) {
+        restore = false; const flow = nightRef.current;
+        if (state.gameName === ROULETTE_NAME && !activeGameRef.current && !cardRef.current) { flow.index = GAMES.findIndex(g => g.id === "roulette"); activeGameRef.current = "roulette"; setActiveGame("roulette"); }
+        // The server lost the game, for example because it was restarted: everybody gets back what they had last.
+        else if (state.gameName !== ROULETTE_NAME && flow.evening.table) { flow.evening.rise(ROULETTE_NAME, false); showScore(); }
+      }
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
         pongRef.current?.release();
@@ -402,6 +488,7 @@ export default function HostPage() {
       setLink(now => now === "moved" ? now : "lost");
       setStatus("connecting"); setActiveGame(null); cardRef.current = null; setCard(null);
       snakesRef.current.clear(); playersRef.current.clear(); awayRef.current.clear(); setPlayerCount(0); setAway([]); pausedRef.current = false; setSession(null);
+      nightRef.current.clear(); setNight(null);
     });
 
     // This room can't be ours any more (someone else has the code, or nobody held it): open a fresh one.
@@ -421,6 +508,9 @@ export default function HostPage() {
       socket.off("rules_skip");
       socket.off("sound_turn");
       socket.off("evening_turn");
+      socket.off("night_choose");
+      socket.off("night_skip");
+      socket.off("player_night_bet");
       socket.off("session_state");
       socket.off("remote_execute");
       socket.off("player_steer");
@@ -436,7 +526,7 @@ export default function HostPage() {
       socket.off("host_moved");
       destroySocket();
     };
-  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore, turnPongLook]);
+  }, [room, slitherAgain, isLead, launchGame, endCard, turnSound, showScore, showNight, chooseMode, nightSkip, seatLate, turnPongLook]);
 
   // Fixed 60 Hz simulation; capped catch-up avoids tab-resume jumps.
   const gameLoop = useCallback((timestamp: number) => {
@@ -721,13 +811,20 @@ export default function HostPage() {
   useEffect(() => status === "ready" ? keepAwake() : undefined, [status]);
 
   const handleGalleryBack = () => command("menu");
+  const closeInvite = useCallback(() => { getSocket().emit("invite_show", { roomCode, open: false }); }, [roomCode]);
 
   useEffect(() => {
     executeRef.current = action => {
-      if (action === "lobby") {
+      const flow = nightRef.current;
+      // Roulette with tokens starts again with what everybody has left, so nobody can undo a loss with it.
+      const again = action === "restart" && !flow.phase && !cardRef.current && activeGameRef.current === "roulette" && flow.evening.mode === "tokens";
+      if (action === "lobby" || flow.phase === "over" || again) {
+        flow.lobby(performance.now()); if (again) flow.clear();
+        showScore();
         pausedRef.current = false;
         setActiveGame(null); activeGameRef.current = null; cardRef.current = null; setCard(null);
         getSocket().emit("game_ended", { roomCode });
+        if (again) launchGame(GAMES.findIndex(g => g.id === "roulette"));
       } else if (cardRef.current) endCard(false);
       else {
         const idx = GAMES.findIndex(g => g.id === activeGameRef.current);
@@ -738,7 +835,7 @@ export default function HostPage() {
         getSocket().emit("game_started", { gameIndex: idx, gameName: GAMES[idx].name });
       }
     };
-  }, [roomCode, endCard]);
+  }, [roomCode, endCard, showScore, launchGame]);
 
   useEffect(() => {
     if (status === "ready") getSocket().emit("host_gallery", { galleryIndex });
@@ -746,6 +843,7 @@ export default function HostPage() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (session?.invite) { if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); if (!e.repeat) closeInvite(); } return; }
       if (!activeGame && card === null) return;
       const action = e.key === "Escape" ? (session?.paused ? (session.confirm ? "cancel" : "resume") : "menu")
         : session?.paused && !session.confirm ? ({ ArrowUp: "up", ArrowDown: "down", Enter: "select" } as const)[e.key as "ArrowUp"] : undefined;
@@ -755,7 +853,7 @@ export default function HostPage() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [activeGame, card, session, roomCode, turnSound]);
+  }, [activeGame, card, session, roomCode, turnSound, closeInvite]);
 
   const breather = activeGame === "snake" ? ["waiting", "finished"].includes(snakeHud.phase)
     : activeGame === "polarbash" ? polarHud !== null && ["lobby", "matchover"].includes(polarHud.phase)
@@ -764,7 +862,7 @@ export default function HostPage() {
   // A full house needs no invitation, unless someone lost their connection and wants back in.
   const inviting = link === "ok" && (card !== null || (activeGame !== null && (session?.paused || breather))) && (playerCount < 8 || away.length > 0);
 
-  const home = activeGame === null && card === null, join = useJoinLink(roomCode, inviting || home);
+  const invite = Boolean(session?.invite) && link === "ok", join = useJoinLink(roomCode, inviting || home || invite);
   const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
   // PackDrift fills the screen and has the room code on its cloth: the bar comes only when it has something to say.
@@ -773,14 +871,16 @@ export default function HostPage() {
 
   return (
     <main className="h-screen bg-[#06060e] text-white flex flex-col font-sans overflow-hidden" style={ground ? { ["--np-ground" as string]: ground, ...(ground === TAB && { ["--np-tab" as string]: PAPER }) } : undefined}>
-      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : 53 * hudZoom} />}
+      {session?.paused && <TvPause state={session} game={GAMES.find(g => g.name === session.gameName)} command={command} bar={ground ? 0 : BAR * hudZoom} />}
       {inviting && join.link && <JoinCard join={join} link={join.link} help={paused} roomCode={roomCode} zoom={hudZoom} />}
+      {invite && <TvInvite link={join.link} roomCode={roomCode} onClose={closeInvite} />}
       {link === "moved" && <TvMoved roomCode={roomCode} onBack={() => { setLink("lost"); getSocket().connect(); }} />}
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
-      <TvHome shown={home} keys={link !== "moved"} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
-        board={score} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
-      {!home && !ground && !bare && <TvBar roomCode={roomCode} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      <TvHome shown={home} keys={link !== "moved" && !invite} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
+        board={score} night={choosing ? "choose" : night} onMode={chooseMode} onSkip={nightSkip} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && !ground && !bare && <TvBar roomCode={roomCode} link={join.link} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
+      {bare && <CornerQr link={join.link} roomCode={roomCode} className={look.sewn} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (
@@ -788,7 +888,7 @@ export default function HostPage() {
           {/* CRT frame */}
           {!ground && activeGame !== "blocks" && activeGame !== "kart" && activeGame !== "roulette" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onTokens={watchTable} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -815,7 +915,7 @@ export default function HostPage() {
           </div>
         </div>
       ) : card !== null && (
-        <TvRules game={GAMES[card]} players={playerCount} held={paused} bar={!ground} onDone={endCard} />
+        <TvRules game={GAMES[card]} rules={rulesOf(GAMES[card].id, score.mode === "tokens")} players={playerCount} held={paused} bar={!ground} onDone={endCard} />
       )}
     </main>
   );

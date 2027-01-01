@@ -3,22 +3,23 @@ import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { Roulette, BETS, RED, payout, wins } from '../src/lib/roulette/engine.js';
 import { RULES_OF_PLAY, TIMES } from '../src/lib/roulette/constants.js';
+import { SPOTS, betAt } from '../src/lib/roulette/table.js';
 
 const who = (id, here = true) => ({ id, name: id.toUpperCase(), color: '#fff', here });
 /** A table with a clock of its own. `numbers`: what the wheel shows, round by round; golden pockets take theirs from `gold`. */
-function table(ids = ['a', 'b'], { numbers = [], gold = [], rules = RULES_OF_PLAY } = {}) {
+function table(ids = ['a', 'b'], { numbers = [], gold = [], rules, brought } = {}) {
   let at = 1000, tap = 0, game = null, goldLeft = [];
   const people = ids.map(id => who(id)), draws = [];
   // The wheel is also what picks the golden pockets, at the start of a round.
   const random = n => {
     assert.equal(n, 37);
-    if (game?.chaos() === 'golden' && game.gold.length < rules.golden.pockets) {
+    if (game?.chaos() === 'golden' && game.gold.length < game.rules.golden.pockets) {
       if (!goldLeft.length) goldLeft = [...gold.length ? gold : [30, 31, 32]];
       return goldLeft.shift();
     }
     draws.push(game?.round); return numbers.length ? numbers.shift() : 0;
   };
-  game = new Roulette({ id: 'g1', players: people, now: at, random, rules });
+  game = new Roulette({ id: 'g1', players: people, now: at, random, rules, brought });
   const t = {
     g: game, people, draws,
     get now() { return at; },
@@ -38,20 +39,40 @@ function table(ids = ['a', 'b'], { numbers = [], gold = [], rules = RULES_OF_PLA
 }
 
 test('every bet pays what it should on all 37 numbers', () => {
-  assert.equal(BETS.size, 7 + 37); assert.equal(RED.size, 18);
-  const size = { red: 18, black: 18, low: 18, high: 18, dozen1: 12, dozen2: 12, dozen3: 12 };
-  for (const bet of BETS) {
+  const kinds = Object.groupBy(SPOTS, ([, s]) => s.kind), count = Object.fromEntries(Object.entries(kinds).map(([k, list]) => [k, list.length]));
+  assert.deepEqual(count, { even: 6, dozen: 6, number: 37, two: 60, three: 14, four: 23, six: 11 });
+  assert.equal(BETS.size, 157); assert.equal(RED.size, 18);
+  const covers = { even: 18, dozen: 12, number: 1, two: 2, three: 3, four: 4, six: 6 };
+  assert.deepEqual(RULES_OF_PLAY.pays, { even: 2, dozen: 3, number: 36, two: 18, three: 12, four: 9, six: 6 });
+  assert.deepEqual(RULES_OF_PLAY.goldPays, { even: 3, dozen: 4, number: 72, two: 36, three: 24, four: 18, six: 12 });
+  for (const [bet, { kind, numbers }] of SPOTS) {
     let back = 0, golden = 0;
     for (let n = 0; n <= 36; n++) { back += payout({ bet, amount: 1 }, n, []); golden += payout({ bet, amount: 1 }, n, [n]); }
+    assert.equal(numbers.length, covers[kind], bet);
     // A European wheel: every bet gives back 36 of 37 chips on average.
-    assert.equal(back, 36, bet);
-    const count = size[bet] ?? 1;
-    assert.equal(golden, count * (count === 18 ? 3 : count === 12 ? 4 : 72), bet);
+    assert.equal(back, 36, bet); assert.equal(golden, covers[kind] * RULES_OF_PLAY.goldPays[kind], bet);
+    if (bet[0] === 'n') assert.equal(bet, `n${numbers.join('-')}`, 'the id is the numbers, from small to large');
+    assert.equal(new Set(numbers).size, numbers.length, bet);
   }
-  for (const bet of BETS) assert.equal(wins(bet, 0) !== null, bet === 'n0', `${bet} on 0`);
-  assert.deepEqual([1, 2, 36].map(n => [wins('red', n), wins('black', n)]), [['even', null], [null, 'even'], ['even', null]]);
+  assert.deepEqual([...BETS].filter(bet => wins(bet, 0)), ['n0', 'n0-1', 'n0-2', 'n0-3', 'n0-1-2', 'n0-2-3', 'n0-1-2-3'], '0 wins only for bets with 0');
+  const won = n => [...BETS].filter(bet => wins(bet, n)).join(' ');
+  assert.equal(won(17), 'black low odd dozen2 col2 n17 n14-17 n13-14-16-17 n14-15-17-18 n13-14-15-16-17-18 n16-17 n17-18 n16-17-18 n17-20 n16-17-19-20 n17-18-20-21 n16-17-18-19-20-21');
+  assert.equal(won(36), 'red high even dozen3 col3 n36 n33-36 n32-33-35-36 n31-32-33-34-35-36 n35-36 n34-35-36');
   assert.deepEqual([12, 13, 24, 25].map(n => ['dozen1', 'dozen2', 'dozen3'].findIndex(d => wins(d, n)) + 1), [1, 2, 2, 3]);
   assert.deepEqual([18, 19].map(n => [wins('low', n), wins('high', n)]), [['even', null], [null, 'even']]);
+});
+
+test('the table: every bet has one place, and pointing there means that bet', () => {
+  assert.equal(new Set([...SPOTS.values()].map(s => `${s.x}:${s.y}`)).size, SPOTS.size);
+  for (const [bet, s] of SPOTS) for (const near of [.16, .25, .3]) assert.equal(betAt(s.x, s.y, near), bet, bet);
+  // A chip on a line touches the fields of exactly its numbers (those on the outer line stand for their whole rows).
+  for (const [bet, s] of SPOTS) if (!s.w && s.kind !== 'three' && s.kind !== 'six' && bet !== 'n0-1-2-3') {
+    const around = [...SPOTS].filter(([, f]) => f.kind === 'number' && Math.abs(f.x - s.x) <= f.w / 2 && Math.abs(f.y - s.y) <= f.h / 2).flatMap(([, f]) => f.numbers);
+    assert.deepEqual(around.sort((a, b) => a - b), [...s.numbers], bet);
+  }
+  for (const [x, y] of [[-.01, 1], [14, 1], [5, 5], [5, -.1], [.5, 3.5], [.5, 4.5], [13.5, 4.5], [NaN, 1]]) assert.equal(betAt(x, y), null, `${x}, ${y}`);
+  // Everywhere on the numbers a finger means something.
+  for (let x = .01; x < 14; x += .07) for (let y = .01; y < 3; y += .07) assert.ok(BETS.has(betAt(x, y)), `${x}, ${y}`);
 });
 
 test('a round: phases, times, chips paid when the ball lies still, and no number before the table closes', () => {
@@ -82,7 +103,7 @@ test('a round: phases, times, chips paid when the ball lies still, and no number
 
 test('bad, late, double and unknown bets are refused and change nothing', () => {
   const t = table(['a']);
-  for (const bet of ['purple', 'n37', 'n-1', 'n07', '__proto__', 'constructor', '', 7, null, undefined, {}, ['red']]) assert.equal(t.bet('a', bet, 5), 'bet', String(bet));
+  for (const bet of ['purple', 'n37', 'n-1', 'n07', 'n2-1', 'n1-3', 'n3-4', 'n1-2-3-4', 'n0-4', 'n0-1-3', 'n34-37', 'n1-', 'n1-2 ', 'n1-1', 'n2-3-4', 'col0', 'col4', 'dozen4', 'odds', 'toString', '__proto__', 'constructor', '', 7, null, undefined, {}, ['red']]) assert.equal(t.bet('a', bet, 5), 'bet', String(bet));
   for (const amount of [0, -5, 1.5, NaN, Infinity, 2 ** 60, '5', null, undefined, {}]) assert.equal(t.bet('a', 'red', amount), 'amount', String(amount));
   for (const tap of ['1', 1.5, null, undefined]) assert.equal(t.bet('a', 'red', 5, { tap }), 'bad');
   assert.equal(t.bet('a', 'red', 101), 'chips');
@@ -389,4 +410,39 @@ test('many random games: the total is chips, plus unpaid bets, minus the loan, a
     }
     for (let i = 0; i < 6; i++) change();
   }
+});
+
+// ─── With the tokens of a Token Night ────────────────────────────────────────
+const bring = (chips, more = {}) => table(['a', 'b', 'c'], { brought: new Map(Object.entries(chips)), ...more });
+
+test('tokens: everybody sits at the table with their own, also with none; betting is never a must', () => {
+  const t = bring({ a: 25, b: 7, c: 0 }); assert.deepEqual(['a', 'b', 'c'].map(id => [t.chips(id), t.seat(id).playing]), [[25, true], [7, true], [0, true]]);
+  assert.equal(t.g.tvState(t.now).tokens, true); assert.equal(table().g.phoneState('a', 0).tokens, false); assert.equal(t.bet('c', 'red', 1), 'chips');
+  t.nextRound(); assert.deepEqual(['a', 'b', 'c'].map(id => t.chips(id)), [25, 7, 0]); t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a'))); assert.equal(t.chips('a'), 25, 'back with the same chips');
+});
+test('tokens: whoever comes later plays at once with their own, or from the next round, and gets them once', () => {
+  const t = bring({ a: 25, b: 7, c: 9 }), come = (id, chips, from = '') => t.g.bring(id, chips, from, t.now); t.set(p => p.push(who('d'))); assert.deepEqual([t.chips('d'), t.seat('d').playing], [0, false], 'the TV has not said how many');
+  assert.equal(come('d', 40), true); assert.deepEqual([t.chips('d'), t.seat('d').playing], [40, true]); assert.equal(t.bet('d', 'red', 10), null); assert.equal(come('d', 40), false); assert.equal(come('a', 99), false); assert.equal(come('z', 5), false); assert.equal(t.chips('a'), 25);
+  t.until('spin'); t.set(p => p.push(who('e'))); assert.equal(come('e', 12), true); assert.equal(come('e', 12), false, 'said twice'); assert.equal(t.seat('e').playing, false); t.nextRound(); assert.deepEqual([t.chips('e'), t.seat('e').playing], [12, true]); assert.equal(table().g.bring('a', 5, '', 0), false, 'not in an ordinary game');
+});
+test('tokens: back under another number, somebody has their old seat with the bets on it', () => {
+  const t = bring({ a: 25, b: 7 }, { numbers: [17] }); t.bet('a', 'n17', 2); t.until('closed'); t.set(p => p.splice(0, 1)); t.set(p => p.push(who('a2'))); assert.equal(t.g.bring('a2', 25, 'a', t.now), true);
+  assert.equal(t.g.seats.has('a'), false); assert.deepEqual([t.chips('a2'), t.seat('a2').bets.length, t.seat('a2').gone], [23, 1, false]); t.until('result'); assert.equal(t.chips('a2'), 23 + 72);
+  t.set(p => p.push(who('x'))); assert.equal(t.g.bring('x', 5, 'b', t.now), true, 'b is still here'); assert.equal(t.g.seats.has('b'), true);
+});
+test('tokens: no loan, no bet by the house and no forced last spin; the payouts stay', () => {
+  const t = bring({ a: 25, b: 7 }, { numbers: [17, 1, 1, 1, 1, 1, 1, 1] }); assert.equal(t.bet('a', 'n17', 2), null); t.until('result'); assert.equal(t.chips('a'), 23 + 72); assert.deepEqual([t.chips('b'), t.seat('b').auto, t.seat('b').bets.length], [7, 0, 0]);
+  t.nextRound(); t.bet('b', 'black', 7); t.nextRound(); assert.deepEqual([t.chips('b'), t.seat('b').loan], [0, 0]); while (t.g.round < 8) t.nextRound();
+  assert.equal(t.g.chaos(), null); assert.equal(t.seat('a').mustStake, 0); assert.equal(t.done('a'), null); t.until('finished'); assert.deepEqual([t.chips('a'), t.chips('b')], [95, 0]);
+  const { final } = t.g.tvState(t.now); assert.deepEqual(final, { places: [{ ids: ['a'], place: 1 }, { ids: ['b'], place: 2 }], report: false }, 'no points for the places');
+});
+test('tokens: a golden number still pays 72x', () => {
+  const t = bring({ a: 10 }, { numbers: [0, 0, 30] }); t.nextRound(); t.nextRound(); assert.equal(t.g.chaos(), 'golden'); t.bet('a', 'n30', 10); t.until('result'); assert.equal(t.chips('a'), 720);
+});
+test('tokens: the game ends when nobody has chips left, and never begins without any', () => {
+  const t = bring({ a: 5, b: 5 }, { numbers: [1, 1] }); t.bet('a', 'black', 5); t.nextRound(); assert.equal(t.g.round, 2); assert.equal(t.bet('a', 'red', 1), 'chips');
+  t.bet('b', 'black', 5); assert.equal(t.done('b'), null); assert.equal(t.g.msLeft(t.now), TIMES.done, 'nobody waits for a, who has nothing'); t.until('result'); t.wait(TIMES.result); assert.equal(t.g.phase, 'finished'); assert.equal(t.g.round, 2);
+  assert.equal(bring({}).g.phase, 'finished'); assert.equal(bring({ a: 0 }).g.phase, 'finished'); assert.equal(bring({ stranger: 9 }).g.phase, 'finished');
+  const left = bring({ a: 5 }); left.set(p => p.splice(0, 1)); assert.equal(left.g.msLeft(left.now), TIMES.done, 'a table everybody left'); left.until('finished'); assert.equal(left.g.tvState(left.now).players[0].total, 5, 'their chips are still theirs');
+  const away = bring({ a: 5 }); away.set(p => { p[0].here = false; }); assert.equal(away.g.msLeft(away.now), TIMES.bets, 'a phone that dropped gets its time');
 });
