@@ -50,7 +50,7 @@ What is different:
 
 | 2–4 people | One game | 5–8 people | One game |
 |---|---|---|---|
-| 1. SlitherPlay | 3 min | 1. SlitherPlay (all) | 3 min |
+| 1. SlitherPlay | 10 min | 1. SlitherPlay (all) | 10 min |
 | 2. DashZone | 1 min | 2. DashZone (all) | 1–2 min |
 | 3. PongArena | 1–4 min with two, 1 min with 3–4 | 3. ArrowJam (4) | 1½ min a song |
 | 4. ArrowJam | 1½ min a song | 4. PongArena (4) | under 1 min |

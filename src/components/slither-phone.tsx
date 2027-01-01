@@ -39,25 +39,25 @@ export function SlitherPhone({ player, roomCode, status, dead, main }: { player:
   return <div className={`${paint.pad} ${styles.pad}`} {...colour}>
     {/* The shop is always open: one tap, and the snake pays with that many pieces of its tail. */}
     <div className={styles.shop} aria-label="Shop: you pay with your length">
-      {ITEMS.map(item => <button key={item} disabled={spare < SHOP[item].price} onClick={() => buy(item)}>
+      {ITEMS.map(item => <button key={item} disabled={spare < SHOP[item].price || (item === "gun" && Boolean(status?.keeps))} onClick={() => buy(item)}>
         <svg viewBox="0 0 24 24" aria-hidden="true">{PICTURES[item]}</svg><b>{SHOP[item].name}</b><span>{`\u2212${SHOP[item].price}`}</span>
       </button>)}
     </div>
-    <div className={styles.sticks}><Controls roomCode={roomCode} shots={status?.shots ?? 0} mines={status?.mines ?? 0} /></div>
+    <div className={styles.sticks}><Controls roomCode={roomCode} gun={status?.gun ?? ""} shots={status?.shots ?? 0} mines={status?.mines ?? 0} /></div>
   </div>;
 }
 
 /** Steer anywhere on the left; on the right boost below and fire above. Keyboards work too: arrows or WASD, Space or Shift, F to fire, 1 to 5 for the shop. */
-function Controls({ roomCode, shots, mines }: { roomCode: string; shots: number; mines: number }) {
+function Controls({ roomCode, gun, shots, mines }: { roomCode: string; gun: string; shots: number; mines: number }) {
   // A snake never stops: without a thumb it goes on straight ahead.
   const steer = useCallback((angle: number | null) => { if (angle !== null) getSocket().emit("steer", { roomCode, angle }); }, [roomCode]);
   const boost = useCallback((down: boolean) => { getSocket().emit(down ? "boost_start" : "boost_end", { roomCode }); }, [roomCode]);
-  const fire = useCallback(() => { getSocket().emit("slither_fire", { roomCode }); }, [roomCode]);
+  const fire = useCallback((down: boolean) => { getSocket().emit("slither_fire", { roomCode, down }); }, [roomCode]);
   useEffect(() => {
     const keys = new Set<string>();
     const update = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase(), item = ITEMS["12345".indexOf(key)];
-      if (event.type === "keydown" && !event.repeat && (key === "f" || key === "e")) fire();
+      if (!event.repeat && (key === "f" || key === "e")) fire(event.type === "keydown");
       if (event.type === "keydown" && !event.repeat && key.length === 1 && item) getSocket().emit("slither_buy", { roomCode, item });
       if (!["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift"].includes(key)) return;
       event.preventDefault();
@@ -67,11 +67,11 @@ function Controls({ roomCode, shots, mines }: { roomCode: string; shots: number;
       if (x || y) steer(Math.atan2(y, x));
       if (key === " " || key === "shift") boost(keys.has(" ") || keys.has("shift"));
     };
-    const clear = () => { keys.clear(); boost(false); };
+    const clear = () => { keys.clear(); boost(false); fire(false); };
     window.addEventListener("keydown", update); window.addEventListener("keyup", update); window.addEventListener("blur", clear); document.addEventListener("visibilitychange", clear);
     return () => { clear(); window.removeEventListener("keydown", update); window.removeEventListener("keyup", update); window.removeEventListener("blur", clear); document.removeEventListener("visibilitychange", clear); };
   }, [steer, boost, fire, roomCode]);
-  // The button says what it will do: a shot while the gun has some, then a mine.
-  const top = shots > 0 ? { label: `Fire ${shots}`, off: false } : mines > 0 ? { label: `Mine ${mines}`, off: false } : { label: "Fire", off: true };
-  return <Halves label="Boost" steer={steer} press={boost} top={{ ...top, tap: fire }} />;
+  // The button says what it will do: shoot this gun for as long as it is held and has shots, then lay a mine.
+  const top = shots > 0 ? { label: `${gun} ${shots}`, off: false } : mines > 0 ? { label: `Mine ${mines}`, off: false } : { label: "Fire", off: true };
+  return <Halves label="Boost" steer={steer} press={boost} top={{ ...top, press: fire }} />;
 }

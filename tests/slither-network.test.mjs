@@ -24,7 +24,9 @@ test('eight controllers, overflow rejection, authorized relays, late join and lo
     extra.emit('steer', { roomCode: '7621', angle: 1 });
     await new Promise(r => setTimeout(r, 80)); assert.equal(unauthorized, false);
     // The fire button and the shop reach the screen with the name of whoever pressed; nothing the shop doesn't sell, and nobody from outside.
-    event = once(host, 'player_slither_fire'); p.emit('slither_fire', { roomCode: '7621' }); assert.deepEqual(await event, { playerId: p.id });
+    event = once(host, 'player_slither_fire'); p.emit('slither_fire', { roomCode: '7621' }); assert.deepEqual(await event, { playerId: p.id }, 'a page from before: one shot');
+    for (const down of [true, false]) { event = once(host, 'player_slither_fire'); p.emit('slither_fire', { roomCode: '7621', down }); assert.deepEqual(await event, { playerId: p.id, down }); }
+    event = once(host, 'player_slither_fire'); p.emit('slither_fire', { roomCode: '7621', down: 'yes' }); assert.deepEqual(await event, { playerId: p.id });
     event = once(host, 'player_slither_buy'); p.emit('slither_buy', { roomCode: '7621', item: 'wheels' }); assert.deepEqual(await event, { playerId: p.id, item: 'wheels' });
     let wrong = 0; host.on('player_slither_buy', () => wrong++); host.on('player_slither_fire', () => wrong++);
     p.emit('slither_buy', { roomCode: '7621', item: 'tank' }); p.emit('slither_buy', { roomCode: '7621' }); extra.emit('slither_buy', { roomCode: '7621', item: 'gun' }); extra.emit('slither_fire', { roomCode: '7621' });

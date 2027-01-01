@@ -11,7 +11,7 @@ test('every game has at most three short lines, whose numbers are those of the g
   assert.deepEqual(Object.keys(RULES).sort(), [...GAMES.map(g => g.id), 'roulette-tokens'].sort());
   for (const [id, r] of Object.entries(RULES)) for (let n = 0; n <= 8; n++) { const lines = r.lines(n); assert.ok(lines.length <= 3 && lines.every(l => l.length <= 42), `${id}: ${lines}`); assert.ok(r.middle || (r.left && r.right)); }
   const says = (id, n, text) => assert.ok(RULES[id].lines(n).join(' ').includes(text), `${id} ${n}: ${text}`), has = (name, text) => assert.ok(source(name).includes(text), `${name}: ${text}`);
-  has('slither', 'duration: 180'); says('snake', 4, '3 minutes'); has('dash', 'wins: 3'); says('dash', 2, 'First to 3'); says('dash', 1, 'best score');
+  has('slither', 'duration: 600'); says('snake', 4, '10 minutes'); has('dash', 'wins: 3'); says('dash', 2, 'First to 3'); says('dash', 1, 'best score');
   has('pong', 'win: 5'); has('pong', 'queueWin: 3'); says('pong', 2, 'First to 5'); says('pong', 4, 'First to 5'); says('pong', 5, 'First to 3'); has('polar', 'winsNeeded: 3'); says('polarbash', 4, '3 rounds');
   has('blocks', 'wins: 3'); says('blocks', 2, 'First to 3'); says('blocks', 1, 'your best'); has('kart', 'wins: 3'); says('kart', 2, 'First to 3');
   assert.ok(RULES_SECONDS >= 8 && RULES_SECONDS <= 15);

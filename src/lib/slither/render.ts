@@ -1,383 +1,386 @@
 import type { Point, SnakeState } from "../../types/socket";
-import { fitted, widthOf, write } from "../../look/canvas.ts";
-import { face, GROUNDS, INK, PAPER } from "../../look/grounds.ts";
-import { BLAST_LIFE, MINE, RULES, type Crate, type Mine, type Orb, type SlitherEngine } from "./engine";
-import { aim, below, BODY, EDGE, far, field, follow, FRAME, INSET, list, named, TILE, type Cam, type Field } from "./look.ts";
-import { GRASS, GRASS_TONE, land, lawn, put, scales, skin, SPRITES, type Burn, type Skin } from "./textures.ts";
+import { fitted, widthOf } from "../../look/canvas.ts";
+import { face, PAPER } from "../../look/grounds.ts";
+import { BLAST_LIFE, FLARE_LIFE, girth, GUNS, RULES, type Beam, type Blast, type Bullet, type Crate, type Flare, type Mine, type Orb, type SlitherEngine, type Spark } from "./engine";
+import { aim, below, BODY, chips, far, field, follow, INSET, LINE, named, type Cam, type Field } from "./look.ts";
+import { berryTone, DUST, dust, glass, GROUND, hide, mix, MOST, MOUTH, put, skin, SPRITES, wrap } from "./textures.ts";
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
-/** From a head to its name, and the height of the crown between them. */
-const AWAY = 30, CROWN = 38;
-/** The dark line around a body, and how many of its last pieces grow thinner into the tail. */
-const RIM = 1.7, TAIL = 9;
-/** What is beyond the edge of the map, and the frame of the window onto it. */
-const EARTH = "#2b2117", WOOD = "#1d160e";
+/** From a head to its name, in thicknesses of the snake, and the height of the crown between them. */
+const AWAY = 26, CROWN = 38;
+/** How many of the last pieces grow thinner into the tail. */
+const TAIL = 13;
+/** A head is drawn this much larger than the neck behind it, and so a little larger than what it hits with: a near miss is a miss. */
+const HEAD = 1.16;
+/** Food is drawn this much larger than it is painted. */
+const TASTY = 1.3;
+const WALL = "#ff2a1f";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Measuring letters is slow, so what fits is measured once a second (the font may arrive late). */
-const fits = new Map<string, { text: string; size: number }>(); let measured = -1;
+let measured = -1;
 const signs = new Map<string, { text: string; half: number }>();
-function text(ctx: Ctx, name: string, x: number, y: number, size: number, room: number, align: CanvasTextAlign = "left") {
-  const key = `${size} ${room} ${name}`; let fit = fits.get(key);
-  if (!fit) fits.set(key, fit = fitted(name, room, size, (t, s) => widthOf(ctx, t, s)));
-  write(ctx, fit.text, x, y, fit.size, { align });
+/** Words on the map: light, with a dark edge, so they can be read on everything that glows there. `y` is the bottom of the letters. */
+function sign(ctx: Ctx, words: string, x: number, y: number, size: number, align: CanvasTextAlign = "center", tone = PAPER) {
+  ctx.font = face(size); ctx.textAlign = align; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
+  ctx.lineWidth = size * 0.17; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.strokeText(words, x, y);
+  ctx.fillStyle = tone; ctx.fillText(words, x, y);
 }
-/** Words on the grass: light, with a dark edge, so they can be read on every patch of it. `y` is the bottom of the letters. */
-function sign(ctx: Ctx, words: string, x: number, y: number, size: number) {
-  ctx.font = face(size); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
-  ctx.lineWidth = size * 0.17; ctx.strokeStyle = "rgba(10,20,8,.85)"; ctx.strokeText(words, x, y);
-  ctx.fillStyle = PAPER; ctx.fillText(words, x, y);
+/** A name or news, cut to `room`, and half its width. */
+function label(ctx: Ctx, words: string, room: number) {
+  const key = `${room} ${words}`; let known = signs.get(key);
+  if (!known) { const { text } = fitted(words, room, 48, (t, z) => widthOf(ctx, t, z)); signs.set(key, known = { text, half: widthOf(ctx, text, 48) / 2 + 14 }); }
+  return known;
 }
 
 export function renderSlither(ctx: Ctx, game: SlitherEngine, W: number, H: number, time: number) {
   const u = Math.min(W / 1920, H / 1080), w = W / u, h = H / u;
-  if (Math.floor(time) !== measured) { measured = Math.floor(time); fits.clear(); signs.clear(); }
+  if (Math.floor(time) !== measured) { measured = Math.floor(time); signs.clear(); }
   ctx.save();
   ctx.scale(u, u);
-  ctx.fillStyle = GROUNDS.snake; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = GROUND; ctx.fillRect(0, 0, w, h);
   if (game.phase !== "finished") { // The results have the screen to themselves (components/slither-results.tsx).
     const f = field(w, h);
-    side(ctx, game); scene(ctx, game, f, picture(game, f, time), time);
+    scene(ctx, game, f, picture(game, f, time), time); line(ctx, game, w);
     const news = game.phase === "playing" ? game.feed[0] : undefined;
-    if (news) text(ctx, news.text, f.x - FRAME, f.y + f.h + FRAME + 66, 48, f.w + 2 * FRAME);
+    if (news) sign(ctx, label(ctx, news.text, w - 720).text, w / 2, h - 44, 48);
   }
   ctx.restore();
 }
 
-/** What the screen remembers from frame to frame: where the picture is, and where the grass is burnt. */
-interface Picture { cam: Cam; at: number; round: number; burns: Burn[]; known: WeakSet<object> }
+/** What the screen remembers from frame to frame: where the picture is, how much it shakes, and what hangs in the air or glows on the ground for a while. */
+interface Picture { cam: Cam; at: number; round: number; shake: number; burns: (Point & { at: number })[]; puffs: (Point & { at: number; size: number; vx: number; vy: number })[]; small: number; trails: Map<SnakeState, (Point & { at: number })[]>; known: WeakSet<object> }
 const pictures = new WeakMap<SlitherEngine, Picture>();
+/** How long a trail of light, smoke and embers last. */
+const TRAIL = 0.5, SMOKE = 0.9, EMBERS = 5;
 /** The picture follows the players who are on the map. A new round starts where they are, without a journey there. */
 function picture(game: SlitherEngine, f: Field, time: number): Picture {
   const players = [...game.snakes.values()], living = players.filter(s => !s.isDead);
-  const to = aim(f, game, (living.length ? living : players).map(s => s.segments[0])), was = pictures.get(game), same = was && was.round === game.round;
-  const now: Picture = { cam: same ? follow(was.cam, to, clamp(time - was.at, 0, 0.1)) : to, at: time, round: game.round, burns: same ? was.burns.filter(b => time - b.at < 14) : [], known: same ? was.known : new WeakSet() };
-  for (const b of game.blasts) if (!now.known.has(b)) { now.known.add(b); now.burns.push({ x: b.x, y: b.y, at: time }); }
-  pictures.set(game, now);
-  game.look = { x: now.cam.x - f.w / 2 / now.cam.k, w: f.w / now.cam.k };
-  return now;
+  const to = aim(f, game, (living.length ? living : players).map(s => s.segments[0]));
+  let now = pictures.get(game);
+  if (!now || now.round !== game.round) pictures.set(game, now = { cam: to, at: time, round: game.round, shake: 0, small: 1, burns: [], puffs: [], trails: new Map(), known: new WeakSet() });
+  const dt = clamp(time - now.at, 0, 0.1), p = now;
+  p.cam = follow(p.cam, to, dt); p.at = time; p.shake *= Math.exp(-dt * 7);
+  const near = (q: Point) => Math.abs(q.x - p.cam.x) < f.w / 2 / p.cam.k && Math.abs(q.y - p.cam.y) < f.h / 2 / p.cam.k;
+  const puff = (x: number, y: number, size: number, speed = 0) => { const a = Math.random() * TAU; if (p.puffs.length < 160) p.puffs.push({ x, y, at: time, size, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed }); };
+  for (const b of game.blasts) if (!p.known.has(b)) {
+    p.known.add(b); p.burns.push({ x: b.x, y: b.y, at: time });
+    for (let n = 0; n < 9; n++) puff(b.x + (Math.random() - 0.5) * b.reach, b.y + (Math.random() - 0.5) * b.reach, 0.8 + Math.random() * 0.7, 26);
+    if (near(b)) p.shake = Math.min(15, p.shake + b.reach / 7);
+  }
+  for (const s of game.flares) if (!p.known.has(s)) { p.known.add(s); if (s.big && near(s)) p.shake = Math.min(15, p.shake + 8); }
+  if (dt > 0) for (const b of game.bullets) if (b.gun === "rocket") puff(b.x - b.vx * 0.05, b.y - b.vy * 0.05, 0.28, 6);
+  p.burns = p.burns.filter(b => time - b.at < EMBERS); p.puffs = p.puffs.filter(b => time - b.at < SMOKE);
+  // Whoever boosts leaves light behind.
+  for (const s of game.all()) {
+    let trail = p.trails.get(s);
+    if (!s.isDead && boosts(s) && game.phase === "playing") { if (!trail) p.trails.set(s, trail = []); const end = s.segments[s.segments.length - 1]; trail.push({ x: end.x, y: end.y, at: time }); }
+    if (trail) { while (trail.length && time - trail[0].at > TRAIL) trail.shift(); if (!trail.length || s.isDead) p.trails.delete(s); }
+  }
+  game.look = { x: p.cam.x - f.w / 2 / p.cam.k, w: f.w / p.cam.k };
+  return p;
 }
+const boosts = (s: SnakeState) => s.isBoosting && (s.wheels > 0 || s.targetLength > RULES.initialLength + 1);
 
-/** Time, names and points. */
-function side(ctx: Ctx, game: SlitherEngine) {
-  const left = Math.ceil(game.remaining), all = game.rankings(), { row, size, width } = list(all.length);
-  write(ctx, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, EDGE - 6, 170, 130);
-  all.forEach((s, i) => {
-    const y = 290 + i * row, score = String(s.bank), wide = widthOf(ctx, score, size), r = size * 0.35;
-    ctx.beginPath(); ctx.arc(EDGE + r, y - size * 0.35, r - 3, 0, TAU); ctx.fillStyle = s.player.color; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
-    text(ctx, s.player.name, EDGE + 2 * r + 14, y, size, Math.floor(width - 2 * r - 14 - wide - 18));
-    write(ctx, score, EDGE + width, y, size, { align: "right" });
+/** The line along the top: time, and everybody's colour and points. Who is who can be seen on the map. */
+function line(ctx: Ctx, game: SlitherEngine, w: number) {
+  // The map goes on under it, but darker, so that no glowing thing stands in a number.
+  const shade = ctx.createLinearGradient(0, 0, 0, 170); shade.addColorStop(0, "rgba(0,0,0,.62)"); shade.addColorStop(0.55, "rgba(0,0,0,.4)"); shade.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = shade; ctx.fillRect(0, 0, w, 170);
+  const left = Math.ceil(game.remaining), all = game.rankings(), hurry = game.phase === "playing" && left <= 10;
+  sign(ctx, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, LINE.edge, LINE.base, LINE.time, "left", hurry ? "#ff6a5c" : PAPER);
+  const wide = Math.max(0, ...all.map(s => widthOf(ctx, String(s.bank), LINE.points)));
+  chips(all.length, wide, w).forEach(({ x, y }, i) => {
+    const s = all[i], r = LINE.dot;
+    ctx.globalAlpha = s.isDead ? 0.45 : 1;
+    ctx.beginPath(); ctx.arc(x + r, y - 17, r + 3, 0, TAU); ctx.fillStyle = "rgba(0,0,0,.85)"; ctx.fill(); disc(ctx, x + r, y - 17, r, s.player.color);
+    sign(ctx, String(s.bank), x + 2 * r + 12, y, LINE.points, "left"); ctx.globalAlpha = 1;
   });
 }
 
-/** What of the map is in the window, in the map's units. */
+/** What of the map is on the screen, in the map's units. */
 interface View { x0: number; y0: number; x1: number; y1: number; k: number; fat: number }
 const seen = (v: View, p: Point, by: number) => p.x > v.x0 - by && p.x < v.x1 + by && p.y > v.y0 - by && p.y < v.y1 + by;
 
 function scene(ctx: Ctx, game: SlitherEngine, f: Field, pic: Picture, time: number) {
-  const k = pic.cam.k, vw = f.w / k, vh = f.h / k;
+  const k = pic.cam.k, vw = f.w / k, vh = f.h / k, sx = Math.sin(time * 71) * pic.shake / k, sy = Math.sin(time * 83 + 1) * pic.shake / k;
   // From far away small things are drawn a little larger than they are, so they can still be found. Snakes never: they hit where they are drawn.
-  const v: View = { x0: pic.cam.x - vw / 2, y0: pic.cam.y - vh / 2, x1: pic.cam.x + vw / 2, y1: pic.cam.y + vh / 2, k, fat: Math.max(1, 0.55 / k) };
+  const v: View = { x0: pic.cam.x - vw / 2 + sx, y0: pic.cam.y - vh / 2 + sy, x1: pic.cam.x + vw / 2 + sx, y1: pic.cam.y + vh / 2 + sy, k, fat: Math.max(1, 0.72 / k) };
   const alive = game.all().filter(s => !s.isDead), players = alive.filter(s => !s.bot), shown = alive.filter(s => inView(v, s));
   const at = (p: Point) => ({ x: (p.x - v.x0) * k, y: (p.y - v.y0) * k });
   const onMap = (draw: () => void) => { ctx.save(); ctx.scale(k, k); ctx.translate(-v.x0, -v.y0); draw(); ctx.restore(); };
-  ctx.fillStyle = WOOD; ctx.fillRect(f.x - FRAME, f.y - FRAME, f.w + 2 * FRAME, f.h + 2 * FRAME);
-  ctx.save();
-  ctx.translate(f.x, f.y); ctx.beginPath(); ctx.rect(0, 0, f.w, f.h); ctx.clip();
-  ctx.fillStyle = EARTH; ctx.fillRect(0, 0, f.w, f.h);
+  /** Light adds up, as light does. */
+  const light = (draw: () => void) => { ctx.globalCompositeOperation = "lighter"; draw(); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; };
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  onMap(() => ground(ctx, game, v, pic.burns, time));
-  if (!game.snakes.size) sign(ctx, "Scan the code to join", f.w / 2, f.h / 2, 72);
-  if (game.phase === "countdown") { ctx.font = face(620); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillText(String(Math.ceil(game.countdown)), f.w / 2, f.h / 2 + 220); }
   onMap(() => {
-    (k < 0.45 ? dots : food)(ctx, game.food.filter(o => seen(v, o, 30)), v.fat);
-    for (const c of game.crates) if (seen(v, c, 60)) crate(ctx, c, game.time, time, v.fat);
-    for (const m of game.mines) if (seen(v, m, 40)) mine(ctx, m, game.time >= m.armed, time, v.fat);
-    // Every shadow before any body: a snake's shadow falls on the grass, never on another snake.
-    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 2 * BODY - 1; ctx.strokeStyle = "rgba(0,0,0,.3)";
-    for (const s of shown) { const p = s.segments; ctx.beginPath(); ctx.moveTo(p[0].x + 2.6, p[0].y + 4.2); for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x + 2.6, p[i].y + 4.2); ctx.stroke(); }
+    ground(ctx, game, v, time);
+    light(() => {
+      for (const b of pic.burns) { const t = (time - b.at) / EMBERS; ctx.globalAlpha = (1 - t) ** 1.5 * (0.8 + 0.2 * Math.sin(time * 9 + b.x)); put(ctx, SPRITES.embers(), b.x, b.y); }
+      // Every snake throws a little of its colour on the ground.
+      for (const s of shown) { const glow = SPRITES.glow(skin(s.player.color).glow), g = girth(s); ctx.globalAlpha = 0.2; put(ctx, glow, s.segments[0].x, s.segments[0].y, 1.5 * g); ctx.globalAlpha = 0.1; for (let i = 12; i < s.segments.length; i += 12) put(ctx, glow, s.segments[i].x, s.segments[i].y, 1.05 * g); }
+      for (const [s, trail] of pic.trails) streak(ctx, trail, skin(s.player.color).glow, BODY * girth(s), time);
+    });
+  });
+  if (!game.snakes.size) sign(ctx, "Scan the code to join", f.w / 2, f.h / 2, 72);
+  if (game.phase === "countdown") { ctx.font = face(620); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillText(String(Math.ceil(game.countdown)), f.w / 2, f.h / 2 + 220); }
+  onMap(() => {
+    light(() => (k < 0.55 ? dots : food)(ctx, game.food.filter(o => seen(v, o, 30)), v.fat, time));
+    for (const c of game.crates) if (seen(v, c, 90)) crate(ctx, c, game.time, time, v.fat);
+    for (const m of game.mines) if (seen(v, m, 60)) mine(ctx, m, game.time >= m.armed, time, v.fat);
   });
   const best = game.rankings()[0], leader = best?.bank > 0 ? best : null;
-  const places = players.map(s => name(ctx, s, at(s.segments[0]), f, named(game.snakes.size, s), s === leader ? CROWN : 0));
+  const places = players.map(s => name(ctx, s, at(s.segments[0]), f, named(game.snakes.size, s), s === leader ? CROWN : 0, k));
   onMap(() => {
-    for (const s of shown) snake(ctx, s, time, k);
-    for (const b of game.bullets) {
-      ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.07, b.y - b.vy * 0.07); ctx.lineTo(b.x, b.y); ctx.lineWidth = 7 * v.fat; ctx.strokeStyle = "rgba(255,196,90,.3)"; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.035, b.y - b.vy * 0.035); ctx.lineTo(b.x, b.y); ctx.lineWidth = 3 * v.fat; ctx.strokeStyle = "rgba(255,240,200,.95)"; ctx.stroke();
-      disc(ctx, b.x, b.y, 2.8 * v.fat, "#fff6d8");
-    }
-    for (const b of game.blasts) blast(ctx, b, 1 - b.life / BLAST_LIFE);
-    for (const p of game.particles) { ctx.globalAlpha = clamp(p.life / 0.5, 0, 1); disc(ctx, p.x, p.y, 2.2 * v.fat, DUST[p.color] ?? skin(p.color).base); }
+    // Who is on wheels is on top of the others, and throws a shadow on them.
+    for (const top of [false, true]) for (const s of shown) if (s.riding === top) snake(ctx, s, game.time, time, k, v);
+    for (const b of pic.puffs) { const t = (time - b.at) / SMOKE; ctx.globalAlpha = (1 - t) * 0.55; put(ctx, SPRITES.smoke(), b.x + b.vx * t, b.y + b.vy * t, b.size * (0.6 + 1.1 * t)); }
     ctx.globalAlpha = 1;
+    light(() => {
+      for (const b of game.beams) beam(ctx, b, v.fat);
+      for (const b of game.bullets) if (b.gun !== "rocket") tracer(ctx, b, v.fat);
+      for (const p of game.particles) spark(ctx, p, v.fat);
+    });
+    for (const b of game.bullets) if (b.gun === "rocket") rocket(ctx, b, time, v.fat);
+    light(() => { for (const b of game.blasts) blast(ctx, b, 1 - b.life / BLAST_LIFE); for (const s of game.flares) flare(ctx, s, 1 - s.life / FLARE_LIFE); });
   });
   // Far away a player's head is a few pixels: a ring in their colour says which one is theirs.
-  const ring = clamp((0.62 - k) / 0.12, 0, 1);
+  const ring = clamp((0.72 - k) / 0.12, 0, 1);
   players.forEach((s, i) => {
-    const p = at(s.segments[0]), under = places[i];
+    const p = at(s.segments[0]), under = places[i], away = Math.max(30, AWAY * k * girth(s));
     if (ring > 0) {
       ctx.globalAlpha = ring; ctx.beginPath(); ctx.arc(p.x, p.y, 23, 0, TAU);
-      ctx.lineWidth = 9; ctx.strokeStyle = "rgba(8,14,6,.8)"; ctx.stroke(); ctx.lineWidth = 5; ctx.strokeStyle = s.player.color; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.lineWidth = 9; ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.stroke(); ctx.lineWidth = 5; ctx.strokeStyle = s.player.color; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (s === leader) crown(ctx, p.x, p.y + (under ? AWAY + 32 : -AWAY));
+    if (s === leader) crown(ctx, p.x, p.y + (under ? away + 32 : -away));
     // What a box or the shop just gave: on the side of the head where the name isn't.
     const left = s.gotUntil - game.time;
     if (left > 0) {
-      const rise = (1.6 - left) * 14, above = p.y - AWAY - 4 - rise, beneath = p.y + AWAY + 40 + rise;
-      sign(ctx, s.got, clamp(p.x, 90, f.w - 90), (under && above > 50) || beneath > f.h - 12 ? above : beneath, 44);
+      const rise = (1.6 - left) * 14, above = p.y - away - 4 - rise, beneath = p.y + away + 40 + rise;
+      sign(ctx, s.got, clamp(p.x, 110, f.w - 110), (under && above > 150) || beneath > f.h - 12 ? above : beneath, 48, "center", "#ffd98a");
     }
   });
-  minimap(ctx, game, f, v, alive);
-  ctx.restore();
+  minimap(ctx, game, f, v, alive, pic);
 }
-/** What flies when something is eaten, opened or hit: crumbs, splinters of wood and sparks, and not the engine's bright colours. Anything else is a snake's own colour. */
-const DUST: Record<string, string> = { "#f04a22": "#ff9a3c", "#ffdb2e": "#c89a58", "#66f5c1": "#efe8d0", "#a78bfa": "#efe8d0", "#ffbd69": "#efe8d0", "#69caff": "#efe8d0", "#ff7ca9": "#efe8d0", "#ffe39a": "#b9a58e", "#fff": "#efe8d0" };
-/** Whether any of a snake is in the window. */
+/** What flies when something is eaten, opened or hit. Anything else is a snake's own colour. */
+const SPARKS: Record<string, string> = { "#f04a22": "#ffa43c", "#ffdb2e": "#ffc24a", "#ffe39a": "#ffd83d", "#fff": "#ffffff" };
+const sparkTone = (color: string) => SPARKS[color] ?? berryTone(color);
+/** Whether any of a snake is on the screen. */
 function inView(v: View, s: SnakeState) {
-  for (let i = 0; i < s.segments.length; i += 8) if (seen(v, s.segments[i], 40)) return true;
-  return seen(v, s.segments[s.segments.length - 1], 40);
+  for (let i = 0; i < s.segments.length; i += 8) if (seen(v, s.segments[i], 50)) return true;
+  return seen(v, s.segments[s.segments.length - 1], 50);
 }
 
-/** A number between 0 and 1 that is always the same for the same `n`. */
-const chance = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-/** Real-looking grass with dry and shady places, burnt where something blew up, stones and leaves here and there, and a kerb of stone at the edge that nobody survives. */
-function ground(ctx: Ctx, game: SlitherEngine, v: View, burns: Burn[], time: number) {
+/** Black, with a little dust so that one can see oneself move, and around it a wall of red light that nobody survives. */
+function ground(ctx: Ctx, game: SlitherEngine, v: View, time: number) {
   const W = game.width, H = game.height;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  ctx.fillStyle = GRASS_TONE; ctx.fillRect(0, 0, W, H);
-  // The square of grass in the size that is just enough for this view.
-  const need = ctx.getTransform().a * GRASS, sizes = lawn(); let tile = sizes[0];
-  for (const size of sizes) { if (size.width >= need) tile = size; else break; }
-  const span = (lo: number, hi: number, most: number, step: number) => [Math.max(0, Math.floor(lo / step)), Math.min(Math.ceil(most / step), Math.ceil(hi / step))];
-  const [gx0, gx1] = span(v.x0, v.x1, W, GRASS), [gy0, gy1] = span(v.y0, v.y1, H, GRASS);
-  for (let tx = gx0; tx < gx1; tx++) for (let ty = gy0; ty < gy1; ty++) ctx.drawImage(tile, tx * GRASS, ty * GRASS, GRASS + 0.6, GRASS + 0.6);
-  ctx.drawImage(land(W, H), 0, 0, W, H);
-  for (const b of burns) { ctx.globalAlpha = clamp((14 - (time - b.at)) / 6, 0, 1); put(ctx, SPRITES.scorch(), b.x, b.y); }
-  ctx.globalAlpha = 1;
-  if (v.k >= 0.4) {
-    const [tx0, tx1] = span(v.x0 - 40, v.x1 + 40, W, TILE), [ty0, ty1] = span(v.y0 - 40, v.y1 + 40, H, TILE);
-    for (let tx = tx0; tx < tx1; tx++) for (let ty = ty0; ty < ty1; ty++) for (let n = 0; n < 2; n++) {
-      const id = tx * 97 + ty * 13 + n * 7;
-      if (chance(id + 0.3) > 0.7) continue;
-      const x = (tx + 0.1 + 0.8 * chance(id)) * TILE, y = (ty + 0.1 + 0.8 * chance(id + 0.5)) * TILE;
-      if (x < W - 40 && y < H - 40 && x > 40 && y > 40) put(ctx, SPRITES.litter(Math.floor(chance(id + 0.7) * 90)), x, y);
-    }
+  // From far away the dust would be too fine to see: there a coarser one takes its place.
+  const close = clamp((v.k - 0.5) / 0.35, 0, 1);
+  for (const [size, strong] of [[DUST, close], [DUST * 2.6, 1 - close]]) {
+    if (strong <= 0) continue;
+    ctx.globalAlpha = strong;
+    for (let tx = Math.max(0, Math.floor(v.x0 / size)); tx * size < Math.min(W, v.x1); tx++) for (let ty = Math.max(0, Math.floor(v.y0 / size)); ty * size < Math.min(H, v.y1); ty++) ctx.drawImage(dust(), tx * size, ty * size, size, size);
   }
+  ctx.globalAlpha = 1; ctx.restore();
+  const unit = Math.max(1, 0.8 / v.k), breath = 0.85 + 0.15 * Math.sin(time * 2.4);
+  // The light falls inwards onto the ground, and the wall itself stands just outside of where heads end.
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const reach = 70 * unit, fall = (x0: number, y0: number, x1: number, y1: number, x: number, y: number, w: number, h: number) => { if (x > v.x1 || y > v.y1 || x + w < v.x0 || y + h < v.y0) return; const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, glass(WALL, 0.34 * breath)); g.addColorStop(0.3, glass(WALL, 0.11 * breath)); g.addColorStop(1, glass(WALL, 0)); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); };
+  fall(0, 0, reach, 0, 0, 0, reach, H); fall(W, 0, W - reach, 0, W - reach, 0, reach, H); fall(0, 0, 0, reach, 0, 0, W, reach); fall(0, H, 0, H - reach, 0, H - reach, W, reach);
+  ctx.lineJoin = "round";
+  for (const [wide, tone] of [[26, glass(WALL, 0.16 * breath)], [13, glass(WALL, 0.35 * breath)], [6, WALL], [2, "#ffd9d2"]] as const) { const line = wide * unit, out = 3 * unit; ctx.lineWidth = line; ctx.strokeStyle = tone; ctx.strokeRect(INSET - out, INSET - out, W - 2 * INSET + 2 * out, H - 2 * INSET + 2 * out); }
   ctx.restore();
-  const line = Math.max(16, 14 / v.k), edge = (wide: number, out: number, tone: string) => { ctx.lineWidth = wide; ctx.strokeStyle = tone; ctx.strokeRect(INSET - out, INSET - out, W - 2 * INSET + 2 * out, H - 2 * INSET + 2 * out); };
-  ctx.lineJoin = "miter";
-  edge(line, line / 2, "#4a4238"); edge(line * 0.3, line * 0.15, "#a8a191"); edge(line * 0.12, line * 0.94, "#191410");
 }
 
 function disc(ctx: Ctx, x: number, y: number, r: number, fill: string) { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
-/** Berries, mushrooms and acorns; a mouse for the large bite; and what is left of a snake in its colour. */
-function food(ctx: Ctx, all: Orb[], fat: number) {
+/** Berries with a light in them; a firefly for the large bite; and what is left of a snake, still glowing in its colour. They breathe, each in its own time. */
+function food(ctx: Ctx, all: Orb[], fat: number, time: number) {
   for (const o of all) {
-    if (o.value >= 5) { ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.phase); put(ctx, SPRITES.mouse(), 0, 0, fat); ctx.restore(); }
-    else put(ctx, o.value >= 2 ? SPRITES.piece(o.color) : SPRITES.bite(o.color), o.x, o.y, fat);
+    const breath = 1 + 0.09 * Math.sin(time * 2.6 + o.phase * 5);
+    if (o.value >= 5) { ctx.save(); ctx.translate(o.x + Math.sin(time * 1.7 + o.phase) * 2.5, o.y + Math.cos(time * 2.1 + o.phase) * 2.5); ctx.rotate(o.phase + 0.3 * Math.sin(time + o.phase)); put(ctx, SPRITES.firefly(Math.floor(time * 14 + o.phase * 3) % 2 === 0), 0, 0, fat * 1.15); ctx.restore(); }
+    else put(ctx, o.value >= 2 ? SPRITES.piece(o.color) : SPRITES.bite(o.color), o.x, o.y, fat * breath * TASTY);
   }
 }
-
-/** The same food from far away, where a picture of a berry would be three pixels: a speck in its colour with a shadow. Plain squares: at that size nobody sees corners, and nothing is quicker to draw two thousand of. */
-const FAR: Record<string, string> = { "#ff7ca9": "#d3202f", "#ffbd69": "#f07a16", "#a78bfa": "#6a76e0", "#69caff": "#ead9b4", "#66f5c1": "#b9772f" };
+/** The same food from far away, where a picture of a berry would be three pixels: a speck of light, quick to draw two thousand of. */
 function dots(ctx: Ctx, all: Orb[], fat: number) {
-  const size = (o: Orb) => (o.value >= 5 ? 6.6 : o.value >= 2 ? 5.2 : 3.8) * fat, sorts = new Map<string, Orb[]>();
-  ctx.fillStyle = "rgba(0,0,0,.3)"; for (const o of all) { const r = size(o); ctx.fillRect(o.x - r + 1.6 * fat, o.y - r + 2.4 * fat, 2 * r, 2 * r); }
-  for (const o of all) { const tone = o.value >= 5 ? "#a8947e" : o.value >= 2 ? skin(o.color).base : FAR[o.color] ?? "#d3202f", same = sorts.get(tone); if (same) same.push(o); else sorts.set(tone, [o]); }
-  for (const [tone, some] of sorts) { ctx.fillStyle = tone; for (const o of some) { const r = size(o); ctx.fillRect(o.x - r, o.y - r, 2 * r, 2 * r); } }
+  for (const o of all) put(ctx, SPRITES.dot(o.value >= 5 ? "#ffd83d" : o.value >= 2 ? skin(o.color).glow : berryTone(o.color)), o.x, o.y, (o.value >= 5 ? 1.6 : o.value >= 2 ? 1.5 : 1) * fat);
 }
 
-/** A wooden box with a question mark, because nobody knows what is in it. A ring of light breathes around it, so it is found from far, and it grows out of the lawn when it is new. */
+/** A steel box with light in its seams. It breathes, so it is found from far, and grows out of nothing when it is new. */
 function crate(ctx: Ctx, c: Crate, now: number, time: number, fat: number) {
   const size = fat * Math.min(1, 0.2 + (now - c.born) / 0.35), breath = Math.sin(time * 3 + c.x);
-  ctx.beginPath(); ctx.arc(c.x, c.y, 35 * size * (1 + 0.05 * breath), 0, TAU); ctx.lineWidth = 3.2 * fat; ctx.strokeStyle = `rgba(255,233,150,${0.3 + 0.18 * breath})`; ctx.stroke();
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.24 + 0.14 * breath; put(ctx, SPRITES.glow("#ffb02e"), c.x, c.y, 1.5 * size); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
   put(ctx, SPRITES.crate(), c.x, c.y, size);
 }
 /** A steel mine with spikes. Its light is the owner's colour, and blinks red once it is sharp. */
 function mine(ctx: Ctx, m: Mine, sharp: boolean, time: number, fat: number) {
-  put(ctx, SPRITES.bomb(), m.x, m.y, fat * 0.92);
-  const on = sharp && Math.sin(time * 11 + m.x) > 0;
-  if (on) disc(ctx, m.x, m.y, 6.5 * fat, "rgba(255,60,40,.3)");
-  disc(ctx, m.x, m.y, 2.5 * fat, on ? "#ff4a36" : m.by.player.color);
+  const on = sharp && Math.sin(time * 9 + m.x) > 0, tone = on ? "#ff3020" : m.by.player.color;
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = on ? 0.6 : 0.28; put(ctx, SPRITES.glow(tone), m.x, m.y, 0.9 * fat); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  put(ctx, SPRITES.bomb(), m.x, m.y, fat); disc(ctx, m.x, m.y, 2.8 * fat, tone);
 }
-/** `t`: 0 as it goes off, 1 when it is over. A ball of fire that grows, cools and thins into smoke. */
-function blast(ctx: Ctx, b: Point, t: number) {
-  const r = MINE.blast * (0.35 + 0.75 * Math.min(1, t * 1.5)), a = 1 - t * t, fire = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
-  fire.addColorStop(0, `rgba(255,252,225,${a})`); fire.addColorStop(0.3, `rgba(255,200,70,${a})`); fire.addColorStop(0.62, `rgba(232,96,24,${a * 0.85})`); fire.addColorStop(0.86, `rgba(60,44,36,${a * 0.5})`); fire.addColorStop(1, "rgba(40,30,25,0)");
-  ctx.fillStyle = fire; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill();
+
+/** Light that a boosting snake leaves behind, thinner and weaker the older it is. */
+function streak(ctx: Ctx, trail: (Point & { at: number })[], tone: string, half: number, time: number) {
+  ctx.lineCap = "butt"; ctx.strokeStyle = tone;
+  for (let i = 1; i < trail.length; i++) {
+    const t = 1 - (time - trail[i].at) / TRAIL, a = trail[i - 1], b = trail[i];
+    if (t <= 0 || Math.hypot(a.x - b.x, a.y - b.y) > 60) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+    ctx.globalAlpha = 0.26 * t; ctx.lineWidth = half * 2 * t; ctx.stroke(); ctx.globalAlpha = 0.5 * t; ctx.lineWidth = half * 0.6 * t; ctx.stroke();
+  }
+}
+/** A shot of the blaster or a pellet of the shotgun: a short line of light. */
+function tracer(ctx: Ctx, b: Bullet, fat: number) {
+  const pellet = b.gun === "shotgun", tone = pellet ? "#ff8a1f" : "#27c8ff", back = pellet ? 0.03 : 0.05, wide = pellet ? 0.75 : 1;
+  ctx.lineCap = "round";
+  for (const [line, color, alpha, len] of [[11, tone, 0.28, 1], [5.5, tone, 0.8, 0.8], [2.4, "#ffffff", 1, 0.55]] as const) {
+    ctx.globalAlpha = alpha; ctx.lineWidth = line * wide * fat; ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(b.x - b.vx * back * len, b.y - b.vy * back * len); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 0.5; put(ctx, SPRITES.glow(tone), b.x, b.y, (pellet ? 0.3 : 0.5) * fat);
+}
+/** The laser: white in the middle, red around it, there at once and gone in a moment. */
+function beam(ctx: Ctx, b: Beam, fat: number) {
+  const t = b.life / GUNS.laser.life, tone = "#ff2456";
+  ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x2, b.y2);
+  for (const [wide, color, alpha] of [[40, tone, 0.14], [20, tone, 0.32], [9, tone, 0.9], [3.6, "#ffffff", 1]] as const) { ctx.globalAlpha = alpha * t; ctx.lineWidth = wide * fat * (0.35 + 0.65 * t); ctx.strokeStyle = color; ctx.stroke(); }
+  ctx.globalAlpha = t; put(ctx, SPRITES.glow(tone), b.x, b.y, 1.1); put(ctx, SPRITES.glow(tone), b.x2, b.y2, 0.8);
+}
+function rocket(ctx: Ctx, b: Bullet, time: number, fat: number) {
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx)); ctx.scale(fat, fat);
+  const flame = 15 + 5 * Math.sin(time * 70);
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.7; put(ctx, SPRITES.glow("#ff7a1c"), -14, 0, 0.9); ctx.globalAlpha = 1;
+  for (const [len, half, tone] of [[1, 3.6, "#ff6a12"], [0.62, 2.3, "#ffd24a"], [0.32, 1.3, "#ffffff"]] as const) { ctx.fillStyle = tone; ctx.beginPath(); ctx.moveTo(-10, -half); ctx.quadraticCurveTo(-12 - flame * len * 0.5, -half, -11 - flame * len, 0); ctx.quadraticCurveTo(-12 - flame * len * 0.5, half, -10, half); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over"; put(ctx, SPRITES.missile(), 0, 0); ctx.restore();
+}
+/** A spark flies and draws a line behind it. */
+function spark(ctx: Ctx, p: Spark, fat: number) {
+  const t = clamp(p.life / 0.6, 0, 1); ctx.globalAlpha = t; ctx.lineCap = "round"; ctx.lineWidth = (1 + 1.8 * t) * fat; ctx.strokeStyle = sparkTone(p.color);
+  ctx.beginPath(); ctx.moveTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06); ctx.lineTo(p.x, p.y + 0.01); ctx.stroke();
+}
+/** `t`: 0 as it goes off, 1 when it is over. A flash, a ball of fire that grows and cools, and a ring that runs ahead of it. */
+function blast(ctx: Ctx, b: Blast, t: number) {
+  const grow = 1 - (1 - t) ** 3, r = b.reach * (0.4 + 0.75 * grow), a = (1 - t) ** 1.3;
+  ctx.globalAlpha = a * 0.8; put(ctx, SPRITES.glow("#ff7a1c"), b.x, b.y, b.reach / 50 * 2.6);
+  const fire = ctx.createRadialGradient(b.x, b.y, r * 0.5 * t, b.x, b.y, r);
+  fire.addColorStop(0, t < 0.35 ? "#ffffff" : "#ffb43c"); fire.addColorStop(0.35, "#ffc04a"); fire.addColorStop(0.7, "#e8480f"); fire.addColorStop(1, "rgba(120,20,0,0)");
+  ctx.globalAlpha = a; ctx.fillStyle = fire; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill();
+  ctx.lineWidth = 9 * (1 - t) + 0.5; ctx.strokeStyle = "#ffd9a0"; ctx.globalAlpha = a * 0.8; ctx.beginPath(); ctx.arc(b.x, b.y, b.reach * (0.3 + 1.25 * grow), 0, TAU); ctx.stroke();
+}
+/** Where a snake ended: a flash in its colour and two rings. */
+function flare(ctx: Ctx, s: Flare, t: number) {
+  const grow = 1 - (1 - t) ** 3, tone = skin(s.color).glow, size = s.big ? 1 : 0.6;
+  ctx.globalAlpha = (1 - t) ** 2; put(ctx, SPRITES.glow("#ffffff"), s.x, s.y, 2.4 * size * (1 - t * 0.5)); put(ctx, SPRITES.glow(tone), s.x, s.y, 4.6 * size);
+  ctx.strokeStyle = tone; for (const [reach, wide] of [[120, 10], [74, 5]]) { ctx.globalAlpha = (1 - t) * 0.9; ctx.lineWidth = wide * (1 - t) + 0.4; ctx.beginPath(); ctx.arc(s.x, s.y, (12 + reach * grow) * size, 0, TAU); ctx.stroke(); }
 }
 
 /**
- * A snake as seen from above: a round body with a dark edge, the marks of its kind along its back, scales, and light on top.
- * It is drawn in pieces from the tail to the head, so that a snake that crosses itself can be told apart. Every piece begins under the one before: no gaps.
- * The body is exactly as thick as it hits; only the last pieces thin out into a tail.
+ * A snake as seen from above: its hide (textures.ts), piece by piece from the tail to the head, so that a snake that crosses itself can be told apart.
+ * The body is exactly as thick as it hits; only the last pieces thin out into a tail. `now`: the engine's time.
  */
-function snake(ctx: Ctx, s: SnakeState, time: number, k: number) {
-  const p = s.segments, last = p.length - 1, look = skin(s.player.color), inside = BODY - RIM, fine = k >= 0.45, piece = 30;
-  const thin = Math.min(TAIL, last), body = last - thin;
-  const line = (from: number, to: number, wide: number, style: string | CanvasPattern) => {
-    ctx.beginPath(); ctx.moveTo(p[from].x, p[from].y); for (let i = from + 1; i <= to; i++) ctx.lineTo(p[i].x, p[i].y);
-    ctx.lineWidth = wide; ctx.strokeStyle = style; ctx.stroke();
-  };
-  /** Both sides of the body are in shade, as a round thing's are: a dark line along each, over the marks. */
-  const flanks = (from: number, to: number) => {
-    ctx.beginPath();
-    for (const sideways of [1, -1]) for (let i = from; i <= to; i++) {
-      const a = p[Math.max(0, i - 1)], b = p[Math.min(last, i + 1)], dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy) || 1, x = p[i].x - dy / d * inside * 0.76 * sideways, y = p[i].y + dx / d * inside * 0.76 * sideways;
-      if (i === from) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.lineWidth = inside * 0.5; ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.stroke();
-  };
+function snake(ctx: Ctx, s: SnakeState, now: number, time: number, k: number, v: View) {
+  const p = s.segments, last = p.length - 1, look = skin(s.player.color), g = girth(s), half = BODY * g, thin = Math.min(TAIL, last), head = p[0], hides = hide(s.player.color);
+  const path = () => { ctx.beginPath(); ctx.moveTo(head.x, head.y); for (let i = 1; i <= last; i++) ctx.lineTo(p[i].x, p[i].y); };
   // What ends soon blinks first.
-  const still = (seconds: number) => seconds > 1.5 || (seconds > 0 && Math.sin(time * 20) > 0);
-  if (still(s.wheels)) wheels(ctx, p, last, time);
-  for (let i = last; i > body; i--) { const r = BODY * (0.3 + 0.7 * (last - i) / thin); disc(ctx, p[i].x, p[i].y, r, look.rim); disc(ctx, p[i].x, p[i].y, Math.max(0.6, r - RIM * 0.8), look.base); }
-  ctx.lineCap = "butt"; ctx.lineJoin = "round";
-  for (let to = body; to > 0; to -= piece) {
-    const from = Math.max(0, to - piece), end = Math.min(body, to + 2);
-    line(from, Math.min(body, to + 1), BODY * 2, look.rim); line(from, end, inside * 2, look.base);
-    line(from, end, inside * 1.15, "rgba(255,255,255,.1)"); // The back is rounder, and so lighter, than the sides.
-    marks(ctx, p, from, end, look, inside);
-    if (!fine) continue;
-    flanks(from, end);
-    const hide = scales(ctx);
-    if (hide) { ctx.globalAlpha = 0.5; line(from, end, inside * 2, hide); ctx.globalAlpha = 1; }
-    ctx.save(); ctx.translate(-1.1, -1.7); line(from, end, 3.2, "rgba(255,255,255,.22)"); ctx.restore();
+  const still = (seconds: number) => seconds > 1.5 || (seconds > 0 && Math.sin(time * 20) > 0), fast = boosts(s);
+  if (fast) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.34; for (let i = 0; i <= last; i += 4) if (seen(v, p[i], 60)) put(ctx, SPRITES.glow(look.glow), p[i].x, p[i].y, 0.78 * g); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+  if (s.riding && last > 0) { ctx.save(); ctx.translate(5 * g, 8 * g); path(); ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = half * 2.3; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.stroke(); ctx.restore(); }
+  if (still(s.riding ? Math.max(0.01, s.wheels) : 0)) wheels(ctx, p, last, time, g);
+  const m = ctx.getTransform(), need = m.a * g, each = k < 0.5 ? 3 : k < 0.9 ? 2 : 1;
+  for (let i = Math.floor(last / each) * each; i >= 0; i -= each) {
+    if (!seen(v, p[i], 40)) continue;
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(last, i + Math.min(each, MOST))], d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 0.01) continue; // A piece that has just grown still lies on the one before it.
+    const cos = (b.x - a.x) / d * m.a, sin = (b.y - a.y) / d * m.a, t = Math.min(1, (last - i + 0.6) / thin);
+    ctx.setTransform(cos, sin, -sin, cos, p[i].x * m.a + m.e, p[i].y * m.a + m.f);
+    wrap(ctx, hides, i, each, half * (0.16 + 0.84 * Math.sin(t * Math.PI / 2)), need);
   }
-  if (s.isBoosting && (s.wheels > 0 || s.targetLength > RULES.initialLength + 1) && body > 0) { ctx.setLineDash([2, 12]); ctx.lineDashOffset = time * 90; line(0, body, 2.2, "rgba(255,255,255,.75)"); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+  ctx.setTransform(m);
+  // Boosting, light runs down the body.
+  if (fast && last > 4) { path(); ctx.globalCompositeOperation = "lighter"; ctx.setLineDash([12 * g, 34 * g]); ctx.lineDashOffset = -time * 260; ctx.lineCap = "round"; ctx.strokeStyle = mix(look.glow, "#ffffff", 0.5); ctx.globalAlpha = 0.35; ctx.lineWidth = half * 0.9; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+  // Shot: the whole snake lights up for a moment.
+  const hurt = 1 - (now - s.hurtAt) / 0.16;
+  if (hurt > 0 && hurt <= 1 && last > 0) { path(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = half * 1.7; ctx.strokeStyle = "#ffffff"; ctx.globalAlpha = 0.55 * hurt; ctx.stroke(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
   // Mines wait at the end of the tail, where they will be dropped.
-  if (s.mines > 0) put(ctx, SPRITES.bomb(), p[last].x, p[last].y, 0.5);
-  const head = p[0];
-  ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(s.angle);
+  if (s.mines > 0) put(ctx, SPRITES.bomb(), p[last].x, p[last].y, 0.55 * g);
+  ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(s.angle); ctx.scale(g * HEAD, g * HEAD);
   // The tongue comes out now and then.
   const flick = (time * 0.9 + s.player.name.length * 0.23 + (s.player.color.charCodeAt(2) % 7) * 0.13) % 1;
-  if (fine && flick < 0.22) {
+  if (k >= 0.6 && flick < 0.22) {
     const out = Math.sin(flick / 0.22 * Math.PI) * 9;
-    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(12 + out, 0); ctx.lineTo(14.8 + out, -2.1); ctx.moveTo(12 + out, 0); ctx.lineTo(14.8 + out, 2.1);
-    ctx.lineCap = "round"; ctx.lineWidth = 1.25; ctx.strokeStyle = "#c2203a"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.quadraticCurveTo(13 + out * 0.6, Math.sin(time * 40) * 1.2, 13 + out, 0); ctx.lineTo(16.4 + out, -2.3); ctx.moveTo(13 + out, 0); ctx.lineTo(16.4 + out, 2.3);
+    ctx.lineCap = "round"; ctx.lineWidth = 1.25; ctx.strokeStyle = "#ff3a5c"; ctx.stroke();
   }
-  // The gun looks out in front for as long as there is a shot in it.
-  if (s.shots > 0) {
-    ctx.fillStyle = "#0e1012"; ctx.fillRect(1, -4.4, 27, 8.8); ctx.fillStyle = "#3b4147"; ctx.fillRect(1, -3.2, 26, 6.4);
-    ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(1, -2.8, 26, 1.2); ctx.fillStyle = "#0e1012"; ctx.fillRect(22, -5.2, 6, 10.4); ctx.fillStyle = "#50585f"; ctx.fillRect(23, -4.1, 4, 8.2);
-  }
-  // A head like a real one: wider than the neck behind the eyes, narrower at the snout. It is a little larger than what it hits with, so a near miss is a miss.
-  const shape = (inset: number) => {
-    ctx.beginPath(); ctx.moveTo(-9, -8.2 + inset); ctx.bezierCurveTo(-3, -12.6 + inset, 5.5, -10.8 + inset, 10.6 - inset * 0.6, -4.2 + inset * 0.5);
-    ctx.quadraticCurveTo(13.4 - inset, 0, 10.6 - inset * 0.6, 4.2 - inset * 0.5); ctx.bezierCurveTo(5.5, 10.8 - inset, -3, 12.6 - inset, -9, 8.2 - inset); ctx.closePath();
-  };
-  ctx.fillStyle = look.rim; shape(0); ctx.fill(); ctx.fillStyle = look.base; shape(RIM); ctx.fill();
-  ctx.fillStyle = look.dark; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.moveTo(-9, -4); ctx.quadraticCurveTo(1, -3.6, 5, 0); ctx.quadraticCurveTo(1, 3.6, -9, 4); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
-  if (fine) {
-    const hide = scales(ctx);
-    if (hide) { ctx.globalAlpha = 0.45; ctx.fillStyle = hide; shape(RIM); ctx.fill(); ctx.globalAlpha = 1; }
-    // Shade at both sides and light on top, as on the body.
-    ctx.save(); shape(RIM); ctx.clip(); ctx.lineWidth = 3.4; ctx.strokeStyle = "rgba(0,0,0,.3)"; shape(RIM * 0.4); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.beginPath(); ctx.ellipse(1, -4.4, 6, 1.6, -0.12, 0, TAU); ctx.fill();
-  }
-  for (const y of [-7, 7]) {
-    disc(ctx, 5, y, 3, "#14100a"); disc(ctx, 5, y, 2.3, "#f2b530");
-    ctx.fillStyle = "#0a0805"; ctx.beginPath(); ctx.ellipse(5.2, y, 2.05, 0.72, 0, 0, TAU); ctx.fill();
-    disc(ctx, 4.3, y - 0.85, 0.55, "rgba(255,255,255,.85)");
-  }
-  for (const y of [-1.9, 1.9]) disc(ctx, 10.4, y, 0.6, look.rim);
+  put(ctx, SPRITES.head(s.player.color), 0, 0);
+  if (s.shots > 0 || now - s.firedAt < 0.25) gun(ctx, s, now);
   ctx.restore();
   // The magnet pulls: rings that close in on the head.
   if (still(s.magnet)) for (let n = 0; n < 3; n++) {
-    const r = 46 - ((time * 34 + n * 12) % 36);
-    ctx.beginPath(); ctx.arc(head.x, head.y, r, 0, TAU); ctx.lineWidth = 2; ctx.strokeStyle = `rgba(255,120,90,${clamp((r - 10) / 36, 0, 1) * 0.6})`; ctx.stroke();
+    const r = (62 - ((time * 44 + n * 16) % 48)) * g;
+    ctx.beginPath(); ctx.arc(head.x, head.y, r, 0, TAU); ctx.lineWidth = 2.4; ctx.strokeStyle = `rgba(255,110,150,${clamp(1 - Math.abs(r / g - 36) / 27, 0, 1) * 0.75})`; ctx.stroke();
   }
   // The shield: a bubble of glass around the head.
   if (s.shield > 0) {
-    const r = 24, glass = ctx.createRadialGradient(head.x, head.y, r * 0.5, head.x, head.y, r), strong = Math.min(1, s.shield / 0.5);
-    glass.addColorStop(0, "rgba(170,225,255,0)"); glass.addColorStop(0.8, `rgba(170,225,255,${0.2 * strong})`); glass.addColorStop(1, `rgba(225,246,255,${0.8 * strong})`);
-    ctx.fillStyle = glass; ctx.beginPath(); ctx.arc(head.x, head.y, r, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(head.x, head.y, r - 3.5, -2.5, -1.3); ctx.lineCap = "round"; ctx.lineWidth = 2.2; ctx.strokeStyle = `rgba(255,255,255,${0.75 * strong})`; ctx.stroke();
+    const r = 25 * g, glassy = ctx.createRadialGradient(head.x, head.y, r * 0.5, head.x, head.y, r), strong = Math.min(1, s.shield / 0.5);
+    glassy.addColorStop(0, "rgba(90,200,255,0)"); glassy.addColorStop(0.78, `rgba(90,200,255,${0.2 * strong})`); glassy.addColorStop(1, `rgba(200,240,255,${0.85 * strong})`);
+    ctx.fillStyle = glassy; ctx.beginPath(); ctx.arc(head.x, head.y, r, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(head.x, head.y, r - 4, -2.5, -1.3); ctx.lineCap = "round"; ctx.lineWidth = 2.4; ctx.strokeStyle = `rgba(255,255,255,${0.8 * strong})`; ctx.stroke();
   }
 }
-
-/** The marks along a back, each kind of snake its own. They belong to the pieces of the body, so they travel with it. */
-function marks(ctx: Ctx, p: Point[], from: number, to: number, look: Skin, inside: number) {
-  const wide = inside * 2;
-  /** Every `period` pieces, `len` pieces across the whole back, beginning at `start`. */
-  const bands = (period: number, start: number, len: number, tone: string) => {
-    ctx.beginPath(); let any = false;
-    for (let b = Math.floor(from / period) * period + start - period; b < to; b += period) {
-      const a = Math.max(from, b), z = Math.min(to, b + len);
-      if (z <= a) continue;
-      ctx.moveTo(p[a].x, p[a].y); for (let i = a + 1; i <= z; i++) ctx.lineTo(p[i].x, p[i].y); any = true;
-    }
-    if (any) { ctx.lineWidth = wide; ctx.strokeStyle = tone; ctx.stroke(); }
-  };
-  /** A shape every `period` pieces, turned the way the body goes there. `draw` gets the middle, and the way along (ux, uy). */
-  const each = (period: number, tone: string, draw: (x: number, y: number, ux: number, uy: number, i: number) => void) => {
-    ctx.beginPath();
-    for (let i = Math.ceil(Math.max(1, from) / period) * period; i <= to && i < p.length - 1; i += period) {
-      const dx = p[i - 1].x - p[i + 1].x, dy = p[i - 1].y - p[i + 1].y, d = Math.hypot(dx, dy) || 1;
-      draw(p[i].x, p[i].y, dx / d, dy / d, i);
-    }
-    ctx.fillStyle = tone; ctx.fill();
-  };
-  const oval = (along: number, across: number) => (x: number, y: number, ux: number, uy: number) => { const turn = Math.atan2(uy, ux); ctx.moveTo(x + ux * along, y + uy * along); ctx.ellipse(x, y, along, across, turn, 0, TAU); };
-  const diamond = (along: number, across: number) => (x: number, y: number, ux: number, uy: number) => { ctx.moveTo(x + ux * along, y + uy * along); ctx.lineTo(x - uy * across, y + ux * across); ctx.lineTo(x - ux * along, y - uy * along); ctx.lineTo(x + uy * across, y - ux * across); ctx.closePath(); };
-  switch (look.marking) {
-    case "rings": bands(14, 0, 6, look.dark); bands(14, 2, 2, look.pale); break; // Dark, pale, dark, then a stretch of its colour: a coral snake.
-    case "bands": bands(10, 0, 3, look.dark); break;
-    case "stripe": { // One dark line down the back, with a pale one in it.
-      const all = (w: number, tone: string) => { ctx.beginPath(); ctx.moveTo(p[from].x, p[from].y); for (let i = from + 1; i <= to; i++) ctx.lineTo(p[i].x, p[i].y); ctx.lineWidth = w; ctx.strokeStyle = tone; ctx.stroke(); };
-      all(wide * 0.44, look.dark); all(wide * 0.13, look.pale); break;
-    }
-    case "saddles": each(8, look.dark, oval(4.7, inside * 0.8)); each(8, look.pale, oval(3, inside * 0.5)); break; // Pale patches with a dark edge: a python.
-    case "diamonds": each(9, look.dark, diamond(5.6, inside * 0.86)); each(9, look.pale, diamond(2.9, inside * 0.44)); break; // A rattlesnake's.
-    case "speckles": each(2, look.dark, (x, y, ux, uy, i) => { const off = (chance(i) * 2 - 1) * inside * 0.72; ctx.moveTo(x - uy * off + 1.3, y + ux * off); ctx.arc(x - uy * off, y + ux * off, 1.3, 0, TAU); }); break;
-  }
+/** The gun on the head: it jumps back with every shot, and fire comes out of it for a moment. The context stands on the head and looks where it looks. */
+function gun(ctx: Ctx, s: SnakeState, now: number) {
+  const since = now - s.firedAt, heavy = s.gun !== "blaster", kick = since >= 0 && since < 0.28 ? (1 - since / 0.28) ** 2 * (heavy ? 8 : 3.5) : 0, x = 8 - kick;
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(x, 1.6, 15, 5.2, 0, 0, TAU); ctx.fill();
+  put(ctx, SPRITES.gun(s.gun), x, 0);
+  if (since < 0 || since > 0.09) return;
+  const t = 1 - since / 0.09, mouth = x + MOUTH[s.gun], tone = s.gun === "laser" ? "#ff2456" : s.gun === "blaster" ? "#27c8ff" : "#ff8a1f", long = (heavy ? 26 : 16) * t;
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = t; put(ctx, SPRITES.glow(tone), mouth + 4, 0, heavy ? 1.3 : 0.8);
+  for (const [len, color] of [[1, tone], [0.55, "#ffffff"]] as const) { ctx.fillStyle = color; ctx.beginPath(); for (const [a, d] of [[0, 1], [0.35, 0.4], [0.7, 0.62], [1.5, 0.22], [-1.5, 0.22], [-0.7, 0.62], [-0.35, 0.4]]) ctx.lineTo(mouth + Math.cos(a) * d * long * len, Math.sin(a) * d * long * len); ctx.closePath(); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
 }
 
 /** Tyres at both sides of the body, seen from above, on an axle under it. Their tread runs while they turn. */
-function wheels(ctx: Ctx, p: Point[], last: number, time: number) {
-  for (let i = 4; i < last; i += 9) {
-    const dx = p[i - 1].x - p[i + 1].x, dy = p[i - 1].y - p[i + 1].y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, out = BODY + 4.2;
-    ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(p[i].x + uy * out, p[i].y - ux * out); ctx.lineTo(p[i].x - uy * out, p[i].y + ux * out); ctx.lineWidth = 2.6; ctx.strokeStyle = "#2b2b2b"; ctx.stroke();
+function wheels(ctx: Ctx, p: Point[], last: number, time: number, g: number) {
+  for (let i = 5; i < last; i += Math.round(9 * g)) {
+    const dx = p[i - 1].x - p[i + 1].x, dy = p[i - 1].y - p[i + 1].y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, out = (BODY + 4.4) * g;
+    ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(p[i].x + uy * out, p[i].y - ux * out); ctx.lineTo(p[i].x - uy * out, p[i].y + ux * out); ctx.lineWidth = 3 * g; ctx.strokeStyle = "#7d8790"; ctx.stroke();
     for (const sideways of [-1, 1]) {
-      const cx = p[i].x - uy * out * sideways, cy = p[i].y + ux * out * sideways;
-      ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(cx - ux * 3.4, cy - uy * 3.4); ctx.lineTo(cx + ux * 3.4, cy + uy * 3.4); ctx.lineWidth = 7; ctx.strokeStyle = "#131313"; ctx.stroke();
-      ctx.lineCap = "butt"; ctx.beginPath();
-      for (let n = 0; n < 4; n++) { const along = -5 + ((time * 26 + n * 2.8) % 11.2) * 0.9; ctx.moveTo(cx + ux * along + uy * 2.9, cy + uy * along - ux * 2.9); ctx.lineTo(cx + ux * along - uy * 2.9, cy + uy * along + ux * 2.9); }
-      ctx.lineWidth = 0.9; ctx.strokeStyle = "#4a4a4a"; ctx.stroke();
+      const cx = p[i].x - uy * out * sideways, cy = p[i].y + ux * out * sideways, tyre = (wide: number, tone: string) => { ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(cx - ux * 3.6 * g, cy - uy * 3.6 * g); ctx.lineTo(cx + ux * 3.6 * g, cy + uy * 3.6 * g); ctx.lineWidth = wide * g; ctx.strokeStyle = tone; ctx.stroke(); };
+      tyre(8, "#5b646d"); tyre(6.8, "#1d2126"); ctx.lineCap = "butt"; ctx.beginPath();
+      for (let n = 0; n < 4; n++) { const along = (-5 + ((time * 26 + n * 2.8) % 11.2) * 0.9) * g, w = 2.8 * g; ctx.moveTo(cx + ux * along + uy * w, cy + uy * along - ux * w); ctx.lineTo(cx + ux * along - uy * w, cy + uy * along + ux * w); }
+      ctx.lineWidth = 1.1 * g; ctx.strokeStyle = "#87919b"; ctx.stroke();
     }
   }
 }
 
 const sides = new WeakMap<SnakeState, boolean>();
-/** The name above or below the head, and which of the two. `p`: the head in the window. The snakes are drawn over it: a name never hides one. */
-function name(ctx: Ctx, s: SnakeState, p: Point, f: Field, shown: boolean, crowned: number): boolean {
-  const under = below(sides.get(s) ?? false, s.angle, p.y, 130, f.h);
+/** The name above or below the head, and which of the two. `p`: the head on the screen. The snakes are drawn over it: a name never hides one. */
+function name(ctx: Ctx, s: SnakeState, p: Point, f: Field, shown: boolean, crowned: number, k: number): boolean {
+  const under = below(sides.get(s) ?? false, s.angle, p.y, 210, f.h), away = Math.max(30, AWAY * k * girth(s));
   sides.set(s, under);
   if (!shown) return under;
-  let label = signs.get(s.player.name);
-  if (!label) { const { text } = fitted(s.player.name, 320, 48, (t, z) => widthOf(ctx, t, z)); signs.set(s.player.name, label = { text, half: widthOf(ctx, text, 48) / 2 + 14 }); }
-  sign(ctx, label.text, Math.max(label.half, Math.min(f.w - label.half, p.x)), under ? p.y + AWAY + crowned + 36 : p.y - AWAY - crowned, 48);
+  const { text, half } = label(ctx, s.player.name, 320);
+  sign(ctx, text, clamp(p.x, half, f.w - half), under ? p.y + away + crowned + 36 : p.y - away - crowned, 48);
   return under;
 }
 /** `y`: its lower edge. */
 function crown(ctx: Ctx, x: number, y: number) {
   ctx.beginPath(); [[-22, 0], [-22, -27], [-10, -14], [0, -32], [10, -14], [22, -27], [22, 0]].forEach(([dx, dy]) => ctx.lineTo(x + dx, y + dy)); ctx.closePath();
   const gold = ctx.createLinearGradient(x, y - 32, x, y); gold.addColorStop(0, "#fff0a0"); gold.addColorStop(0.5, "#f3c233"); gold.addColorStop(1, "#b7791a");
-  ctx.lineJoin = "round"; ctx.lineWidth = 5; ctx.strokeStyle = "#2b1d06"; ctx.stroke(); ctx.fillStyle = gold; ctx.fill();
+  ctx.lineJoin = "round"; ctx.lineWidth = 5; ctx.strokeStyle = "#1a1204"; ctx.stroke(); ctx.fillStyle = gold; ctx.fill();
 }
 
-/** The whole map, small, in the corner: boxes, wild snakes as dots, players in their colour, and what the window shows. Gone when the window shows all of it anyway. */
-function minimap(ctx: Ctx, game: SlitherEngine, f: Field, v: View, alive: SnakeState[]) {
-  const show = clamp((v.k / far(f, game) - 1.12) / 0.25, 0, 1);
+/** The whole map, small, in the corner: boxes, wild snakes as dots, players in their colour, and what the screen shows. Gone when the screen shows all of it anyway, and only a shadow while a player is under it: nobody may be lost there. */
+function minimap(ctx: Ctx, game: SlitherEngine, f: Field, v: View, alive: SnakeState[], pic: Picture) {
+  const w = 290, m = w / game.width, h = game.height * m, x = f.w - w - 40, y = f.h - h - 40;
+  const under = alive.some(s => !s.bot && (s.segments[0].x - v.x0) * v.k > x - 70 && (s.segments[0].y - v.y0) * v.k > y - 70);
+  pic.small += ((under ? 0.16 : 1) - pic.small) * 0.12;
+  const show = clamp((v.k / far(f, game) - 1.12) / 0.25, 0, 1) * pic.small;
   if (show <= 0) return;
-  const w = 290, m = w / game.width, h = game.height * m, x = f.w - w - 24, y = f.h - h - 24, line = 4;
   ctx.save(); ctx.globalAlpha = show; ctx.translate(x, y);
-  ctx.fillStyle = "rgba(240,232,208,.9)"; ctx.fillRect(-line, -line, w + 2 * line, h + 2 * line); ctx.fillStyle = "rgba(16,26,12,.88)"; ctx.fillRect(0, 0, w, h);
-  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
-  ctx.fillStyle = "#e9b94e"; for (const c of game.crates) ctx.fillRect(c.x * m - 3, c.y * m - 3, 6, 6);
-  for (const s of alive) if (s.bot) disc(ctx, s.segments[0].x * m, s.segments[0].y * m, 2.8, "rgba(214,204,178,.75)");
-  ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.strokeRect(v.x0 * m, v.y0 * m, (v.x1 - v.x0) * m, (v.y1 - v.y0) * m);
+  ctx.beginPath(); ctx.roundRect(0, 0, w, h, 8); ctx.fillStyle = "rgba(10,12,16,.78)"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,60,45,.75)"; ctx.stroke(); ctx.clip();
+  ctx.fillStyle = "#ffb02e"; for (const c of game.crates) ctx.fillRect(c.x * m - 3, c.y * m - 3, 6, 6);
+  for (const s of alive) if (s.bot) disc(ctx, s.segments[0].x * m, s.segments[0].y * m, 2.8, "rgba(205,205,200,.75)");
+  ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.strokeRect(v.x0 * m, v.y0 * m, (v.x1 - v.x0) * m, (v.y1 - v.y0) * m);
   for (const s of alive) if (!s.bot) { disc(ctx, s.segments[0].x * m, s.segments[0].y * m, 7.5, "#ffffff"); disc(ctx, s.segments[0].x * m, s.segments[0].y * m, 5.4, s.player.color); }
   ctx.restore();
 }

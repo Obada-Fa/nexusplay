@@ -7,7 +7,7 @@ export const GAMES: GameInfo[] = [
     id: "snake",
     name: "SlitherPlay",
     icon: "🐍",
-    description: "Snakes on a big open lawn. Eat, cut off, open boxes for guns and wheels. Up to 8 players.",
+    description: "Snakes on a big dark map. Eat, cut off, open boxes for four guns and wheels. Up to 8 players.",
     color: "#8b5cf6",
   },
   {

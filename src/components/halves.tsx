@@ -9,20 +9,21 @@ const REACH = 56, DEAD = 10;
 /**
  * The phone as nothing but a controller: the left half is a stick that stands wherever the thumb comes down, the right
  * half is one button. `steer` gets the angle, or null when the thumb is back in the middle or gone; `press` hears when the button goes down and up.
- * `top`: a second button above it, for a tap. `off`: it has nothing to do just now.
+ * `top`: a second button above it, which may be held as well. `off`: it has nothing to do just now.
  */
-export function Halves({ label, steer, press, top }: { label: string; steer: (angle: number | null) => void; press: (down: boolean) => void; top?: { label: string; off: boolean; tap: () => void } }) {
+export function Halves({ label, steer, press, top }: { label: string; steer: (angle: number | null) => void; press: (down: boolean) => void; top?: { label: string; off: boolean; press: (down: boolean) => void } }) {
   const stick = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
-  const thumb = useRef<{ id: number; x: number; y: number; steers: boolean } | null>(null), finger = useRef<number | null>(null);
-  const [held, setHeld] = useState(false), [tapped, setTapped] = useState(false);
-  const calls = useRef({ steer, press });
-  useEffect(() => { calls.current = { steer, press }; });
+  const thumb = useRef<{ id: number; x: number; y: number; steers: boolean } | null>(null), finger = useRef<number | null>(null), second = useRef<number | null>(null);
+  const [held, setHeld] = useState(false), [topHeld, setTopHeld] = useState(false);
+  const calls = useRef({ steer, press, top: top?.press });
+  useEffect(() => { calls.current = { steer, press, top: top?.press }; });
 
   const rest = () => { if (thumb.current?.steers) calls.current.steer(null); thumb.current = null; if (stick.current) { stick.current.removeAttribute("style"); stick.current.dataset.on = "false"; } if (knob.current) knob.current.style.transform = ""; };
   const release = () => { if (finger.current === null) return; finger.current = null; calls.current.press(false); setHeld(false); };
+  const releaseTop = () => { if (second.current === null) return; second.current = null; calls.current.top?.(false); setTopHeld(false); };
   // A call or another app takes the fingers away without telling the page.
   useEffect(() => {
-    const drop = () => { rest(); release(); };
+    const drop = () => { rest(); release(); releaseTop(); };
     window.addEventListener("blur", drop); document.addEventListener("visibilitychange", drop);
     return () => { drop(); window.removeEventListener("blur", drop); document.removeEventListener("visibilitychange", drop); };
   }, []);
@@ -57,6 +58,13 @@ export function Halves({ label, steer, press, top }: { label: string; steer: (an
     finger.current = e.pointerId; calls.current.press(true); setHeld(true);
   };
   const letGo = (e: React.PointerEvent) => { if (finger.current === e.pointerId) release(); };
+  const holdTop = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (second.current !== null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    second.current = e.pointerId; calls.current.top?.(true); setTopHeld(true);
+  };
+  const letGoTop = (e: React.PointerEvent) => { if (second.current === e.pointerId) releaseTop(); };
   const still = (e: React.MouseEvent) => e.preventDefault();
 
   const button = <button className={styles.right} data-held={held} onPointerDown={hold} onPointerUp={letGo} onPointerCancel={letGo} onContextMenu={still}>{label}</button>;
@@ -65,7 +73,7 @@ export function Halves({ label, steer, press, top }: { label: string; steer: (an
       <div className={styles.stick} ref={stick} data-on="false"><div className={styles.knob} ref={knob} /></div>
     </div>
     {top ? <div className={styles.stack}>
-      <button className={styles.top} data-off={top.off} data-held={tapped} onPointerDown={e => { e.preventDefault(); setTapped(true); top.tap(); }} onPointerUp={() => setTapped(false)} onPointerCancel={() => setTapped(false)} onPointerLeave={() => setTapped(false)} onContextMenu={still}>{top.label}</button>
+      <button className={styles.top} data-off={top.off} data-held={topHeld} onPointerDown={holdTop} onPointerUp={letGoTop} onPointerCancel={letGoTop} onContextMenu={still}>{top.label}</button>
       {button}
     </div> : button}
   </div>;

@@ -69,8 +69,14 @@ const table = {
   box: { gap: 150, most: 2, rank: 1, len: 0.35, make: (s, o) => { s.puff(900, 2600, 0.08, 0.14, { type: "bandpass", pan: o.pan }); s.tune([3, 5, 8], 0.055, 0.12, 0.15, o.pan); } },
   /** Bought with a piece of the tail. */
   buy: { gap: 150, most: 2, rank: 1, len: 0.3, make: (s, o) => { s.tone(note(5), note(2), 0.1, 0.14, { type: "triangle", pan: o.pan }); s.tone(note(7), note(7), 0.16, 0.14, { type: "triangle", delay: 0.09, pan: o.pan }); } },
-  shot: { gap: 70, most: 3, rank: 1, len: 0.16, make: (s, o) => { s.tone(880, 190, 0.13, 0.2, { type: "triangle", pan: o.pan, attack: 0.002 }); s.puff(3200, 900, 0.05, 0.16, { pan: o.pan, attack: 0.002 }); } },
-  /** A tail comes off. */
+  /** The blaster: short and bright, because it comes in rows. */
+  shot: { gap: 70, most: 3, rank: 1, len: 0.15, make: (s, o) => { s.tone(1180, 210, 0.11, 0.17, { type: "triangle", pan: o.pan, attack: 0.002 }); s.tone(150, 70, 0.08, 0.16, { type: "triangle", pan: o.pan, attack: 0.002 }); s.puff(4200, 900, 0.05, 0.16, { pan: o.pan, attack: 0.002 }); } },
+  /** A thump, and the slide that loads it again. */
+  shotgun: { gap: 110, most: 2, rank: 1, len: 0.5, make: (s, o) => { s.puff(3000, 180, 0.24, 0.4, { pan: o.pan, attack: 0.002 }); s.tone(170, 48, 0.22, 0.34, { type: "triangle", pan: o.pan, attack: 0.002 }); s.puff(2100, 1500, 0.04, 0.12, { type: "bandpass", q: 3, delay: 0.3, pan: o.pan, attack: 0.002 }); s.puff(1500, 2300, 0.04, 0.12, { type: "bandpass", q: 3, delay: 0.39, pan: o.pan, attack: 0.002 }); } },
+  laser: { gap: 110, most: 2, rank: 1, len: 0.45, make: (s, o) => { s.tone(2100, 260, 0.34, 0.14, { type: "triangle", pan: o.pan, attack: 0.002 }); s.tone(1040, 130, 0.4, 0.16, { pan: o.pan, attack: 0.002 }); s.puff(6500, 2200, 0.18, 0.1, { type: "bandpass", q: 2, pan: o.pan, attack: 0.002 }); } },
+  /** A rocket leaves: a push of air that rises. The bang is `boom`. */
+  rocket: { gap: 110, most: 2, rank: 1, len: 0.6, make: (s, o) => { s.puff(420, 2400, 0.55, 0.3, { type: "bandpass", pan: o.pan, attack: 0.03 }); s.tone(110, 62, 0.2, 0.3, { type: "triangle", pan: o.pan, attack: 0.003 }); } },
+  /** A shot has hit, or a mine took a tail. */
   snip: { gap: 110, most: 2, rank: 1, len: 0.2, make: (s, o) => { s.puff(2400, 600, 0.09, 0.22, { type: "bandpass", q: 2, pan: o.pan }); s.tone(260, 140, 0.16, 0.2, { type: "triangle", pan: o.pan }); } },
   /** A mine is laid. */
   drop: { gap: 120, most: 2, rank: 0, len: 0.14, make: (s, o) => { s.tone(200, 120, 0.12, 0.2, { type: "triangle", pan: o.pan }); } },
