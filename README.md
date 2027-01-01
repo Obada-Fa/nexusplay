@@ -123,26 +123,32 @@ Open `/host` on the shared screen and have
 players scan its QR code or open `/join` on the same network. Select SlitherPlay
 and press Enter (or START on a phone). Keep the host tab visible while playing.
 
-- It is drawn to look real: grass with dry and shady places, stones and leaves, snakes with scales, shaded sides
-  and the marks of real kinds (each player's colour is a different kind), berries, mushrooms, acorns and mice to eat,
-  wooden boxes, steel mines and fire. All of it is painted by the game itself when it starts (`src/lib/slither/textures.ts`);
+- The map fills the whole screen and is black, with a little dust so that one can see oneself move, and a wall of red light
+  around it. Time and points stand in one line along the top; the full ranking comes at the end.
+- Snakes have shiny scales and the marks of real kinds (each player's colour is a different kind). Only food (berries and
+  fireflies), boxes, shots and explosions glow. All of it is painted by the game itself when it starts (`src/lib/slither/textures.ts`);
   there are no picture files.
 - One big open map (4800 x 3000) for up to 8 players. The picture follows them: near when they are
   together, further away when they spread, and a small map in the corner shows everybody and every box.
   Wild snakes, steered by the computer, fill the map so that it is busy with two players too
   (12 snakes in all, at least 4 of them wild). They are never in the ranking.
-- Three-minute rounds. Eat crumbs and apples for points and length; cut off another snake for
+- A snake grows thicker with its length, up to 1.8 times, and hits as thick as it is drawn.
+- Three-minute rounds. Eat berries and fireflies for points and length; cut off another snake for
   100 points. Head-on collisions eliminate both players. Your own tail is safe.
 - Steer with the phone joystick; hold Boost to go faster. Boost burns
   earned length, but banked points survive boosts and deaths.
 - Boxes with a question mark lie on the map. Drive over one and it gives one of five things:
-  a **gun** (6 shots: a hit takes the tail off from there on, a hit near the head counts like cutting off),
+  a **gun** (a hit takes the tail off from there on, a hit near the head counts like cutting off),
   **wheels** (8 seconds faster, and boosting costs nothing), a **shield** (6 seconds nothing can touch you),
   a **magnet** (10 seconds food nearby comes to you) or **mines** (3, dropped behind the tail; they go off
   under anybody else's head and take every tail in reach).
+- There are four guns. **Blaster**: 10 quick shots. **Shotgun**: 5 wide blasts, strong up close. **Laser**: 3 shots that go
+  through everybody on their way. **Rocket**: 3, slower, and they explode. The shop sells only the blaster, and not while
+  the snake has shots left in a better one; the others come out of boxes.
 - The same five things are in the shop along the top of the phone. You pay with your own body:
   12, 10, 14, 8 and 10 pieces of length, and never below 12 pieces. Points are never spent.
-- Fire is above Boost on the phone: it shoots while the gun has shots, otherwise it drops a mine.
+- Fire is above Boost on the phone: it says which gun and how many shots, shoots for as long as it is held, and
+  without shots it drops a mine.
 - After a crash, respawn from your phone after a short cooldown. A dashed ring
   provides 2.5 seconds of protection. Highest points wins; eliminations and then
   current length break ties. Start a rematch from any phone or with Enter on the host.

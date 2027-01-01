@@ -77,6 +77,7 @@ the code. The other numbers come from the playtest only. The rows say what was f
 | S6 | A stray "Play again" wiped the results, and "Copy link" did nothing over plain http. | done: results stay 5 s; copying works there too | S |
 | S5 | Phone doesn't show your place in the ranking. | done: during play, after a crash and at the end | S |
 | S7 | The field was one small screen, and there was nothing to do but eat and cut off. | done: one big open map with a picture that follows the players, wild snakes, boxes with guns, wheels, shields, magnets and mines, and a shop that is paid with the snake's own length | L |
+| S8 | The grass, the frame and the list on the left were not liked. | done: black and full screen, points along the top, four guns, hold to fire, snakes that grow thicker | L |
 
 ## PongArena
 

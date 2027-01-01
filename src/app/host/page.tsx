@@ -36,7 +36,7 @@ import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
 import type { SnakeState } from "@/types/socket";
 
-import { createSnake, ITEMS, SlitherEngine, type Item } from "@/lib/slither/engine";
+import { createSnake, GUNS, ITEMS, SlitherEngine, type Item } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
 import { PongEngine } from "@/lib/pong/engine";
 import { courtWidth, renderPong } from "@/lib/pong/render";
@@ -351,7 +351,7 @@ export default function HostPage() {
       const player = playersRef.current.get(playerId);
       if (player) setAway(list => [...list.filter(p => p.id !== playerId), player]);
       const snake = snakesRef.current.get(playerId);
-      if (snake) snake.isBoosting = false;
+      if (snake) snake.isBoosting = snake.trigger = false;
       awayRef.current.add(playerId); nightRef.current.drop(playerId); showNight();
       pongRef.current?.setAway(playerId, true);
       dashRef.current?.setAway(playerId, true);
@@ -398,7 +398,7 @@ export default function HostPage() {
       pausedRef.current = state.paused; controllerRef.current = state.controllerId;
       if (state.paused) {
         pongRef.current?.release();
-        for (const snake of snakesRef.current.values()) snake.isBoosting = false;
+        for (const snake of snakesRef.current.values()) snake.isBoosting = snake.trigger = false;
         for (const id of playersRef.current.keys()) polarRef.current?.steer(id, null);
         const worms = wormsRef.current;
         if (worms) {
@@ -439,7 +439,10 @@ export default function HostPage() {
       if (snake && !snake.isDead) snake.isBoosting = false;
     });
 
-    socket.on("player_slither_fire", ({ playerId }) => { if (activeGameRef.current === "snake") slitherRef.current?.fire(playerId); });
+    socket.on("player_slither_fire", ({ playerId, down }) => {
+      if (activeGameRef.current !== "snake") return;
+      if (down === undefined) slitherRef.current?.fire(playerId); else slitherRef.current?.hold(playerId, down);
+    });
     socket.on("player_slither_buy", ({ playerId, item }) => {
       if (activeGameRef.current === "snake" && ITEMS.includes(item as Item)) slitherRef.current?.buy(playerId, item as Item);
     });
@@ -556,7 +559,7 @@ export default function HostPage() {
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
         boost: Math.max(0, Math.min(100, (s.targetLength - 26) / 60 * 100)),
         place: i + 1, players: ranking.length, again: Math.ceil(game.pause),
-        shots: s.shots, mines: s.mines, spare: s.isDead || game.phase !== "playing" ? 0 : game.spare(s),
+        gun: GUNS[s.gun].name, keeps: game.keeps(s, "gun"), shots: s.shots, mines: s.mines, spare: s.isDead || game.phase !== "playing" ? 0 : game.spare(s),
       }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));
@@ -573,7 +576,7 @@ export default function HostPage() {
     animFrameRef.current = requestAnimationFrame(gameLoop);
     const visibility = () => {
       lastTimeRef.current = 0; accumulatorRef.current = 0;
-      for (const s of snakesRef.current.values()) s.isBoosting = false;
+      for (const s of snakesRef.current.values()) s.isBoosting = s.trigger = false;
     };
     document.addEventListener("visibilitychange", visibility);
     return () => { cancelAnimationFrame(animFrameRef.current); document.removeEventListener("visibilitychange", visibility); slitherRef.current = null; };
@@ -878,7 +881,7 @@ export default function HostPage() {
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved" && !invite} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} night={choosing ? "choose" : night} onMode={chooseMode} onSkip={nightSkip} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} dark={activeGame === "snake" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && !bare && <TvBar roomCode={roomCode} link={join.link} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
       {bare && <CornerQr link={join.link} roomCode={roomCode} className={look.sewn} />}
 
@@ -893,7 +896,7 @@ export default function HostPage() {
               ref={canvasRef}
               id="game-arena"
               className={ground ? "w-full h-full" : "w-full h-full rounded-2xl"}
-              style={{ background: ground ?? "#0a0a14" }}
+              style={{ background: activeGame === "snake" ? "#000" : ground ?? "#0a0a14" }}
             />
             {activeGame === "snake" && snakeHud.phase === "finished" && <SlitherResults rows={snakeHud.rows} again={snakeHud.again} onAgain={slitherAgain} />}
             {activeGame === "worms" && wormsHud && <WormsTv h={wormsHud} roomCode={roomCode} game={wormsRef} />}

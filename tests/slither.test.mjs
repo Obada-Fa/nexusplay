@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const source = ts.transpileModule(readFileSync(new URL('../src/lib/slither/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ES2020 } }).outputText;
-const { SlitherEngine, createSnake, RULES, RESULTS_PAUSE, SHOP, ITEMS, WHEELS, MINE, GUN } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { SlitherEngine, createSnake, RULES, RESULTS_PAUSE, SHOP, ITEMS, WHEELS, MINE, GUNS, ARSENAL, PELLETS, BEAM, ROCKET, THIN, GROW, girth } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 /** `crowd`: how many snakes the map wants. 0: the players alone, so nothing wild walks into a test. */
 function setup(n = 2, crowd = 0) {
   let seed = 17;
@@ -74,15 +74,15 @@ test('a box gives one of the five things, to whoever drives over it, and a new b
     game.crates = [{ x: 310, y: 300, born: 0 }]; game.step(1 / 60);
     assert.equal(game.crates.length, 1, 'the old one is gone, a new one is somewhere else'); assert.ok(Math.hypot(game.crates[0].x - 310, game.crates[0].y - 300) > 1);
     const has = s.shots ? 'gun' : s.mines ? 'mines' : s.wheels ? 'wheels' : s.magnet ? 'magnet' : s.shield ? 'shield' : '';
-    assert.ok(has, 'something'); got.add(has); assert.equal(s.got, SHOP[has].name); assert.ok(s.gotUntil > game.time);
-    assert.equal(has === 'gun' ? s.shots : has === 'mines' ? s.mines : s[has], SHOP[has].gives);
+    assert.ok(has, 'something'); got.add(has); assert.equal(s.got, has === 'gun' ? GUNS[s.gun].name : SHOP[has].name); assert.ok(s.gotUntil > game.time);
+    assert.equal(has === 'gun' ? s.shots : has === 'mines' ? s.mines : s[has], has === 'gun' ? GUNS[s.gun].gives : SHOP[has].gives);
   }
   assert.deepEqual([...got].sort(), [...ITEMS].sort());
 });
 test('the shop is paid with the body: the snake shrinks, keeps its points, and cannot sell itself too short', () => {
   const { game, snakes: [s] } = setup(1); bare(game); place(s, 300, 300, 0, 60); s.bank = 70;
   assert.equal(game.spare(s), 60 - RULES.least);
-  assert.equal(game.buy('0', 'gun'), true); assert.equal(s.targetLength, 60 - SHOP.gun.price); assert.equal(s.shots, SHOP.gun.gives); assert.equal(s.bank, 70);
+  assert.equal(game.buy('0', 'gun'), true); assert.equal(s.targetLength, 60 - SHOP.gun.price); assert.equal(s.gun, 'blaster'); assert.equal(s.shots, SHOP.gun.gives); assert.equal(s.bank, 70);
   game.step(1 / 60); assert.equal(s.segments.length, 60 - SHOP.gun.price, 'the tail is gone');
   assert.equal(game.buy('0', 'wheels'), true); assert.equal(game.buy('0', 'magnet'), true); assert.equal(game.buy('0', 'mines'), true);
   assert.equal(s.targetLength, 60 - 12 - 10 - 8 - 10); assert.ok(s.wheels > 0 && s.magnet > 0 && s.mines === 3);
@@ -110,8 +110,67 @@ test('a shot takes the tail off where it hits; near the head it is the end, and 
   // A shot is gone after its way, hits nobody behind a shield, and never its owner.
   const far = setup(); bare(far.game); const [c, d] = far.snakes; place(c, 300, 300, 0, 80); place(d, 500, 400, Math.PI / 2, 60); c.shots = 3; d.shield = 9;
   far.game.fire('0'); for (let i = 0; i < 80; i++) { place(c, 300, 300, 0, 80); far.game.step(1 / 60); }
-  assert.equal(far.game.bullets.length, 0); assert.equal(d.segments.length, 60); assert.equal(c.segments.length, 80); assert.ok(GUN.speed * GUN.life < 600);
+  assert.equal(far.game.bullets.length, 0); assert.equal(d.segments.length, 60); assert.equal(c.segments.length, 80); assert.ok(ARSENAL.every(g => GUNS[g].speed * GUNS[g].life < 600));
   assert.equal(c.shots, 2); c.shots = 0; assert.equal(far.game.fire('0'), false, 'empty');
+});
+/** Lets the game run for so many steps with everybody held where they are. */
+const held = (game, steps, put) => { for (let i = 0; i < steps; i++) { put(); game.step(1 / 60); } };
+test('the button held shoots until the gun is empty, at the gun\'s own pace, and then lays no mine by itself', () => {
+  for (const gun of ARSENAL) {
+    const { game, snakes: [a] } = setup(1); bare(game); a.gun = gun; a.shots = 3; a.mines = 2; const heard = []; game.onSound = n => heard.push(n);
+    place(a, 600, 600); game.hold('0', true); assert.equal(a.shots, 2, 'the first at once');
+    held(game, Math.floor(GUNS[gun].every * 60) - 2, () => place(a, 600, 600)); assert.equal(a.shots, 2, `${gun}: not sooner`);
+    held(game, 4, () => place(a, 600, 600)); assert.equal(a.shots, 1);
+    held(game, 120, () => place(a, 600, 600)); assert.equal(a.shots, 0); assert.equal(a.mines, 2); assert.equal(heard.filter(n => n === (gun === 'blaster' ? 'shot' : gun)).length, 3);
+    game.hold('0', false); game.hold('0', true); assert.equal(a.mines, 1, 'a new press lays one'); held(game, 60, () => place(a, 600, 600)); assert.equal(a.mines, 1);
+    a.shots = 5; game.hold('0', false); held(game, 60, () => place(a, 600, 600)); assert.equal(a.shots, 5, 'let go: silence');
+  }
+  const { game, snakes: [a] } = setup(1); a.isDead = true; game.hold('0', true); assert.equal(a.trigger, false); game.hold('nobody', true);
+});
+test('a box may hold any of the four guns; the shop sells the blaster, and never in the place of a better one', () => {
+  const { game, snakes: [s] } = setup(1, 0), got = new Set(); bare(game);
+  for (let i = 0; i < 400; i++) { place(s, 300, 300, 0, 80); s.shots = 0; game.crates = [{ x: 310, y: 300, born: 0 }]; game.step(1 / 60); if (s.shots) got.add(s.gun); }
+  assert.deepEqual([...got].sort(), [...ARSENAL].sort());
+  place(s, 300, 300, 0, 80); s.gun = 'laser'; s.shots = 1; assert.ok(game.keeps(s, 'gun')); assert.ok(!game.keeps(s, 'mines'));
+  assert.equal(game.buy('0', 'gun'), false); assert.equal(s.targetLength, 80, 'and nothing is paid'); assert.equal(s.gun, 'laser');
+  s.shots = 0; assert.equal(game.buy('0', 'gun'), true); assert.equal(s.gun, 'blaster'); assert.equal(s.shots, GUNS.blaster.gives);
+  game.buy('0', 'gun'); game.buy('0', 'gun'); assert.equal(s.shots, GUNS.blaster.most, 'the same again: more shots');
+});
+test('shotgun: a wide blast that is strong up close and nothing from afar', () => {
+  for (const [away, hit] of [[90, true], [330, false]]) {
+    const { game, snakes: [a, b] } = setup(); bare(game); const put = () => { place(a, 300, 600); place(b, 300 + away, 720, Math.PI / 2, b.segments.length); };
+    b.segments.length = 1; b.segments = Array.from({ length: 60 }, () => ({ x: 0, y: 0 })); put(); a.gun = 'shotgun'; a.shots = 1; game.fire('0');
+    assert.equal(game.bullets.length, PELLETS); held(game, 40, put); assert.equal(game.bullets.length, 0); assert.equal(b.segments.length < 60, hit, `${away} away`); assert.ok(game.feed.length <= 1, 'one piece of news');
+  }
+});
+test('laser: one shot goes through everybody on its way, and is gone', () => {
+  const { game, snakes: [a, b, c, d] } = setup(4); bare(game); a.gun = 'laser'; a.shots = 1;
+  place(a, 300, 600); place(b, 500, 700, Math.PI / 2, 60); place(c, 700, 700, Math.PI / 2, 60); place(d, 300 + BEAM + 90, 700, Math.PI / 2, 60);
+  game.fire('0'); assert.equal(game.bullets.length, 0); assert.equal(game.beams.length, 1); game.step(1 / 60);
+  for (const s of [b, c]) { assert.ok(!s.isDead); assert.ok(s.segments.length < 30, `cut at ${s.segments.length}`); } assert.equal(d.segments.length, 60, 'too far');
+  held(game, 30, () => {}); assert.equal(game.beams.length, 0);
+  // It ends at the wall, kills through the head, and sets off a mine.
+  const g = setup(2); bare(g.game); const [p, q] = g.snakes; p.gun = 'laser'; p.shots = 1; place(p, 4500, 600); place(q, 4650, 600, Math.PI / 2, 40); g.game.mines.push({ x: 4740, y: 600, by: p, armed: 0, until: 99 });
+  g.game.fire('0'); g.game.step(1 / 60); assert.ok(q.isDead); assert.equal(p.kills, 1); assert.ok(g.game.beams[0].x2 <= 4800 + 8); assert.equal(g.game.mines.length, 0); assert.equal(g.game.blasts.length, 1); assert.ok(g.game.flares.some(f => f.big));
+});
+test('rocket: it explodes where it meets something or where its way ends, and never harms whoever shot it', () => {
+  const { game, snakes: [a, b] } = setup(); bare(game); a.gun = 'rocket'; a.shots = 2; const put = () => { place(a, 300, 600); place(b, 500, 800, Math.PI / 2, b.segments.length); };
+  b.segments = Array.from({ length: 80 }, () => ({ x: 0, y: 0 })); put(); game.fire('0'); let bangs = 0;
+  for (let i = 0; i < 90; i++) { put(); game.step(1 / 60); bangs = Math.max(bangs, game.blasts.length); }
+  assert.equal(bangs, 1); assert.ok(!b.isDead && !a.isDead); assert.ok(b.segments.length >= 20 && b.segments.length <= 32, `cut at ${b.segments.length}: the blast reaches ${ROCKET}`);
+  const far = setup(1); bare(far.game); const [c] = far.snakes; c.gun = 'rocket'; c.shots = 1; place(c, 600, 600, 0, 80); far.game.fire('0'); let went = 0;
+  for (let i = 0; i < 130; i++) { place(c, 600, 600, 0, 80); far.game.step(1 / 60); went += far.game.blasts.length ? 1 : 0; } assert.ok(went > 0, 'at the end of its way'); assert.equal(far.game.bullets.length, 0); assert.ok(!c.isDead); assert.equal(c.segments.length, 80);
+});
+test('a snake grows thicker with its length, and hits, eats and meets the wall as thick as it is', () => {
+  assert.equal(girth({ targetLength: 12 }), 1); assert.equal(girth({ targetLength: 26 }), 1); assert.equal(girth({ targetLength: RULES.maxLength }), 1 + GROW);
+  const long = 260, thick = THIN * (1 + GROW);
+  for (const [apart, dead] of [[THIN + thick + 0.2, false], [THIN + thick - 0.5, true]]) { const { game, snakes: [a, b] } = setup(); bare(game); place(b, 2000, 600, 0, long); place(a, 1700, 600 + apart); game.step(1 / 1000); assert.equal(a.isDead, dead, `${apart} apart`); assert.equal(b.isDead, false); }
+  for (const [gap, dead] of [[0.2, false], [-0.2, true]]) { const { game, snakes: [a] } = setup(1); bare(game); place(a, 2000, 1 + thick + gap, 0, long); game.step(1 / 1000); assert.equal(a.isDead, dead, `${gap} from the wall`); }
+});
+test('turning is smooth: no jump in how fast it turns, no swinging past the way it was told', () => {
+  const { game, snakes: [s] } = setup(1); bare(game); place(s, 2000, 1500); s.targetAngle = 2; let was = 0, most = 0;
+  for (let i = 0; i < 90; i++) { game.step(1 / 60); assert.ok(Math.abs(s.spin - was) <= 1.8, 'eases in and out'); was = s.spin; most = Math.max(most, s.angle); }
+  assert.ok(Math.abs(s.angle - 2) < 0.01, `${s.angle}`); assert.ok(most < 2.03, `${most}`); assert.ok(Math.abs(s.spin) < 0.05);
 });
 test('wheels are faster and make boosting free; a magnet brings food; a shield from a box lets nothing touch', () => {
   const { game, snakes: [s] } = setup(1); bare(game); place(s, 300, 300, 0, 50); s.wheels = 5; s.isBoosting = true;
@@ -164,7 +223,7 @@ test('eight players shoot, buy and boost through a full round with the wild ones
   const { game, snakes } = setup(8, RULES.crowd);
   for (let frame = 0; frame < 10810; frame++) {
     for (let i = 0; i < snakes.length; i++) {
-      const s = snakes[i]; if (s.isDead) game.respawn(s.player.id);
+      const s = snakes[i]; if (s.isDead) game.respawn(s.player.id); if ((frame + i * 11) % 90 === 0) game.hold(s.player.id, frame % 180 < 90);
       s.targetAngle = frame / 100 + i; s.isBoosting = frame % 180 < 30;
       if ((frame + i * 7) % 45 === 0) game.fire(s.player.id);
       if ((frame + i * 13) % 400 === 0) game.buy(s.player.id, ITEMS[(frame + i) % 5]);

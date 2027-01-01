@@ -506,11 +506,12 @@ io.on("connection", (socket) => {
     });
   });
 
-  // ── CONTROLLER: SlitherPlay: the fire button, and the shop ───────────────
-  socket.on("slither_fire", ({ roomCode }) => {
+  // ── CONTROLLER: SlitherPlay: the fire button, down and up, and the shop ──
+  // A phone that still has the page from before says nothing about down or up: one shot.
+  socket.on("slither_fire", ({ roomCode, down }) => {
     const room = rooms.get(roomCode);
     if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
-    io.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId });
+    io.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId, ...(typeof down === "boolean" && { down }) });
   });
   socket.on("slither_buy", ({ roomCode, item }) => {
     if (!["gun", "wheels", "shield", "magnet", "mines"].includes(item)) return;
