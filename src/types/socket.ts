@@ -287,6 +287,9 @@ export interface SnakeState {
   /** When it last shot, for the kick and the flash; and whether the fire button is held. */
   firedAt: number;
   trigger: boolean;
+  /** When it was last shot, for the flash; and whether it is on wheels, over the other snakes (a little longer, if they run out on top of one). */
+  hurtAt: number;
+  riding: boolean;
   /** What it just got from a box or the shop, written over its head until `gotUntil`. */
   got: string;
   gotUntil: number;

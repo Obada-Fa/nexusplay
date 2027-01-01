@@ -76,7 +76,7 @@ const table = {
   laser: { gap: 110, most: 2, rank: 1, len: 0.45, make: (s, o) => { s.tone(2100, 260, 0.34, 0.14, { type: "triangle", pan: o.pan, attack: 0.002 }); s.tone(1040, 130, 0.4, 0.16, { pan: o.pan, attack: 0.002 }); s.puff(6500, 2200, 0.18, 0.1, { type: "bandpass", q: 2, pan: o.pan, attack: 0.002 }); } },
   /** A rocket leaves: a push of air that rises. The bang is `boom`. */
   rocket: { gap: 110, most: 2, rank: 1, len: 0.6, make: (s, o) => { s.puff(420, 2400, 0.55, 0.3, { type: "bandpass", pan: o.pan, attack: 0.03 }); s.tone(110, 62, 0.2, 0.3, { type: "triangle", pan: o.pan, attack: 0.003 }); } },
-  /** A tail comes off. */
+  /** A shot has hit, or a mine took a tail. */
   snip: { gap: 110, most: 2, rank: 1, len: 0.2, make: (s, o) => { s.puff(2400, 600, 0.09, 0.22, { type: "bandpass", q: 2, pan: o.pan }); s.tone(260, 140, 0.16, 0.2, { type: "triangle", pan: o.pan }); } },
   /** A mine is laid. */
   drop: { gap: 120, most: 2, rank: 0, len: 0.14, make: (s, o) => { s.tone(200, 120, 0.12, 0.2, { type: "triangle", pan: o.pan }); } },

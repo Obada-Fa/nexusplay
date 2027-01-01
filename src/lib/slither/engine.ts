@@ -1,12 +1,12 @@
 import type { Player, Point, SnakeState } from "../../types/socket";
 import type { OnSound } from "../sound/effects";
 
-export const RULES = { radius: 10, spacing: 5, initialLength: 26, maxLength: 320, speed: 112, boostSpeed: 205, duration: 180, shield: 2.5,
+export const RULES = { radius: 10, spacing: 5, initialLength: 26, maxLength: 320, speed: 112, boostSpeed: 205, duration: 600, shield: 2.5,
   /** The open map. */
   width: 4800, height: 3000,
   /** How many snakes live on the map: wild ones take the places people leave, and there are always a few of them. */
   crowd: 12, wild: 4,
-  /** Nobody can sell themselves shorter than `least`. A shot or a blast this near the head (`neck`) is the end. */
+  /** Nobody can sell themselves shorter than `least`, and whoever is that short doesn't survive another shot. A mine this near the head (`neck`) is the end. */
   least: 12, neck: 8,
   food: 2000, crates: 16 };
 /** Seconds the results stay, so a thumb still on the boost button can't wipe them. */
@@ -25,18 +25,18 @@ export const SHOP: Record<Item, { name: string; price: number; gives: number; mo
   magnet: { name: "Magnet", price: 8, gives: 10, most: 20 },
   mines: { name: "Mines", price: 10, gives: 3, most: 6 },
 };
-/** With wheels: always faster, and boosting costs nothing. */
+/** With wheels: always faster, boosting costs nothing, and a snake drives over the others unharmed. Who runs into it still crashes. */
 export const WHEELS = { speed: 150, boost: 250 };
 /**
  * The four guns. The shop sells the blaster; the others come out of boxes only. `gives`: shots from one box. `every`: seconds between two shots
- * while the button is held. `speed` * `life`: how far a shot goes. The laser has no flight: it is there at once, and goes through everybody on its way.
+ * while the button is held. `bite`: how many pieces a hit takes off the end of the tail, wherever it hits (a rocket: everybody in its blast). `speed` * `life`: how far a shot goes. The laser has no flight: it is there at once, and goes through everybody on its way.
  */
 export type Gun = "blaster" | "shotgun" | "laser" | "rocket";
-export const GUNS: Record<Gun, { name: string; gives: number; most: number; every: number; speed: number; life: number }> = {
-  blaster: { name: "Blaster", gives: 10, most: 20, every: 0.16, speed: 640, life: 0.8 },
-  shotgun: { name: "Shotgun", gives: 5, most: 10, every: 0.6, speed: 620, life: 0.36 },
-  laser: { name: "Laser", gives: 3, most: 6, every: 0.75, speed: 0, life: 0.32 },
-  rocket: { name: "Rocket", gives: 3, most: 6, every: 0.8, speed: 340, life: 1.6 },
+export const GUNS: Record<Gun, { name: string; gives: number; most: number; every: number; bite: number; speed: number; life: number }> = {
+  blaster: { name: "Blaster", gives: 10, most: 20, every: 0.16, bite: 2, speed: 640, life: 0.8 },
+  shotgun: { name: "Shotgun", gives: 5, most: 10, every: 0.6, bite: 1, speed: 620, life: 0.36 },
+  laser: { name: "Laser", gives: 3, most: 6, every: 0.75, bite: 6, speed: 0, life: 0.32 },
+  rocket: { name: "Rocket", gives: 3, most: 6, every: 0.8, bite: 8, speed: 340, life: 1.6 },
 };
 export const ARSENAL = Object.keys(GUNS) as Gun[];
 /** The shotgun's pellets and how far they spread to each side; the laser's length; how far a rocket's blast reaches. */
@@ -73,7 +73,7 @@ const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.
 export function createSnake(player: Player, bot = false): SnakeState {
   return { player, segments: [{ x: 0, y: 0 }], angle: 0, targetAngle: 0, targetLength: RULES.initialLength,
     isBoosting: false, score: 0, isDead: false, shield: 0, kills: 0, bank: 0, respawnAt: 0, boostTrail: 0,
-    gun: "blaster", shots: 0, mines: 0, wheels: 0, magnet: 0, fireAt: 0, firedAt: -9, trigger: false, spin: 0, got: "", gotUntil: 0, bot, think: 0, wander: 0 };
+    gun: "blaster", shots: 0, mines: 0, wheels: 0, magnet: 0, fireAt: 0, firedAt: -9, trigger: false, hurtAt: -9, riding: false, spin: 0, got: "", gotUntil: 0, bot, think: 0, wander: 0 };
 }
 
 /** Host-authoritative simulation. All units are world units/seconds, independent of the canvas. */
@@ -176,7 +176,7 @@ export class SlitherEngine {
     // Aim past the centre, not at it: two snakes left alone would otherwise meet head-on seconds after the start.
     const angle = Math.atan2(this.height / 2 - best.y, this.width / 2 - best.x) + 0.7;
     Object.assign(snake, { angle, targetAngle: angle, targetLength: RULES.initialLength, score: 0, wander: angle,
-      isDead: false, isBoosting: false, shield: RULES.shield, boostTrail: 0, gun: "blaster", shots: 0, mines: 0, wheels: 0, magnet: 0, fireAt: 0, firedAt: -9, spin: 0, got: "", gotUntil: 0 });
+      isDead: false, isBoosting: false, shield: RULES.shield, boostTrail: 0, gun: "blaster", shots: 0, mines: 0, wheels: 0, magnet: 0, fireAt: 0, firedAt: -9, hurtAt: -9, riding: false, spin: 0, got: "", gotUntil: 0 });
     snake.segments = Array.from({ length: RULES.initialLength }, (_, i) => ({
       x: best.x - Math.cos(angle) * i * RULES.spacing, y: best.y - Math.sin(angle) * i * RULES.spacing,
     }));
@@ -290,7 +290,7 @@ export class SlitherEngine {
   private blocked(s: SnakeState, x: number, y: number) {
     if (x < 40 || y < 40 || x > this.width - 40 || y > this.height - 40) return true;
     const way = { shut: false }, own = girth(s);
-    this.scan(x, y, THIN * (own + 2 + GROW), (o, index) => (way.shut = o !== s && distance(o.segments[index], { x, y }) < (THIN * (own + girth(o) + 1)) ** 2));
+    if (s.wheels <= 0) this.scan(x, y, THIN * (own + 2 + GROW), (o, index) => (way.shut = o !== s && distance(o.segments[index], { x, y }) < (THIN * (own + girth(o) + 1)) ** 2));
     return way.shut || this.mines.some(m => m.by !== s && (m.x - x) ** 2 + (m.y - y) ** 2 < 46 ** 2);
   }
   /** A wild snake decides where to go: to a box or to food, around whatever is in the way. */
@@ -323,21 +323,31 @@ export class SlitherEngine {
     } else if (b.mines > 0 && this.random() < 0.04) this.shoot(b);
   }
 
-  /** A shot or a blast takes the tail off from this piece on. Near the head it is the end. */
-  private cutAt(s: SnakeState, index: number, by: SnakeState, how: "shot" | "mine", deaths: Map<SnakeState, End>) {
+  /** A hit makes a snake a little shorter, always at the end of its tail. Only one that has nothing left to give dies of it. */
+  private sting(s: SnakeState, pieces: number, by: SnakeState, deaths: Map<SnakeState, End>) {
+    if (deaths.has(s) || s.isDead) return;
+    const spare = this.spare(s), lost = Math.min(pieces, spare), long = s.segments.length;
+    if (!spare) { deaths.set(s, { by, how: "shot" }); return; }
+    s.hurtAt = this.time; s.targetLength -= lost;
+    for (let i = Math.max(1, long - lost); i < long; i += 3) this.addOrb(s.segments[i], s.player.color, 2);
+    s.segments.length = Math.min(long, Math.floor(s.targetLength));
+    if (!s.bot || !by.bot) this.onSound?.("snip", { pan: this.pan(s.segments[0]) });
+  }
+  /** A mine takes the tail off from this piece on. Near the head it is the end. */
+  private cutAt(s: SnakeState, index: number, by: SnakeState, deaths: Map<SnakeState, End>) {
     if (deaths.has(s) || s.isDead || index >= s.segments.length) return;
-    if (index < RULES.neck) { deaths.set(s, { by, how }); return; }
+    if (index < RULES.neck) { deaths.set(s, { by, how: "mine" }); return; }
     for (let i = index; i < s.segments.length; i += 3) this.addOrb(s.segments[i], s.player.color, 2);
     this.burst(s.segments[index], s.player.color, 12);
     s.segments.length = index; s.targetLength = index;
     if (!s.bot || !by.bot) {
       this.onSound?.("snip", { pan: this.pan(s.segments[index - 1]) });
-      if (!s.bot && !by.bot) this.tell(`${by.player.name} ${how === "shot" ? "shot off" : "blew off"} ${s.player.name}'s tail`, by.player.color);
+      if (!s.bot && !by.bot) this.tell(`${by.player.name} blew off ${s.player.name}'s tail`, by.player.color);
     }
   }
   private tell(text: string, color: string) {
     const news = text[0].toUpperCase() + text.slice(1), same = this.feed.find(f => f.text === news);
-    if (same) { same.until = this.time + 4; return; } // Seven pellets are one piece of news.
+    if (same) { same.until = this.time + 4; return; }
     this.feed.unshift({ text: news, color, until: this.time + 4 });
     this.feed = this.feed.slice(0, 3);
   }
@@ -380,6 +390,7 @@ export class SlitherEngine {
 
     const everyone = this.all(), alive = everyone.filter(s => !s.isDead);
     for (const s of alive) {
+      if (s.wheels > 0) s.riding = true;
       s.shield = Math.max(0, s.shield - dt); s.wheels = Math.max(0, s.wheels - dt); s.magnet = Math.max(0, s.magnet - dt);
       // A snake leans into a turn and out of it again, instead of turning like a tap.
       s.spin += (clamp(turn(s.angle, s.targetAngle) * 8, -4.3, 4.3) - s.spin) * Math.min(1, dt * 24);
@@ -432,16 +443,20 @@ export class SlitherEngine {
         } else deaths.set(s, { by: null, how: "edge" });
       }
       if (s.shield > 0) continue;
+      const on = { top: false };
       this.scan(h.x, h.y, THIN * (own + 1 + GROW), (o, index) => {
         if (o === s || distance(o.segments[index], h) >= (THIN * (own + girth(o))) ** 2) return;
+        if (s.riding) { on.top = true; return; } // On wheels, over the other one.
         deaths.set(s, { by: o, how: "cut" });
-        if (index < 3) deaths.set(o, { by: s, how: "cut" });
+        if (index < 3 && !o.riding) deaths.set(o, { by: s, how: "cut" });
       });
+      // Wheels that run out on top of somebody hold until the head is down again: nobody dies for the clock.
+      if (s.wheels <= 0 && !on.top) s.riding = false;
     }
     /** What goes off in this step: mines and rockets. */
-    const off: (Point & { by: SnakeState; reach: number })[] = [];
+    const off: (Point & { by: SnakeState; reach: number; rocket: boolean })[] = [];
     const mineAt = (p: Point) => { const m = this.mines.find(m => m.until > 0 && distance(m, p) < 16 ** 2); if (m) { m.until = 0; m.armed = 0; } return m; }; // It goes off below.
-    // A laser is there at once, from the gun to the edge of its reach, and takes a tail off everybody it crosses.
+    // A laser is there at once, from the gun to the edge of its reach, and hits everybody it crosses.
     for (const b of this.beams) {
       if (b.hit) continue;
       b.hit = true;
@@ -453,21 +468,21 @@ export class SlitherEngine {
         mineAt({ x, y });
       }
       b.x2 = b.x + cos * d; b.y2 = b.y + sin * d;
-      for (const [s, index] of crossed) { this.burst(s.segments[index], "#f04a22", 10); this.cutAt(s, index, b.by, "shot", deaths); }
+      for (const [s, index] of crossed) { this.burst(s.segments[index], "#f04a22", 10); this.sting(s, GUNS.laser.bite, b.by, deaths); }
     }
-    // Shots fly straight and take off the tail they meet. A rocket goes off where it meets something, or where its way ends.
+    // Shots fly straight and make whoever they meet a little shorter. A rocket goes off where it meets something, or where its way ends.
     this.bullets = this.bullets.filter(b => {
       b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt;
       const rocket = b.gun === "rocket", gone = b.life <= 0 || b.x < 0 || b.y < 0 || b.x > this.width || b.y > this.height;
-      const bang = () => { if (rocket) off.push({ x: clamp(b.x, 0, this.width), y: clamp(b.y, 0, this.height), by: b.by, reach: ROCKET }); return false; };
+      const bang = () => { if (rocket) off.push({ x: clamp(b.x, 0, this.width), y: clamp(b.y, 0, this.height), by: b.by, reach: ROCKET, rocket: true }); return false; };
       if (gone) return bang();
-      const hit = { snake: null as SnakeState | null, at: 0 };
-      this.scan(b.x, b.y, THIN * (1 + GROW) + 5, (o, index) => { if (o === b.by || distance(o.segments[index], b) >= (THIN * girth(o) + 5) ** 2) return; hit.snake = o; hit.at = index; return true; });
-      if (hit.snake) { if (rocket) return bang(); this.burst(b, "#f04a22", 7); this.cutAt(hit.snake, hit.at, b.by, "shot", deaths); return false; }
+      const hit = { snake: null as SnakeState | null };
+      this.scan(b.x, b.y, THIN * (1 + GROW) + 5, (o, index) => { if (o === b.by || distance(o.segments[index], b) >= (THIN * girth(o) + 5) ** 2) return; hit.snake = o; return true; });
+      if (hit.snake) { if (rocket) return bang(); this.burst(b, "#f04a22", 7); this.sting(hit.snake, GUNS[b.gun].bite, b.by, deaths); return false; }
       return mineAt(b) ? bang() : true;
     });
     // Mines wait for a head that isn't their owner's. One blast sets off its neighbours.
-    const ready = (m: Mine) => { off.push({ x: m.x, y: m.y, by: m.by, reach: MINE.blast }); m.until = -1; };
+    const ready = (m: Mine) => { off.push({ x: m.x, y: m.y, by: m.by, reach: MINE.blast, rocket: false }); m.until = -1; };
     for (const m of this.mines) {
       if (m.until <= 0) ready(m);
       else if (this.time >= m.until) m.until = -1; // Too old: it goes without a bang.
@@ -478,7 +493,7 @@ export class SlitherEngine {
       this.blasts.push({ x: m.x, y: m.y, life: BLAST_LIFE, reach: m.reach }); this.burst({ x: m.x, y: m.y }, "#f04a22", 26);
       const nearest = new Map<SnakeState, number>();
       this.scan(m.x, m.y, m.reach, (o, index) => { if (o !== m.by && index < (nearest.get(o) ?? Infinity)) nearest.set(o, index); });
-      for (const [s, index] of nearest) this.cutAt(s, index, m.by, "mine", deaths);
+      for (const [s, index] of nearest) if (m.rocket) this.sting(s, GUNS.rocket.bite, m.by, deaths); else this.cutAt(s, index, m.by, deaths);
       for (const o of this.mines) if (o.until > 0 && distance(o, m) < m.reach ** 2) ready(o);
       if (!m.by.bot || [...nearest.keys()].some(s => !s.bot)) this.onSound?.("boom", { pan: this.pan(m) });
     }
@@ -486,7 +501,7 @@ export class SlitherEngine {
 
     for (const [s, end] of deaths) {
       const by = end.by && !deaths.has(end.by) ? end.by : null;
-      s.isDead = true; s.isBoosting = s.trigger = false; s.respawnAt = this.time + (s.bot ? 3 : 1.5);
+      s.isDead = true; s.isBoosting = s.trigger = s.riding = false; s.respawnAt = this.time + (s.bot ? 3 : 1.5);
       s.shots = s.mines = s.wheels = s.magnet = 0;
       if (by) { by.kills++; by.bank += 100; }
       // What is left of it lies scattered along its way, wider where it was thicker.

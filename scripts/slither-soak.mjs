@@ -23,7 +23,7 @@ for (let seed = first; seed < first + rounds; seed++) {
   game.reset();
   let frame = 0, wildDeaths = 0; const dead = new Set();
   while (game.phase !== 'finished') {
-    if (frame > 12000) fail(seed, frame, 'the round never ends');
+    if (frame > (RULES.duration + 10) * 60) fail(seed, frame, 'the round never ends');
     // Somebody arrives late or leaves, as phones do.
     if (game.phase === 'playing' && random() < 0.0004) {
       if (snakes.size < 8 && random() < 0.6) { game.spawn(person(next++)); total.joined++; }
@@ -55,6 +55,7 @@ for (let seed = first; seed < first + rounds; seed++) {
       for (const p of s.segments) if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) fail(seed, frame, 'a piece is nowhere');
       for (const v of [s.bank, s.kills, s.targetLength, s.shots, s.mines, s.wheels, s.magnet, s.shield, s.angle, s.spin]) if (!Number.isFinite(v)) fail(seed, frame, 'a number is not a number');
       if (s.shots < 0 || s.mines < 0 || s.shots > GUNS[s.gun].most || s.mines > 6 || s.wheels > 16 || s.magnet > 20) fail(seed, frame, 'carries more than it can');
+      if (s.isDead && s.riding) fail(seed, frame, 'rides while crashed');
       const h = s.segments[0];
       if (!s.isDead && game.phase === 'playing' && (h.x < 0 || h.y < 0 || h.x > game.width || h.y > game.height)) fail(seed, frame, 'alive outside the map');
       if (!s.isDead && s.targetLength < 1) fail(seed, frame, 'alive without a body');
@@ -62,7 +63,7 @@ for (let seed = first; seed < first + rounds; seed++) {
     }
     for (const b of game.bullets) if (!Number.isFinite(b.x + b.y)) fail(seed, frame, 'a shot is nowhere');
   }
-  if (Math.abs(game.time - 183) > 0.1) fail(seed, frame, `the round took ${game.time} seconds`);
+  if (Math.abs(game.time - RULES.duration - 3) > 0.1) fail(seed, frame, `the round took ${game.time} seconds`);
   const ranking = game.rankings();
   if (ranking.length !== snakes.size || ranking.some(s => s.bot)) fail(seed, frame, 'the ranking is not the players');
   for (let i = 1; i < ranking.length; i++) if (ranking[i].bank > ranking[i - 1].bank) fail(seed, frame, 'the ranking is not in order');

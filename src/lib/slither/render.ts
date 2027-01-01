@@ -131,7 +131,8 @@ function scene(ctx: Ctx, game: SlitherEngine, f: Field, pic: Picture, time: numb
   const best = game.rankings()[0], leader = best?.bank > 0 ? best : null;
   const places = players.map(s => name(ctx, s, at(s.segments[0]), f, named(game.snakes.size, s), s === leader ? CROWN : 0, k));
   onMap(() => {
-    for (const s of shown) snake(ctx, s, game.time, time, k, v);
+    // Who is on wheels is on top of the others, and throws a shadow on them.
+    for (const top of [false, true]) for (const s of shown) if (s.riding === top) snake(ctx, s, game.time, time, k, v);
     for (const b of pic.puffs) { const t = (time - b.at) / SMOKE; ctx.globalAlpha = (1 - t) * 0.55; put(ctx, SPRITES.smoke(), b.x + b.vx * t, b.y + b.vy * t, b.size * (0.6 + 1.1 * t)); }
     ctx.globalAlpha = 1;
     light(() => {
@@ -282,7 +283,8 @@ function snake(ctx: Ctx, s: SnakeState, now: number, time: number, k: number, v:
   // What ends soon blinks first.
   const still = (seconds: number) => seconds > 1.5 || (seconds > 0 && Math.sin(time * 20) > 0), fast = boosts(s);
   if (fast) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.34; for (let i = 0; i <= last; i += 4) if (seen(v, p[i], 60)) put(ctx, SPRITES.glow(look.glow), p[i].x, p[i].y, 0.78 * g); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
-  if (still(s.wheels)) wheels(ctx, p, last, time, g);
+  if (s.riding && last > 0) { ctx.save(); ctx.translate(5 * g, 8 * g); path(); ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = half * 2.3; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.stroke(); ctx.restore(); }
+  if (still(s.riding ? Math.max(0.01, s.wheels) : 0)) wheels(ctx, p, last, time, g);
   const m = ctx.getTransform(), need = m.a * g, each = k < 0.5 ? 3 : k < 0.9 ? 2 : 1;
   for (let i = Math.floor(last / each) * each; i >= 0; i -= each) {
     if (!seen(v, p[i], 40)) continue;
@@ -295,6 +297,9 @@ function snake(ctx: Ctx, s: SnakeState, now: number, time: number, k: number, v:
   ctx.setTransform(m);
   // Boosting, light runs down the body.
   if (fast && last > 4) { path(); ctx.globalCompositeOperation = "lighter"; ctx.setLineDash([12 * g, 34 * g]); ctx.lineDashOffset = -time * 260; ctx.lineCap = "round"; ctx.strokeStyle = mix(look.glow, "#ffffff", 0.5); ctx.globalAlpha = 0.35; ctx.lineWidth = half * 0.9; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+  // Shot: the whole snake lights up for a moment.
+  const hurt = 1 - (now - s.hurtAt) / 0.16;
+  if (hurt > 0 && hurt <= 1 && last > 0) { path(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = half * 1.7; ctx.strokeStyle = "#ffffff"; ctx.globalAlpha = 0.55 * hurt; ctx.stroke(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
   // Mines wait at the end of the tail, where they will be dropped.
   if (s.mines > 0) put(ctx, SPRITES.bomb(), p[last].x, p[last].y, 0.55 * g);
   ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(s.angle); ctx.scale(g * HEAD, g * HEAD);

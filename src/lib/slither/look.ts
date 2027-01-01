@@ -14,7 +14,7 @@ export interface Field { x: number; y: number; w: number; h: number }
 export const field = (w: number, h: number): Field => ({ x: 0, y: 0, w, h });
 
 /** The line along the top: the time at the left edge, then everybody's colour and points, best first. The room code has the right end of it. */
-export const LINE = { edge: 50, time: 78, points: 48, dot: 15, from: 270, right: 420, base: 84, row: 58 };
+export const LINE = { edge: 50, time: 78, points: 48, dot: 15, from: 296, right: 420, base: 84, row: 58 };
 /** Where each player's points stand. `wide`: the widest number. One line if they fit, otherwise two. */
 export function chips(players: number, wide: number, w: number): { x: number; y: number }[] {
   const each = 2 * LINE.dot + 12 + wide + 38, room = w - LINE.from - LINE.right, one = Math.max(1, Math.floor((room + 38) / each)), line = players <= one ? players : Math.ceil(players / 2);

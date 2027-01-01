@@ -135,17 +135,18 @@ and press Enter (or START on a phone). Keep the host tab visible while playing.
   Wild snakes, steered by the computer, fill the map so that it is busy with two players too
   (12 snakes in all, at least 4 of them wild). They are never in the ranking.
 - A snake grows thicker with its length, up to 1.8 times, and hits as thick as it is drawn.
-- Three-minute rounds. Eat berries and fireflies for points and length; cut off another snake for
+- Ten-minute rounds. Eat berries and fireflies for points and length; cut off another snake for
   100 points. Head-on collisions eliminate both players. Your own tail is safe.
 - Steer with the phone joystick; hold Boost to go faster. Boost burns
   earned length, but banked points survive boosts and deaths.
 - Boxes with a question mark lie on the map. Drive over one and it gives one of five things:
-  a **gun** (a hit takes the tail off from there on, a hit near the head counts like cutting off),
-  **wheels** (8 seconds faster, and boosting costs nothing), a **shield** (6 seconds nothing can touch you),
+  a **gun** (every hit makes the other snake a little shorter, always at the end of its tail),
+  **wheels** (8 seconds faster, boosting costs nothing, and you drive over other snakes unharmed; who runs into you still crashes), a **shield** (6 seconds nothing can touch you),
   a **magnet** (10 seconds food nearby comes to you) or **mines** (3, dropped behind the tail; they go off
   under anybody else's head and take every tail in reach).
-- There are four guns. **Blaster**: 10 quick shots. **Shotgun**: 5 wide blasts, strong up close. **Laser**: 3 shots that go
-  through everybody on their way. **Rocket**: 3, slower, and they explode. The shop sells only the blaster, and not while
+- There are four guns. **Blaster**: 10 quick shots, 2 pieces each. **Shotgun**: 5 wide blasts of 7 pellets, 1 piece each.
+  **Laser**: 3 shots that go through everybody on their way, 6 pieces. **Rocket**: 3, slower, and they explode, 8 pieces for
+  everybody near. Only a snake that is down to 12 pieces dies of a hit. The shop sells only the blaster, and not while
   the snake has shots left in a better one; the others come out of boxes.
 - The same five things are in the shop along the top of the phone. You pay with your own body:
   12, 10, 14, 8 and 10 pieces of length, and never below 12 pieces. Points are never spent.
