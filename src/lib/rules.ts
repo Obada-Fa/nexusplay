@@ -7,8 +7,8 @@ export interface Rules { lines: (players: number) => string[]; left?: string; ri
 // At most three lines, short enough to read from the sofa. The numbers are those of the engines (tests/rules.test.mjs compares them).
 export const RULES: Record<string, Rules> = {
   snake: {
-    lines: () => ["Eat to grow and score.", "Don't hit the edge or another snake.", "Most points after 3 minutes wins."],
-    left: "Drag to steer", right: "Hold to boost",
+    lines: () => ["Eat to grow. Don't crash.", "Boxes hold guns, wheels and more.", "Most points after 3 minutes wins."],
+    left: "Drag to steer", right: "Boost, and fire",
   },
   dash: {
     lines: n => n > 1 ? ["Everyone runs the same course.", "Hit something and you're out.", "Last one running wins. First to 3."] : ["Jump over everything on the course.", "Hit something and the run is over.", "Beat your best score."],

@@ -118,15 +118,30 @@ Open `/host` on the shared screen and have
 players scan its QR code or open `/join` on the same network. Select SlitherPlay
 and press Enter (or START on a phone). Keep the host tab visible while playing.
 
-- Designed for 2–4 players; the room accepts up to 8, with a larger arena for 5–8.
+- It is drawn to look real: grass with dry and shady places, stones and leaves, snakes with scales, shaded sides
+  and the marks of real kinds (each player's colour is a different kind), berries, mushrooms, acorns and mice to eat,
+  wooden boxes, steel mines and fire. All of it is painted by the game itself when it starts (`src/lib/slither/textures.ts`);
+  there are no picture files.
+- One big open map (4800 x 3000) for up to 8 players. The picture follows them: near when they are
+  together, further away when they spread, and a small map in the corner shows everybody and every box.
+  Wild snakes, steered by the computer, fill the map so that it is busy with two players too
+  (12 snakes in all, at least 4 of them wild). They are never in the ranking.
 - Three-minute rounds. Eat crumbs and apples for points and length; cut off another snake for
   100 points. Head-on collisions eliminate both players. Your own tail is safe.
 - Steer with the phone joystick; hold Boost to go faster. Boost burns
   earned length, but banked points survive boosts and deaths.
+- Boxes with a question mark lie on the map. Drive over one and it gives one of five things:
+  a **gun** (6 shots: a hit takes the tail off from there on, a hit near the head counts like cutting off),
+  **wheels** (8 seconds faster, and boosting costs nothing), a **shield** (6 seconds nothing can touch you),
+  a **magnet** (10 seconds food nearby comes to you) or **mines** (3, dropped behind the tail; they go off
+  under anybody else's head and take every tail in reach).
+- The same five things are in the shop along the top of the phone. You pay with your own body:
+  12, 10, 14, 8 and 10 pieces of length, and never below 12 pieces. Points are never spent.
+- Fire is above Boost on the phone: it shoots while the gun has shots, otherwise it drops a mine.
 - After a crash, respawn from your phone after a short cooldown. A dashed ring
   provides 2.5 seconds of protection. Highest points wins; eliminations and then
   current length break ties. Start a rematch from any phone or with Enter on the host.
-- Desktop controllers also support WASD/arrow keys and Space/Shift to boost.
+- Desktop controllers also support WASD/arrow keys, Space/Shift to boost, F to fire and 1–5 for the shop.
 - Returning to the gallery preserves the connected player roster. If a phone
   disconnects, its seat is held for 45 seconds and it returns by itself. If the host page
   reloads, closes or loses the server, the room is held for 2 minutes: open `/host` in the same browser and everyone
@@ -141,6 +156,9 @@ Verify Slither gameplay and the eight-player network flow with:
 ```bash
 node --test tests/slither*.mjs
 ```
+
+`node scripts/slither-soak.mjs 100` plays 100 whole rounds without a screen, with one to eight pretend players who
+steer, shoot, shop, crash, arrive late and leave, and checks every second of each round that nothing has gone wrong.
 
 ## ArrowJam: playing your own songs
 

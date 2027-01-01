@@ -24,7 +24,8 @@ import { distances } from '../src/lib/worms/land.ts';
 import { THEMES } from '../src/lib/worms/terrain.ts';
 import { WEAPONS } from '../src/lib/worms/weapons.ts';
 import { CHAMPION, COUNT as COUNT_ICE, floe, HALF_ICE, ICE, news, PITCH, roomFor, seat, SEATS, SIDE, swimmers, THICK, THIN } from '../src/lib/polar/look.ts';
-import { BODY, below, field, INSET, LAWN, list, named } from '../src/lib/slither/look.ts';
+import { aim, BODY, below, far, field, follow, INSET, list, named, NEAR, ROOM } from '../src/lib/slither/look.ts';
+import { GRASS_TONE, mix, skin, TAME } from '../src/lib/slither/textures.ts';
 // The engine has a constructor that node can't read as it is.
 const { SlitherEngine, createSnake } = await import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(readFileSync(new URL('../src/lib/slither/engine.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`);
 
@@ -45,7 +46,7 @@ test('dark text is readable on every ground and every player colour, and the can
   const css = readFileSync(new URL('../src/look/look.css', import.meta.url), 'utf8'), server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   for (const [name, color] of Object.entries({ tab: TAB, hot: HOT, off: OFF, paper: PAPER, ink: INK })) assert.match(css, new RegExp(`--np-${name}: ${color};`));
   const players = [...server.match(/PLAYER_COLORS = \[([^\]]+)\]/)[1].matchAll(/#[0-9A-F]{6}/gi)].map(m => m[0]); assert.equal(players.length, 8);
-  for (const color of [...Object.values(GROUNDS), LAWN, ICE, SIDE, THIN, COUNT_ICE, ...THEMES.flatMap(t => [t.sky, '#' + t.soilA.map(n => n.toString(16).padStart(2, '0')).join('')]), ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
+  for (const color of [...Object.values(GROUNDS), ICE, SIDE, THIN, COUNT_ICE, ...THEMES.flatMap(t => [t.sky, '#' + t.soilA.map(n => n.toString(16).padStart(2, '0')).join('')]), ...players, PAPER, OFF]) assert.ok(contrast(INK, color) >= 4.5, `${color} ${contrast(INK, color).toFixed(1)}`);
 });
 test('a name gets smaller down to 48, then it is cut off; whole letters only', () => {
   assert.deepEqual(fitted('Mia', 200, 64, width), { text: 'Mia', size: 64 });
@@ -163,13 +164,43 @@ test('SlitherPlay: snakes and the edge are drawn exactly where they hit', () => 
   // The lawn begins INSET inside the engine's edge: the head dies when its outline comes to it.
   for (const [gap, dead] of [[0.2, false], [-0.2, true]]) { const g = slither(1), [a] = [...g.snakes.values()]; lay(a, 300, INSET + BODY + gap, 0); g.step(1 / 1000); assert.equal(a.isDead, dead, `${gap} from the edge`); }
 });
-test('SlitherPlay: the lawn is on the screen beside the list and at least as large as it was, for two to eight players', () => {
+test('SlitherPlay: words on the grass can be read, and each of the eight players is a different kind of snake in their own colour', () => {
+  assert.ok(contrast(PAPER, GRASS_TONE) >= 4.5, contrast(PAPER, GRASS_TONE).toFixed(1));
+  const players = [...readFileSync(new URL('../server.js', import.meta.url), 'utf8').match(/PLAYER_COLORS = \[([^\]]+)\]/)[1].matchAll(/#[0-9A-F]{6}/gi)].map(m => m[0]), looks = players.map(skin);
+  looks.forEach((look, i) => { assert.equal(look.base, mix(players[i].toLowerCase(), TAME, 0.22), 'nearly the colour on the phone'); assert.ok(contrast(look.base, look.rim) >= 3 && contrast(look.pale, look.dark) >= 4.5, players[i]); });
+  assert.equal(new Set(looks.map(l => l.marking + l.base)).size, 8); assert.ok(new Set(looks.map(l => l.marking)).size >= 5);
+  assert.equal(skin(players[0]), skin(players[0]), 'worked out once'); assert.ok(skin('#c9cdb8').base !== '#c9cdb8', 'wild snakes are the colours of earth');
+});
+test('SlitherPlay: the window onto the map is on the screen beside the list, for two to eight players', () => {
   for (const [W, H] of SCREENS) for (const n of [2, 4, 5, 8]) {
-    const g = slither(n), k = Math.min(W / 1920, H / 1080), w = W / k, h = H / k, f = field(w, h, g), L = list(n);
-    assert.ok(Math.abs(f.w / f.h - g.width / g.height) < 1e-9); assert.ok(f.x >= 60 + L.width + 30 && f.x + f.w <= w - 30 && f.y >= 100 && f.y + f.h <= h - 90, `${W} x ${H}, ${n}`);
-    assert.ok(290 + (n - 1) * L.row <= 1040 && L.size >= 48);
-    // Before: a canvas of 1888 x 969 under the bar, with 60 and 174 around the arena.
-    if (W / H > 1.7 && W / H < 1.8) assert.ok(f.k >= Math.min((1888 - 60) / g.width, (969 - 174) / g.height), `${n} players`);
+    const k = Math.min(W / 1920, H / 1080), w = W / k, h = H / k, f = field(w, h), L = list(n);
+    assert.ok(f.x >= 60 + L.width + 30 && f.x + f.w <= w - 30 && f.y >= 100 && f.y + f.h <= h - 90, `${W} x ${H}, ${n}`);
+    assert.ok(f.w >= 800 && f.h >= 800); assert.ok(290 + (n - 1) * L.row <= 1040 && L.size >= 48);
+  }
+});
+test('SlitherPlay: the picture holds every player, as near as that allows, never past the whole map, and gets there without a jump', () => {
+  const map = { width: 4800, height: 3000 }; let seed = 5; const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (const [W, H] of SCREENS) {
+    const u = Math.min(W / 1920, H / 1080), f = field(W / u, H / u), whole = far(f, map);
+    assert.deepEqual(aim(f, map, []), { x: 2400, y: 1500, k: whole }, 'nobody there: all of it');
+    assert.ok(Math.abs(Math.min(f.w / whole / map.width, f.h / whole / map.height) - 1) < 1e-9);
+    for (let n = 0; n < 300; n++) {
+      const spread = random() ** 2, heads = Array.from({ length: 1 + Math.floor(random() * 8) }, () => ({ x: 10 + (2390 + (random() - 0.5) * 4780 * spread), y: 10 + (1490 + (random() - 0.5) * 2980 * spread) }));
+      const c = aim(f, map, heads), hw = f.w / 2 / c.k, hh = f.h / 2 / c.k;
+      assert.ok(c.k <= NEAR + 1e-9 && c.k >= whole - 1e-9);
+      for (const p of heads) assert.ok(Math.abs(p.x - c.x) <= hw - 9 && Math.abs(p.y - c.y) <= hh - 9, `${W} x ${H}: ${JSON.stringify(p)} in ${JSON.stringify(c)}`);
+      // Nearer would cut into the room around somebody, unless it is as near as it goes.
+      const xs = heads.map(p => p.x), ys = heads.map(p => p.y);
+      if (c.k < NEAR - 1e-9 && c.k > whole + 1e-9) assert.ok(Math.abs(Math.min(f.w / (Math.max(...xs) - Math.min(...xs) + 2 * ROOM), f.h / (Math.max(...ys) - Math.min(...ys) + 2 * ROOM)) - c.k) < 1e-9);
+    }
+    // Two players close together are as large as the game was before; the picture never shows more earth than a strip beyond the edge.
+    const near = aim(f, map, [{ x: 30, y: 30 }, { x: 400, y: 200 }]); assert.equal(near.k, NEAR); assert.ok(near.x - f.w / 2 >= -81 && near.y - f.h / 2 >= -81);
+    let cam = near; const to = aim(f, map, [{ x: 30, y: 30 }, { x: 4700, y: 2900 }]);
+    for (let i = 0; i < 600; i++) { const next = follow(cam, to, 1 / 60); assert.ok(next.k <= cam.k + 1e-12 && next.k >= to.k - 1e-12 && Math.abs(next.x - to.x) <= Math.abs(cam.x - to.x) && Math.abs(next.x - cam.x) < 100); cam = next; }
+    assert.ok(Math.abs(cam.k - to.k) < 1e-6 && Math.abs(cam.x - to.x) < 0.01 && Math.abs(cam.y - to.y) < 0.01);
+    // A snake that boosts away on wheels stays in the picture while it follows.
+    let view = aim(f, map, [{ x: 2400, y: 1500 }, { x: 2500, y: 1500 }]);
+    for (let i = 0; i < 480; i++) { const runner = { x: 2500 + 250 * i / 60, y: 1500 }; view = follow(view, aim(f, map, [{ x: 2400, y: 1500 }, runner]), 1 / 60); assert.ok(runner.x < view.x + f.w / 2 / view.k - 120, `after ${i} steps`); }
   }
 });
 test('SlitherPlay: a name stands where the body is not, stays on the lawn and does not flicker; with five or more only new snakes have one', () => {

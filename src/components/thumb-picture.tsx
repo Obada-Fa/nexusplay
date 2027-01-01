@@ -15,16 +15,18 @@ function Stick() {
   return <><circle cx="104" cy="104" r="50" fill="#ffffff14" stroke="#ffffff50" strokeWidth="3" />
     <g className={styles.steer}><circle cx="104" cy="104" r="20" fill="var(--gc)" stroke="#fff" strokeWidth="3" /><Thumb x={104} y={108} from="left" className="" /></g></>;
 }
-/** The two halves as the phone shows them (halves.tsx), the right one dark while it is held. */
-function Pair({ label, size }: { label: string; size: number }) {
+/** The two halves as the phone shows them (halves.tsx), the right one dark while it is held. `above`: a second button over it, which the thumb leaves alone here. */
+function Pair({ label, size, above }: { label: string; size: number; above?: string }) {
+  const word = (text: string, y: number) => <text x="296" y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{text}</text>;
   return <><circle cx="104" cy="104" r="52" fill="var(--np-paper)" stroke="var(--np-ink)" strokeWidth="6" />
     <g className={styles.steer}><circle cx="104" cy="104" r="18" fill="var(--np-ink)" /><Thumb x={104} y={108} from="left" className="" /></g>
-    <g className={styles.half}><path d="M200 20H358a20 20 0 0 1 20 20V168a20 20 0 0 1 -20 20H200z" fill="transparent" /><path d="M200 20V188" stroke="var(--np-ink)" strokeWidth="6" /><text x="296" y="64" textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight="800" fontFamily="var(--np-font)" fill="var(--np-ink)">{label}</text></g>
-    <Thumb x={300} y={124} from="right" className={styles.tap} /></>;
+    {above && <>{word(above, 54)}<path d="M200 87H378" stroke="var(--np-ink)" strokeWidth="6" /></>}
+    <g className={styles.half}><path d={above ? "M200 87H378V168a20 20 0 0 1 -20 20H200z" : "M200 20H358a20 20 0 0 1 20 20V168a20 20 0 0 1 -20 20H200z"} fill="transparent" /><path d="M200 20V188" stroke="var(--np-ink)" strokeWidth="6" />{word(label, above ? 116 : 64)}</g>
+    <Thumb x={300} y={above ? 156 : 124} from="right" className={styles.tap} /></>;
 }
 
 const PADS: Record<string, () => React.ReactNode> = {
-  snake: () => <Pair label="Boost" size={24} />,
+  snake: () => <Pair label="Boost" size={24} above="Fire" />,
   polarbash: () => <Pair label="Ram" size={30} />,
   // As the phone shows it: the cross on the left, Fire on the right, which fills up while it is held.
   worms: () => <>

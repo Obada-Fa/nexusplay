@@ -40,6 +40,8 @@ export interface SlitherStatus {
   place: number; players: number;
   /** Seconds until the results may be replaced by a new round. */
   again: number;
+  /** What the fire button has, and how many pieces of the body the shop may take. */
+  shots: number; mines: number; spare: number;
 }
 
 /** Why a song from a phone didn't make it, as a code. "" is: it did. */
@@ -74,6 +76,9 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   worms_status: (payload: WormsStatus) => void;
   worms_input: (payload: { roomCode: string; action: WormsAction }) => void;
   slither_status: (payload: SlitherStatus) => void;
+  /** SlitherPlay: the fire button, and the shop that is paid with the snake's own length. */
+  slither_fire: (payload: { roomCode: string }) => void;
+  slither_buy: (payload: { roomCode: string; item: string }) => void;
   polar_status: (payload: PolarStatus) => void;
   pong_status: (payload: PongStatus) => void;
   dash_status: (payload: DashStatus) => void;
@@ -187,6 +192,8 @@ export interface ServerToClientEvents extends RouletteServerEvents {
   player_boost_start: (payload: { playerId: string }) => void;
   player_boost_end: (payload: { playerId: string }) => void;
   player_respawn_request: (payload: { playerId: string }) => void;
+  player_slither_fire: (payload: { playerId: string }) => void;
+  player_slither_buy: (payload: { playerId: string; item: string }) => void;
   
   // Events sent FROM Host TO Controllers
   player_died: (payload: { score: number }) => void; // Tell phone they died
@@ -232,6 +239,20 @@ export interface SnakeState {
   bank: number;
   respawnAt: number;
   boostTrail: number;
+  /** What it carries: shots in the gun, mines, and seconds of wheels and magnet. */
+  shots: number;
+  mines: number;
+  wheels: number;
+  magnet: number;
+  /** The engine's time before which the fire button does nothing. */
+  fireAt: number;
+  /** What it just got from a box or the shop, written over its head until `gotUntil`. */
+  got: string;
+  gotUntil: number;
+  /** A wild snake, steered by the computer: when it thinks next, and where it is wandering. */
+  bot?: boolean;
+  think?: number;
+  wander?: number;
 }
 
 export interface FoodOrb {

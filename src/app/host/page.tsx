@@ -30,7 +30,7 @@ import { getSocket, destroySocket } from "@/lib/socket";
 import { hostRoom, newHostRoom, saveHostRoom, type HostRoom } from "@/lib/seat";
 import type { SnakeState } from "@/types/socket";
 
-import { createSnake, SlitherEngine } from "@/lib/slither/engine";
+import { createSnake, ITEMS, SlitherEngine, type Item } from "@/lib/slither/engine";
 import { renderSlither } from "@/lib/slither/render";
 import { PongEngine } from "@/lib/pong/engine";
 import { courtWidth, renderPong } from "@/lib/pong/render";
@@ -353,6 +353,11 @@ export default function HostPage() {
       if (snake && !snake.isDead) snake.isBoosting = false;
     });
 
+    socket.on("player_slither_fire", ({ playerId }) => { if (activeGameRef.current === "snake") slitherRef.current?.fire(playerId); });
+    socket.on("player_slither_buy", ({ playerId, item }) => {
+      if (activeGameRef.current === "snake" && ITEMS.includes(item as Item)) slitherRef.current?.buy(playerId, item as Item);
+    });
+
     socket.on("player_respawn_request", ({ playerId }) => {
       if (activeGameRef.current === "dash") dashRef.current?.rematch();
       else if (activeGameRef.current === "pong") pongRef.current?.rematch(playerId);
@@ -461,6 +466,7 @@ export default function HostPage() {
         length: s.score, kills: s.kills, dead: s.isDead, cooldown: Math.max(0, Math.ceil(s.respawnAt - game.time)),
         boost: Math.max(0, Math.min(100, (s.targetLength - 26) / 60 * 100)),
         place: i + 1, players: ranking.length, again: Math.ceil(game.pause),
+        shots: s.shots, mines: s.mines, spare: s.isDead || game.phase !== "playing" ? 0 : game.spare(s),
       }));
     }
     animFrameRef.current = requestAnimationFrame((t) => snakeLoopRef.current?.(t));

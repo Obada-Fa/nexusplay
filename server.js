@@ -201,7 +201,7 @@ io.on("connection", (socket) => {
   socket.use(([event, payload], next) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
-    if ((room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -479,6 +479,19 @@ io.on("connection", (socket) => {
     io.to(room.hostSocketId).emit("player_respawn_request", {
       playerId: socket.data.playerId,
     });
+  });
+
+  // ── CONTROLLER: SlitherPlay: the fire button, and the shop ───────────────
+  socket.on("slither_fire", ({ roomCode }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId });
+  });
+  socket.on("slither_buy", ({ roomCode, item }) => {
+    if (!["gun", "wheels", "shield", "magnet", "mines"].includes(item)) return;
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_slither_buy", { playerId: socket.data.playerId, item });
   });
 
   // ── CONTROLLER: DashZone jump ────────────────────────────────────────────

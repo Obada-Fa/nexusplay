@@ -6,7 +6,7 @@
 export const GROUNDS: Record<string, string> = {
   dash: "#ffdb2e",   // yellow
   pong: "#ffdb2e",   // the same yellow: a court looks nothing like lanes
-  snake: "#ffa86b",  // garden earth, around a light lawn: enough green for one screen
+  snake: "#e3d5b0",  // dry sand, around a lawn that looks like a real one
   worms: "#c9ecf5",  // the sky of Green Acres; the other landscapes have their own
   polarbash: "#7fcfe6", // the sea around the ice
   rhythm: "#ff9cc2", // pink; while playing, every player is a stripe in their own colour

@@ -65,6 +65,16 @@ const table = {
   crash: { gap: 130, most: 3, rank: 1, len: 0.45, make: (s, o) => { s.puff(1800, 160, 0.35, 0.32, { pan: o.pan }); s.tone(330, 90, 0.42, 0.26, { type: "triangle", pan: o.pan }); } },
   /** Somebody was cut off: +100. */
   cut: { gap: 200, most: 2, rank: 1, len: 0.4, make: (s, o) => { s.tone(note(3), note(3), 0.12, 0.17, { type: "triangle", delay: 0.12, pan: o.pan }); s.tone(note(6), note(6), 0.22, 0.17, { type: "triangle", delay: 0.2, pan: o.pan }); } },
+  /** A box is opened: something good. */
+  box: { gap: 150, most: 2, rank: 1, len: 0.35, make: (s, o) => { s.puff(900, 2600, 0.08, 0.14, { type: "bandpass", pan: o.pan }); s.tune([3, 5, 8], 0.055, 0.12, 0.15, o.pan); } },
+  /** Bought with a piece of the tail. */
+  buy: { gap: 150, most: 2, rank: 1, len: 0.3, make: (s, o) => { s.tone(note(5), note(2), 0.1, 0.14, { type: "triangle", pan: o.pan }); s.tone(note(7), note(7), 0.16, 0.14, { type: "triangle", delay: 0.09, pan: o.pan }); } },
+  shot: { gap: 70, most: 3, rank: 1, len: 0.16, make: (s, o) => { s.tone(880, 190, 0.13, 0.2, { type: "triangle", pan: o.pan, attack: 0.002 }); s.puff(3200, 900, 0.05, 0.16, { pan: o.pan, attack: 0.002 }); } },
+  /** A tail comes off. */
+  snip: { gap: 110, most: 2, rank: 1, len: 0.2, make: (s, o) => { s.puff(2400, 600, 0.09, 0.22, { type: "bandpass", q: 2, pan: o.pan }); s.tone(260, 140, 0.16, 0.2, { type: "triangle", pan: o.pan }); } },
+  /** A mine is laid. */
+  drop: { gap: 120, most: 2, rank: 0, len: 0.14, make: (s, o) => { s.tone(200, 120, 0.12, 0.2, { type: "triangle", pan: o.pan }); } },
+  boom: { gap: 140, most: 2, rank: 2, len: 0.7, make: (s, o) => { s.puff(1400, 90, 0.6, 0.42, { pan: o.pan, attack: 0.004 }); s.tone(140, 38, 0.55, 0.4, { type: "triangle", pan: o.pan, attack: 0.004 }); } },
   // ── PongArena ──
   hit: { gap: 60, most: 2, rank: 1, len: 0.12, make: (s, o) => { const f = 330 + 260 * o.v; s.tone(f, f * 0.94, 0.11, 0.3, { type: "triangle", pan: o.pan }); s.puff(1600, 700, 0.03, 0.12, { pan: o.pan, attack: 0.002 }); } },
   wall: { gap: 60, most: 2, rank: 0, len: 0.08, make: (s, o) => { s.tone(210, 190, 0.08, 0.2, { type: "triangle", pan: o.pan }); } },
