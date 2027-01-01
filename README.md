@@ -79,6 +79,8 @@ its entry says why, and every other game works.
 - **Ghost House** by Shero, 1–8 at once: one is a ghost only its own phone shows, the others hunt it with flashlights;
   the computer fills up to three. Everyone is the ghost once, or choose the short game (3 rounds at most). It needs
   WebGL 2 on the TV. Rules and code: [docs/ghost-house.md](docs/ghost-house.md).
+- **Clay Crew**, 2–8 at once, all on one team: clay astronauts get the key and everybody through the door, in 40 rooms made
+  for the number of players. Rules and code: [docs/clay-crew.md](docs/clay-crew.md).
 
 ## Speed check on another computer
 

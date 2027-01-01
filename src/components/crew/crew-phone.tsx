@@ -9,16 +9,18 @@ import { useStayOnPage } from "@/components/swipe-area";
 import s from "./crew.module.css";
 
 type Name = "left" | "right" | "jump" | "grab";
+const GIANT = 1.2;
 
 /** Left, right, jump and grab. `main`: whoever has the main remote also chooses the rooms. */
 export function CrewPhone({ player, roomCode, main }: { player: Player; roomCode: string; main: boolean }) {
   const [st, setSt] = useState<CrewStatus | null>(null), was = useRef<CrewStatus | null>(null), line = useRef(""), [sure, setSure] = useState(false);
   useStayOnPage();
   useEffect(() => keepAwake(), []);
+  const now = useRef<HTMLButtonElement>(null), choosing = st?.phase === "lobby", at = st?.level; useEffect(() => { if (choosing) now.current?.scrollIntoView({ block: "center" }); }, [choosing, at]);
   useEffect(() => {
     const sock = getSocket(), got = (next: CrewStatus) => {
       const same = JSON.stringify(next); if (same === line.current) return; line.current = same; const old = was.current;
-      if (old && next.falls > old.falls) navigator.vibrate?.([70, 40, 120]); else if (next.held && !old?.held) navigator.vibrate?.([20, 30, 20]); else if (next.key && !old?.key) navigator.vibrate?.(60); else if (old && next.roles.join() !== old.roles.join()) navigator.vibrate?.([40, 40, 40]);
+      if (old && next.falls > old.falls) navigator.vibrate?.([70, 40, 120]); else if (next.held && !old?.held) navigator.vibrate?.([20, 30, 20]); else if (next.key && !old?.key) navigator.vibrate?.(60); else if (old && next.roles.join() !== old.roles.join()) navigator.vibrate?.([40, 40, 40]); else if (next.cool <= 0.4 && (old?.cool ?? 1) > 0.4) navigator.vibrate?.([30, 30, 30, 30, 30]);
       was.current = next; setSt(next);
     };
     sock.on("crew_status", got); return () => { sock.off("crew_status", got); };
@@ -28,17 +30,18 @@ export function CrewPhone({ player, roomCode, main }: { player: Player; roomCode
   if (!st) return <div className={s.page} style={mine}><h2><bdi>{player.name}</bdi></h2><p>Getting into your suit…</p></div>;
   if (st.phase === "lobby") return <div className={s.page} style={mine}>
     <h2>{main ? "Choose a room" : <bdi>{player.name}</bdi>}</h2><p>{st.people < 2 ? "You need at least two. Let a friend scan the code on the TV." : main ? "Everybody has to get through." : "The main remote chooses the room."}</p>
-    {main && <div className={s.rooms}>{LEVELS.map((l, i) => <button key={l.title} disabled={st.people < 2} data-done={st.cleared.includes(i)} data-now={i === st.level} onClick={() => act("room", i)}><b>{i + 1}</b><span>{l.title}{st.cleared.includes(i) && <small>done</small>}</span></button>)}</div>}
+    {main && <div className={s.rooms}>{LEVELS.map((l, i) => <button key={l.title} ref={i === st.level ? now : undefined} disabled={st.people < 2} data-done={st.cleared.includes(i)} data-now={i === st.level} onClick={() => act("room", i)}><b>{i + 1}</b><span>{l.title}{st.cleared.includes(i) && <small>done</small>}</span></button>)}</div>}
   </div>;
   if (st.phase === "done" || st.phase === "over") return <div className={s.page} style={mine}>
     <h2>{st.phase === "over" ? "Great crew!" : "You're all through!"}</h2><p>{st.falls ? `You fell ${st.falls === 1 ? "once" : st.falls === 2 ? "twice" : `${st.falls} times`}.` : "You never fell."}</p>
     {main ? <><button className={s.big} onClick={() => act("next")}>{st.phase === "over" ? "Go on" : "Next room"}</button>{st.phase === "done" && <button className={s.small} onClick={() => act("rooms")}>All rooms</button>}</> : <p>{st.phase === "over" ? "The main remote goes on." : "The next room starts soon."}</p>}
   </div>;
 
-  const text = st.phase === "ready" ? st.hint : st.state === "inside" ? "You're through. Jump to come back out and help." : st.state === "loaded" ? "You're in the cannon! Alone? Then Jump fires." : st.held ? "Somebody carries you. Jump to get away." : st.key ? "You have the key. To the door!" : st.lamp ? "You have the lamp. Lamp passes it to a friend." : st.mode === "together" ? "Your button. Every flag mixes them." : st.size > 1.2 ? "You are the giant: strong." : st.size < 1 ? "You are tiny: you fit anywhere." : null;
-  const shown: Name[] = st.mode === "together" ? st.roles : ["left", "right", "jump", ...(st.grab ? ["grab" as const] : [])];
+  const text = st.phase === "ready" ? st.hint : st.state === "inside" ? "You're through. Jump to come back out and help." : st.state === "loaded" ? "You're in the cannon! Alone? Then Jump fires." : st.held ? "Somebody carries you. Jump to get away." : st.key && st.grab === "Pass" ? st.cool <= 0.4 ? "HOT! Pass it, quick!" : "You have the key. Pass it before it's hot!" : st.key ? "You have the key. To the door!" : st.lamp ? "You have the lamp. Lamp passes it to a friend." : st.mode === "together" ? "Your button. Every flag mixes them." : st.steers ? <>You move <b><bdi>{st.steers}</bdi></b>, not yourself!</> : st.grab === "Toot" ? "You ate beans. Jump, then Toot in the air!" : st.size > GIANT ? "You are the giant: strong." : st.size < 1 ? "You are tiny: you fit anywhere." : null;
+  const shown: Name[] = st.mode === "together" ? st.roles.map(r => r === "toot" ? "grab" : r) : ["left", "right", "jump", ...(st.grab ? ["grab" as const] : [])];
   return <div className={s.pad} style={mine}>
     <div className={s.line}><p aria-live="polite">{text ?? st.title}</p>{main && (sure ? <><button onClick={() => act("again")}>Start again</button><button onClick={() => act("rooms")}>All rooms</button><button onClick={() => setSure(false)} aria-label="Close">×</button></> : <button onClick={() => setSure(true)}>Stuck?</button>)}</div>
+    {st.secret && <p className={s.secret}><small>Only your phone knows this. Say it out loud!</small>{st.secret}</p>}
     <Buttons key={shown.join()} roomCode={roomCode} names={shown.join()} grab={st.grab} turning={st.mode === "float"} />
   </div>;
 }

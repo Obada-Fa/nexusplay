@@ -4,7 +4,7 @@ import type { EventKind } from "./engine.ts";
 /** Every sound of Clay Crew: soft, round and a little silly. The loud moments are the console's own. */
 type Make = (s: Synth) => void;
 export const COMMON = { count: "tick", go: "go", clear: "win", over: "win" } as const;
-export const CREW_SOUNDS: Record<Exclude<EventKind, keyof typeof COMMON>, Make> = {
+export const CREW_SOUNDS: Record<Exclude<EventKind, keyof typeof COMMON> | "talk", Make> = {
   jump: s => { s.tone(260, 520, 0.13, 0.16, { type: "triangle" }); },
   land: s => { s.tone(150, 70, 0.1, 0.2, { type: "triangle" }); s.puff(600, 200, 0.07, 0.12); },
   oof: s => { s.tone(190, 110, 0.2, 0.22, { type: "sawtooth" }); s.puff(700, 300, 0.12, 0.1); },
@@ -27,6 +27,23 @@ export const CREW_SOUNDS: Record<Exclude<EventKind, keyof typeof COMMON>, Make> 
   flag: s => { s.tune([0, 3, 5], 0.09, 0.22, 0.2); },
   swap: s => { [0, 1, 2, 3, 4, 5].forEach(i => s.tone(note(i % 2 ? 6 - i : i), note(i % 2 ? 7 - i : i + 1), 0.08, 0.16, { type: "triangle", delay: i * 0.06 })); },
   lamp: s => { s.tone(note(6), note(8), 0.14, 0.16, { type: "triangle" }); },
+  // Beans. Long, wobbly, and a little squeak at the end
+  toot: s => { const low = 78 + Math.random() * 50; [0, 0.07, 0.13, 0.2, 0.26].forEach((delay, i) => s.tone(low * (1 + (i % 2) * 0.28), low * (0.86 + (i % 2) * 0.2), 0.09, 0.34, { type: "sawtooth", delay })); s.tone(low * 2, low * 3.4, 0.16, 0.16, { type: "sawtooth", delay: 0.33 }); s.puff(420, 160, 0.4, 0.16); },
+  boing: s => { [0, 0.09, 0.18, 0.27, 0.36].forEach((delay, i) => s.tone(170 + (i % 2) * 190, 380 - (i % 2) * 150 + i * 30, 0.1, 0.26 - i * 0.03, { type: "triangle", delay })); },
+  cluck: s => { [0, 0.12].forEach((delay, i) => s.tone(620, 430, 0.06, 0.16, { type: "sawtooth", delay: delay + i * 0.02 })); s.tone(540, 980, 0.16, 0.16, { type: "sawtooth", delay: 0.27 }); },
+  hen: s => { [0, 0.06, 0.12, 0.19].forEach((delay, i) => s.tone(820 + i * 90, 560 + i * 60, 0.06, 0.18, { type: "sawtooth", delay })); s.puff(1800, 700, 0.3, 0.16, { type: "bandpass" }); },
+  pass: s => { s.puff(600, 2200, 0.18, 0.18, { type: "bandpass", attack: 0.02 }); s.tone(500, 760, 0.12, 0.12, { type: "triangle" }); },
+  burn: s => { s.puff(3800, 1400, 0.5, 0.26, { type: "bandpass" }); s.tone(500, 1250, 0.35, 0.18, { type: "sawtooth" }); },
+  right: s => { s.tune([5, 9], 0.08, 0.2, 0.2); },
+  wrong: s => { s.tone(170, 120, 0.22, 0.28, { type: "sawtooth" }); s.tone(130, 75, 0.4, 0.28, { type: "sawtooth", delay: 0.2 }); },
+  ah: s => { s.tone(260, 380, 0.35, 0.2, { type: "sawtooth", attack: 0.06 }); s.tone(330, 560, 0.5, 0.24, { type: "sawtooth", attack: 0.06, delay: 0.55 }); },
+  choo: s => { s.puff(2600, 300, 0.9, 0.5); s.tone(420, 90, 0.5, 0.34, { type: "sawtooth" }); },
+  crack: s => { [0, 0.05, 0.11].forEach(delay => s.puff(2600, 900, 0.05, 0.3, { delay })); s.tone(180, 70, 0.3, 0.24, { type: "triangle", delay: 0.1 }); },
+  pie: s => { s.tone(150, 320, 0.12, 0.16, { type: "triangle" }); s.puff(700, 1500, 0.12, 0.12, { type: "bandpass" }); },
+  splat: s => { s.puff(900, 140, 0.22, 0.4); s.tone(210, 60, 0.18, 0.26, { type: "triangle" }); },
+  fake: s => { s.puff(1900, 500, 0.14, 0.24); s.tone(700, 240, 0.3, 0.18, { type: "triangle", delay: 0.05 }); },
+  // Nobody understands a word of it
+  talk: s => { const voice = 210 + Math.random() * 230, many = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < many; i++) { const f = voice * (0.85 + Math.random() * 0.5); s.tone(f, f * (0.8 + Math.random() * 0.5), 0.09, 0.13, { type: "sawtooth", attack: 0.015, delay: i * 0.1 }); } },
   puff: s => { s.puff(1600, 600, 0.16, 0.16, { type: "bandpass" }); },
 };
 

@@ -84,7 +84,7 @@ export const GAMES: GameInfo[] = [
     id: "crew",
     name: "Clay Crew",
     icon: "",
-    description: "Clay astronauts help each other through a broken space station, room by room. Get the key, get everybody out. 2 to 8 players, all on one team.",
+    description: "Clay astronauts help each other through 40 rooms of a broken space station, with beans, pies and a chicken. Get the key, get everybody out. 2 to 8 players, all on one team.",
     color: "#4f8f97",
   },
   {

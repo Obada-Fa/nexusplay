@@ -8,6 +8,7 @@ import { LEVELS } from '../src/lib/crew/levels.ts';
 import { CLAY_CREW } from '../src/lib/places.ts';
 import { points } from '../src/lib/evening.ts';
 import { CREW_SOUNDS, COMMON } from '../src/lib/crew/sounds.ts';
+import { ALL_LINES, Jokes } from '../src/lib/crew/jokes.ts';
 
 const room = title => LEVELS.findIndex(l => l.title === title), run = (g, s) => { for (let i = 0; i < Math.round(s * 60); i++) g.step(); };
 const crew = (n, title = 'Stand on me') => { const g = new CrewEngine(() => 0.5); for (let i = 0; i < n; i++) g.add({ id: `p${i}`, name: `P${i}`, color: '#3B9DFF' }); assert.equal(g.start(room(title)), n > 1); if (n > 1) { run(g, 3.1); assert.equal(g.phase, 'play'); } run(g, 0.3); return g; };
@@ -52,7 +53,47 @@ test('the door: with the key, through and back out, and the evening gets the sam
   g.input('p0', 0, true, false); run(g, 0.05); assert.equal(g.actors[0].state, 'free'); g.input('p0', 0, false, false); run(g, 1.6); for (const a of g.actors) if (a.state === 'free') { put(a, midX(d) - 0.43); run(g, 0.4); } assert.equal(g.phase, 'done'); assert.ok(midY(d) > 0);
   assert.ok(!CLAY_CREW.over(g)); run(g, CREW.doneFor + 0.1); assert.ok(CLAY_CREW.over(g)); const sides = CLAY_CREW.places(g); assert.equal(sides.length, 3); assert.equal(new Set(points(sides).values()).size, 1); g.next(); assert.equal(g.phase, 'lobby'); assert.equal(g.index, 1);
 });
-test('every event has a sound', () => { for (const kind of ['jump', 'land', 'oof', 'grab', 'throw', 'key', 'door', 'enter', 'press', 'release', 'crate', 'fall', 'stir', 'wake', 'caught', 'load', 'cannon', 'flag', 'again', 'swap', 'lamp', 'puff', 'count', 'go', 'clear', 'over']) assert.ok(kind in CREW_SOUNDS || kind in COMMON, kind); });
+test('every event has a sound', () => { for (const kind of ['jump', 'land', 'oof', 'grab', 'throw', 'key', 'door', 'enter', 'press', 'release', 'crate', 'fall', 'stir', 'wake', 'caught', 'load', 'cannon', 'flag', 'again', 'swap', 'lamp', 'puff', 'toot', 'boing', 'cluck', 'hen', 'pass', 'burn', 'right', 'wrong', 'ah', 'choo', 'crack', 'pie', 'splat', 'fake', 'count', 'go', 'clear', 'over']) assert.ok(kind in CREW_SOUNDS || kind in COMMON, kind); });
+
+test('a toot in the air goes higher and further, and blows away whoever is behind', () => {
+  const g = crew(2, 'Beans for lunch'), [a, b] = g.actors; put(a, 6); put(b, 4.5); run(g, 0.2); g.input('p0', 0, false, true); run(g, 0.1); assert.ok(b.vx < -5 && b.y > 0); g.input('p0', 0, false, false); run(g, 2);
+  put(a, 20); run(g, 0.3); let top = 0; g.input('p0', 1, true, false); for (let i = 0; i < 90; i++) { if (i === 24) g.input('p0', 1, true, true); g.step(); top = Math.max(top, a.y); } assert.ok(top > CREW.jump + 1.3, `${top}`); assert.equal(g.person('p0').stats.toots, 2);
+});
+test('only the one who ate beans can toot', () => { const g = crew(3, 'Toot express'); assert.deepEqual(['p0', 'p1', 'p2'].map(id => g.status(id).grab), ['Grab', 'Grab', 'Toot']); });
+test('one friend never gets the chicken, two do, and it had the key', () => {
+  const g = crew(2, 'Stop that chicken!'), [a, b] = g.actors, c = g.chickens[0]; put(a, 1); put(b, 4); const chase = (i, at) => g.input(`p${i}`, Math.sign(at.x - g.actors[i].x), false, false);
+  for (let i = 0; i < 60 * 8; i++) { chase(1, c); g.step(); } assert.equal(c.by, null); g.input('p1', 0, false, false); put(a, 2); put(b, 30); Object.assign(c, { x: 16, y: 0, vx: 0, vy: 0 }); for (let i = 0; i < 60 * 8 && !c.by; i++) { chase(0, c); chase(1, c); g.step(); } assert.ok(c.by); assert.equal(g.key.by, c.by);
+});
+test('wrong phone: everybody moves the next one', () => { const g = crew(3, 'Wrong phone'), at = g.actors.map(a => a.x); g.input('p1', 1, false, false); run(g, 0.3); assert.deepEqual(g.actors.map((a, i) => a.x > at[i] + 0.5), [false, false, true]); assert.equal(g.status('p0').steers, 'P1'); assert.equal(g.status('p2').steers, 'P0'); });
+test('the hot key burns whoever keeps it, and not if it is passed on', () => {
+  const g = crew(2, 'Hot key'), [a, b] = g.actors, { hot } = g.level; put(a, 7.6); put(b, 6); run(g, hot * 0.7); assert.equal(g.key.by, a); g.input('p0', 0, false, true); run(g, 0.05); assert.equal(g.key.by, b); g.input('p0', 0, false, false); run(g, hot * 0.7); assert.equal(g.key.by, b); run(g, hot * 0.4); assert.notEqual(g.key.by, b); assert.equal(g.person('p1').stats.burnt, 1);
+});
+test('the secret code: the phones together know all of it, alone nobody does; a wrong button starts it again', () => {
+  for (let n = 2; n <= 8; n++) { const g = crew(n, 'The secret code'), said = g.people.map(p => g.secret(p.id)); assert.ok(said.every(s => s.length > 0), `${n}`); g.code.forEach((id, k) => assert.ok(said.some(s => s.includes(`${['First', 'Second', 'Third', 'Fourth'][k]}: ${id}`)), `${n} ${id}`)); assert.ok(said.every(s => g.code.some(id => !s.includes(id)))); }
+  const g = crew(2, 'The secret code'), [a] = g.actors, press = id => { put(a, 2); run(g, 0.1); put(a, g.pads.find(p => p.id === id).x + 0.1); run(g, 0.1); }; press(g.code[0]); assert.equal(g.codeAt, 1); press(g.code[2]); assert.equal(g.codeAt, 0); for (const id of g.code) press(id); assert.ok(g.pads.find(p => p.ghost).down);
+});
+test('fake planks: the phones know every one of them, and each stretch can be crossed', () => {
+  for (let seed = 0; seed < 40; seed++) { let k = seed; const luck = () => (k = (k * 7 + 3) % 40) / 40, L = LEVELS[room('Fake floor')].make(2, luck), bad = L.fakes.map(f => L.tiles.indexOf(f)); assert.equal(new Set(bad).size, 4); for (const i of [1, 3]) assert.ok(bad[i] - bad[i - 1] > 2 && bad[1] < 7 && bad[2] > 6, `${bad}`); }
+  const g = crew(3, 'Fake floor'), said = g.people.map(p => g.secret(p.id)).join(' '); for (const f of g.level.fakes) assert.match(said, new RegExp(`\\b${g.level.tiles.indexOf(f) + 1}\\b`));
+});
+test('the sneeze blows away who stands in the open, and not who hides', () => {
+  const g = crew(2, 'Bless you!'), [a, b] = g.actors; put(a, 9.6); put(b, 16.8); Object.assign(g.gust, { mood: 'choo', t: 1 }); run(g, 0.4); assert.ok(Math.abs(a.x - 9.6) < 0.05); assert.ok(b.x < 16);
+});
+test('exactly enough is not one more', () => { const g = crew(3, 'Exactly enough'), p = g.pads[0]; assert.equal(p.need, 2); g.actors.forEach((a, i) => put(a, p.x + 0.1 + i * 0.9)); run(g, 0.2); assert.equal(p.weight, 3); assert.ok(!p.down); put(g.actors[2], 2); run(g, 0.2); assert.ok(p.down); });
+test('a pie hits, stays on the face for a while, and pushes back; the button turns the machine off', () => {
+  const g = crew(2, 'Free pie'), [a] = g.actors; put(a, 30); for (let i = 0; i < 240 && !a.pie; i++) g.step(); assert.ok(a.pie > 2 && a.vx < 0); assert.ok(g.person('p0').stats.pies); put(a, 38.3); run(g, 0.3); assert.ok(g.pads[0].down); run(g, 4); assert.equal(g.pies.length, 0);
+});
+test('left is right in the gas; on ice nobody stops at once; one jumps and all jump', () => {
+  const gas = crew(2, 'Dizzy gas'); put(gas.actors[0], 11); gas.input('p0', 1, false, false); run(gas, 0.3); assert.ok(gas.actors[0].x < 11);
+  const ice = crew(2, 'Slippery and asleep'), [a] = ice.actors; put(ice.actors[1], 1); put(a, 3); ice.input('p0', 1, false, false); run(ice, 0.9); ice.input('p0', 0, false, false); const at = a.x; run(ice, 0.8); assert.ok(a.x > at + 0.8);
+  const all = crew(4, 'One jumps, all jump'); all.input('p2', 0, true, false); run(all, 0.1); assert.ok(all.actors.every(a => a.y > 0.3));
+});
+test('whoever did something silly wears a hat in the next room, and only real friends are named', () => {
+  const g = crew(3), d = g.door; g.person('p1').stats.falls = 3; d.open = true; g.key.used = true; for (const a of g.actors) { put(a, midX(d) - 0.43); run(g, 0.5); } assert.equal(g.phase, 'done'); assert.equal(g.person('p1').hat, 'bucket'); assert.equal(g.awards.find(a => a.id === 'p1').text, 'fell 3 times');
+});
+test('what they say is short, fits the moment, and never two at once', () => {
+  assert.ok(ALL_LINES.every(t => t.length <= 24), ALL_LINES.filter(t => t.length > 24).join()); const j = new Jokes(() => 0.3), e = [{ kind: 'toot', who: 'a' }]; const first = j.hear(e, 1, ['a', 'b']); assert.ok(first && ALL_LINES.includes(first.text)); assert.equal(j.hear(e, 0.1, ['a', 'b']), null); assert.ok(j.hear(e, 3, ['a', 'b'])); assert.match(j.fell('Mia'), /Mia/); assert.doesNotMatch(j.fell(undefined), /@/);
+});
 
 const once = (socket, event) => new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(`Timed out: ${event}`)), 3000); socket.once(event, data => { clearTimeout(timer); resolve(data); }); });
 test('server: buttons go from a phone to its own screen, only the main remote chooses rooms, and nonsense goes nowhere', async () => {
