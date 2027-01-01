@@ -97,6 +97,7 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   ghost_input: (payload: { roomCode: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
   kart_status: (payload: KartStatus) => void;
+  crew_status: (payload: CrewStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   dots_input: (payload: { roomCode: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -150,6 +151,8 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   roulette_seat: (payload: { gameId: string; playerId: string; chips: number; from?: string }) => void;
 
   // Pong paddle movement (controller → host)
+  crew_input: (payload: { roomCode: string; x: number; jump: boolean; grab: boolean }) => void;
+  crew_action: (payload: { roomCode: string; action: CrewAction; room?: number }) => void;
   kart_input: (payload: { roomCode: string; steer: number; brake: boolean }) => void;
   kart_action: (payload: { roomCode: string; action: KartAction; what?: string }) => void;
   pong_move: (payload: { roomCode: string; direction: "up" | "down" | "stop" }) => void;
@@ -182,6 +185,7 @@ export interface ServerToClientEvents extends RouletteServerEvents {
   player_ghost_input: (payload: { playerId: string; action: GhostAction }) => void;
   blocks_status: (payload: BlocksStatus) => void;
   kart_status: (payload: KartStatus) => void;
+  crew_status: (payload: CrewStatus) => void;
   dots_status: (payload: DotsStatus) => void;
   player_dots_input: (payload: { playerId: string; action: DotsInput }) => void;
   worms_status: (payload: WormsStatus) => void;
@@ -233,6 +237,8 @@ export interface ServerToClientEvents extends RouletteServerEvents {
   player_died: (payload: { score: number }) => void; // Tell phone they died
 
   // Pong paddle movement relayed (server → host)
+  player_crew_input: (payload: { playerId: string; x: number; jump: boolean; grab: boolean }) => void;
+  player_crew_action: (payload: { playerId: string; action: CrewAction; room?: number }) => void;
   player_kart_input: (payload: { playerId: string; steer: number; brake: boolean }) => void;
   player_kart_action: (payload: { playerId: string; action: KartAction; what?: string }) => void;
   player_pong_move: (payload: { playerId: string; direction: "up" | "down" | "stop" }) => void;
@@ -396,6 +402,10 @@ export type GhostAction = import("@/lib/ghost/engine").GhostInput;
 
 // ─── Snake with square blocks ───────────────────────────────────────────────
 export type BlocksStatus = import("@/lib/blocks/engine").BlocksPlayerStatus;
+
+// ─── Clay Crew ──────────────────────────────────────────────────────────────
+export type CrewAction = "room" | "next" | "again" | "rooms";
+export type CrewStatus = import("@/lib/crew/engine").CrewStatus;
 
 // ─── PackDrift ──────────────────────────────────────────────────────────────
 export type KartAction = "use" | "choose" | "ready" | "map";

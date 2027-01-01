@@ -206,7 +206,7 @@ io.on("connection", (socket) => {
     if (event !== "game_ended" && (!payload || typeof payload !== "object")) return;
     const room = rooms.get(socket.data.roomCode);
     // `over`: a Token Night's game has its result, so nobody starts it again.
-    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
+    if ((room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "crew_input", "crew_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event)) return;
     next();
   });
 
@@ -488,6 +488,20 @@ io.on("connection", (socket) => {
     io.to(room.hostSocketId).emit("player_kart_action", { playerId: socket.data.playerId, action, ...(picks ? { what } : {}) });
   });
 
+  // ── CONTROLLER: Clay Crew: the buttons of an astronaut, and for the main remote which room comes ──
+  socket.on("crew_input", ({ roomCode, x, jump, grab }) => {
+    if (![-1, 0, 1].includes(x) || typeof jump !== "boolean" || typeof grab !== "boolean") return;
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_crew_input", { playerId: socket.data.playerId, x, jump, grab });
+  });
+  socket.on("crew_action", ({ roomCode, action, room: number }) => {
+    if (!["room", "next", "again", "rooms"].includes(action) || (action === "room" && !(Number.isInteger(number) && number >= 0 && number < 200))) return;
+    const room = rooms.get(roomCode);
+    if (!controls(room, socket) || socket.data.roomCode !== roomCode) return;
+    io.to(room.hostSocketId).emit("player_crew_action", { playerId: socket.data.playerId, action, ...(action === "room" && { room: number }) });
+  });
+
   socket.on("pong_move", ({ roomCode, direction }) => {
     if (!roomCode || !["up", "down", "stop"].includes(direction)) return;
     const room = rooms.get(roomCode);
@@ -591,7 +605,7 @@ io.on("connection", (socket) => {
     io.to(payload.playerId).volatile.emit("polar_status", payload);
   });
 
-  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status", "kart_status"]) socket.on(event, (payload) => {
+  for (const event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status", "kart_status", "crew_status"]) socket.on(event, (payload) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId)) return;
     io.to(payload.playerId).volatile.emit(event, payload);

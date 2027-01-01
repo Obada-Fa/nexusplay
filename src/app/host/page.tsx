@@ -55,6 +55,7 @@ import { WormsAudio } from "@/lib/worms/audio";
 import { WEAPONS } from "@/lib/worms/weapons";
 import { DotsHost } from "@/components/dots/dots-host";
 import { GhostHost } from "@/components/ghost/ghost-host";
+import { CrewHost } from "@/components/crew/crew-host";
 import { KartHost } from "@/components/kart/kart-host";
 import { RouletteHost } from "@/components/roulette-host";
 import { ROULETTE_NAME } from "@/lib/roulette/constants";
@@ -867,7 +868,7 @@ export default function HostPage() {
   const now: Happening = { server: link === "lost" ? "lost" : link === "first" && status === "error" ? "never" : "ok", soundOff: audio.blocked && !audio.muted, lost: away.map(p => p.name), interrupted: home ? session?.interrupted ?? "" : "" };
 
   // PackDrift fills the screen and has the room code on its cloth: the bar comes only when it has something to say.
-  const bare = activeGame === "kart" && now.server === "ok" && !now.soundOff && !now.lost.length && !session?.paused;
+  const bare = (activeGame === "kart" || activeGame === "crew") && now.server === "ok" && !now.soundOff && !now.lost.length && !session?.paused;
   const ground = groundOf(activeGame ?? (card === null ? null : GAMES[card].id));
 
   return (
@@ -881,15 +882,15 @@ export default function HostPage() {
         board={score} night={choosing ? "choose" : night} onMode={chooseMode} onSkip={nightSkip} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
       {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} dark={activeGame === "pong" && pongLook === "original" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && !bare && <TvBar roomCode={roomCode} link={join.link} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
-      {bare && <CornerQr link={join.link} roomCode={roomCode} className={look.sewn} />}
+      {bare && <CornerQr link={join.link} roomCode={roomCode} className={activeGame === "crew" ? look.nook : look.sewn} />}
 
       {/* ── Game active: full canvas ──────────────────────────────────── */}
       {activeGame ? (
         <div className="flex-1 relative bg-black" inert={Boolean(session?.paused)}>
           {/* CRT frame */}
-          {!ground && activeGame !== "blocks" && activeGame !== "kart" && activeGame !== "roulette" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
+          {!ground && activeGame !== "blocks" && activeGame !== "kart" && activeGame !== "crew" && activeGame !== "roulette" && <div className="absolute inset-4 z-10 pointer-events-none rounded-2xl ring-1 ring-white/[0.06] shadow-[inset_0_0_100px_rgba(0,0,0,0.4)]" />}
 
-          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onTokens={watchTable} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
+          {activeGame === "rhythm" ? <RhythmHost players={playersRef} away={awayRef} session={session} epoch={gameEpoch} onRest={setResting} onFinish={settle} /> : activeGame === "tower" ? <TowerHost port={tower.port} players={playersRef} away={awayRef} paused={paused} epoch={gameEpoch} roomCode={roomCode} zoom={hudZoom} aside={inviting && breather} onRest={setResting} onFinish={settle} /> : activeGame === "dots" ? <DotsHost key={gameEpoch} roomCode={roomCode} players={playersRef} paused={pausedRef} away={awayRef} zoom={hudZoom} isLead={isLead} onRest={setResting} onFinish={settle} /> : activeGame === "kart" ? <KartHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "crew" ? <CrewHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} onMenu={handleGalleryBack} onRest={setResting} onFinish={settle} /> : activeGame === "roulette" ? <RouletteHost roomCode={roomCode} onRest={setResting} onFinish={settle} onTokens={watchTable} onAgain={restartRoulette} /> : activeGame === "blocks" ? <BlocksHost key={gameEpoch} players={playersRef} away={awayRef} paused={pausedRef} onRest={setResting} onFinish={settle} /> : activeGame === "ghost" ? <GhostHost key={gameEpoch} roomCode={roomCode} players={playersRef} away={awayRef} paused={pausedRef} lead={controllerRef} zoom={hudZoom} onRest={setResting} onFinish={settle} /> : <div className={ground ? "absolute inset-0" : "absolute inset-0 p-4"}>
             <canvas
               ref={canvasRef}
               id="game-arena"
@@ -903,7 +904,7 @@ export default function HostPage() {
 
           {/* Game HUD overlay */}
           <div className="tv-hud" style={{ zoom: hudZoom }}>
-          {!ground && activeGame !== "kart" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" && !resting ? "top-[46%]" : "bottom-4"}`}>
+          {!ground && activeGame !== "kart" && activeGame !== "crew" && <div className={`absolute left-6 z-30 ${activeGame === "roulette" && !resting ? "top-[46%]" : "bottom-4"}`}>
             <div className="pointer-events-auto">
               <button
                 onClick={handleGalleryBack}

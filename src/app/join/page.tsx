@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket, destroySocket } from "@/lib/socket";
 import type { Player, SlitherStatus, PolarStatus, PongStatus, DashStatus, WormsStatus, RhythmStatus } from "@/types/socket";
+import { CrewPhone } from "@/components/crew/crew-phone";
 import { KartPhone } from "@/components/kart/kart-phone";
 import { BlocksPhone } from "@/components/blocks/blocks-phone";
 import { DotsPhone } from "@/components/dots/dots-phone";
@@ -124,6 +125,10 @@ function Controller({ player, roomCode, initialGame, galleryIndex, lead, interru
 
   if (gameName === "PackDrift") {
     return <KartPhone player={player} roomCode={roomCode} />;
+  }
+
+  if (gameName === "Clay Crew") {
+    return <CrewPhone player={player} roomCode={roomCode} main={!lead} />;
   }
 
   if (gameName === "Dot World") {

@@ -21,6 +21,7 @@ export const PLACES: Record<string, Place> = {
   dots: { ground: "#0e727c", shades: ["#0b626c"], dark: true, phone: 1290 }, // the sea, and lands made of dots
   blocks: { ground: "#b5c95a", shades: ["#a2b745"], phone: 880 }, // the screen of an old phone
   kart: { ground: "#d18872", shades: ["#93a9b4", "#dccba3", "#a5b394", "#f3e6c8"], phone: 900 }, // patchwork, stitched together
+  crew: { ground: "#9fb6ff", shades: ["#fff6dd", "#ee9a72", "#f3cf86", "#8fc4bd"], phone: 1330 }, // the sky outside a space station, in clay, and a planet
   roulette: { ground: "#0c5c44", shades: ["#0a4c38", "#0f6d51", "#6e2230"], dark: true, phone: 700 }, // a casino table, and the wheel
 };
 

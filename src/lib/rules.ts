@@ -50,6 +50,10 @@ export const RULES: Record<string, Rules> = {
     lines: () => ["Your kart drives itself. Stay in view!", "Drive into a box, then tap your weapon.", "Last one left wins. First to 3."],
     left: "Hold to steer left", right: "Hold to steer right",
   },
+  crew: {
+    lines: () => ["You are one team. Get the key to the door.", "Everybody has to get through, so help.", "You can stand on friends and throw them."],
+    left: "Hold to walk", right: "Jump, and grab",
+  },
   roulette: {
     lines: () => ["Bet on your phone before time is up.", "Rarer bets pay more. No chips? You get 50.", "Most chips after 8 rounds wins."],
     middle: "Pick a chip, then tap your bets",

@@ -106,6 +106,9 @@
 /* PackDrift has no bar: left of the label with the room code. */
 .tag.sewn { position: fixed; right: calc(50vw - 660 * var(--np-u)); top: calc(50vh - 496 * var(--np-u)); width: calc(108 * var(--np-u)); height: calc(108 * var(--np-u)); }
 
+/* Clay Crew fills the screen: left of the patch with the room code. */
+.tag.nook { position: fixed; right: calc(232 * var(--np-u)); top: calc(34 * var(--np-u)); width: calc(100 * var(--np-u)); height: calc(100 * var(--np-u)); }
+
 /* The QR code as large as the screen */
 .invite { z-index: 110; display: flex; align-items: center; justify-content: center; gap: calc(70 * var(--np-u)); }
 .invite .qr { flex: none; outline: var(--np-outline) solid var(--np-ink); }

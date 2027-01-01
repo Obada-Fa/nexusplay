@@ -1,0 +1,73 @@
+/* Clay Crew has a look of its own: clay. Words stand on flat pieces of it, pressed on by hand, so no corner is like the next. */
+.tv { position: absolute; inset: 0; overflow: hidden; background: #15182b; color: #2b2233; font-family: var(--np-font); font-weight: 800; --lump: 46px 30px 52px 34px / 32px 50px 30px 48px; }
+.tv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tv h1, .tv h2, .tv p, .tv ul, .tv ol { margin: 0; padding: 0; list-style: none; }
+.code { position: absolute; z-index: 20; top: calc(34 * var(--np-u)); right: calc(40 * var(--np-u)); height: calc(100 * var(--np-u)); width: calc(176 * var(--np-u)); border: 0; border-radius: var(--lump); background: #e9dcc0; color: #2b2233; font: inherit; font-size: calc(58 * var(--np-u)); cursor: pointer; }
+.code:focus-visible { outline: 6px solid #f5b82e; }
+
+.top { position: absolute; top: calc(34 * var(--np-u)); left: calc(40 * var(--np-u)); display: flex; align-items: center; gap: calc(26 * var(--np-u)); height: calc(100 * var(--np-u)); padding-right: calc(36 * var(--np-u)); border-radius: var(--lump); background: #e9dcc0; font-size: calc(50 * var(--np-u)); }
+.top b { display: grid; place-items: center; width: calc(104 * var(--np-u)); height: 100%; border-radius: var(--lump); background: #d8553f; color: #fff8ea; font-size: calc(62 * var(--np-u)); }
+.top i { font-style: normal; font-variant-numeric: tabular-nums; color: #6b5548; }
+.tv .hint, .tv .fell { position: absolute; left: 50%; bottom: calc(56 * var(--np-u)); transform: translateX(-50%); max-width: 84%; width: max-content; padding: calc(22 * var(--np-u)) calc(46 * var(--np-u)); border-radius: var(--lump); background: #e9dcc0; font-size: calc(50 * var(--np-u)); line-height: 1.2; text-align: center; text-wrap: balance; }
+.tv .fell { bottom: 44%; background: #d8553f; color: #fff8ea; font-size: calc(92 * var(--np-u)); }
+
+.ready, .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: calc(22 * var(--np-u)); max-width: 80%; box-sizing: border-box; padding: calc(56 * var(--np-u)) calc(90 * var(--np-u)); border-radius: 90px 60px 100px 66px / 62px 96px 58px 92px; background: #e9dcc0; text-align: center; }
+.ready small, .card small { font-size: calc(48 * var(--np-u)); color: #6b5548; }
+.ready h2, .card h2 { font-size: calc(108 * var(--np-u)); line-height: 1.05; text-wrap: balance; }
+.ready p, .card p { font-size: calc(54 * var(--np-u)); line-height: 1.25; max-width: 24em; text-wrap: balance; }
+.ready strong { display: grid; place-items: center; width: calc(170 * var(--np-u)); height: calc(170 * var(--np-u)); border-radius: 50% 46% 52% 48%; background: #d8553f; color: #fff8ea; font-size: calc(120 * var(--np-u)); line-height: 1; }
+.awards { display: grid; gap: calc(16 * var(--np-u)); font-size: calc(56 * var(--np-u)); }
+.awards li { display: flex; align-items: center; gap: calc(22 * var(--np-u)); text-align: left; }
+.awards i, .lobby ul i { flex: none; width: calc(46 * var(--np-u)); height: calc(46 * var(--np-u)); border-radius: 50% 44% 52% 48%; box-sizing: border-box; border: calc(5 * var(--np-u)) solid #2b2233; }
+
+.lobby { position: absolute; inset: calc(40 * var(--np-u)) auto calc(40 * var(--np-u)) calc(40 * var(--np-u)); width: calc(1180 * var(--np-u)); box-sizing: border-box; display: flex; flex-direction: column; gap: calc(22 * var(--np-u)); padding: calc(44 * var(--np-u)) calc(54 * var(--np-u)); border-radius: 80px 56px 90px 60px / 58px 86px 54px 82px; background: #e9dcc0; }
+.lobby h1 { font-size: calc(124 * var(--np-u)); line-height: 1; }
+.lobby p { font-size: calc(48 * var(--np-u)); line-height: 1.2; }
+.lobby ol { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: calc(16 * var(--np-u)); }
+.lobby ol li { display: flex; align-items: center; gap: calc(20 * var(--np-u)); min-width: 0; padding-right: calc(18 * var(--np-u)); border-radius: var(--lump); background: #d3c29d; font-size: calc(40 * var(--np-u)); line-height: 1.05; }
+.lobby ol b { flex: none; display: grid; place-items: center; align-self: stretch; width: calc(88 * var(--np-u)); border-radius: var(--lump); background: #4f8f97; color: #fff8ea; font-size: calc(54 * var(--np-u)); }
+.lobby ol span { flex: 1; }
+.lobby ol li[data-now="true"] { background: #f5b82e; }
+.lobby ol li[data-now="true"] b { background: #d8553f; }
+.lobby svg, .awards svg { width: calc(48 * var(--np-u)); height: calc(48 * var(--np-u)); fill: none; stroke: #2f6b3c; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.lobby ul { display: flex; flex-wrap: wrap; gap: calc(10 * var(--np-u)) calc(34 * var(--np-u)); font-size: calc(48 * var(--np-u)); }
+.lobby ul li { display: flex; align-items: center; gap: calc(14 * var(--np-u)); }
+
+/* ── The phone ── */
+.pad, .page { width: 100%; height: 100%; box-sizing: border-box; background: #2d3566; color: #f4ead2; font-weight: 800; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+.page { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 18px max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); overflow: auto; text-align: center; font-size: 20px; touch-action: pan-y; }
+.page h2 { margin: 0; max-width: 100%; font-size: 38px; line-height: 1.1; overflow-wrap: anywhere; }
+.page p { margin: 0; text-wrap: balance; }
+.page button { font: inherit; color: #2b2233; border: 0; border-radius: 26px 18px 30px 20px / 20px 28px 18px 26px; background: #e9dcc0; touch-action: manipulation; }
+.page .big { width: min(100%, 360px); min-height: 92px; font-size: 30px; background: var(--suit); }
+.page .small { min-height: 60px; padding: 0 28px; font-size: 21px; }
+.rooms { width: 100%; max-width: 860px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.rooms button { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0 16px 0 0; text-align: left; font-size: 20px; line-height: 1.1; }
+.rooms b { flex: none; display: grid; place-items: center; width: 58px; align-self: stretch; border-radius: inherit; background: #4f8f97; color: #fff8ea; font-size: 26px; }
+.rooms button[data-now="true"] { background: #f5b82e; }
+.rooms button:disabled { opacity: .5; }
+.rooms small { display: block; margin-top: 3px; font-size: 15px; color: #2f6b3c; }
+
+.pad { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 10px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); overflow: hidden; touch-action: none; }
+.line { display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.line p { flex: 1; margin: 0; font-size: 17px; line-height: 1.2; text-wrap: balance; }
+.line button { flex: none; min-width: 46px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 18px 14px 20px 15px; background: #4a5390; color: #f4ead2; font: inherit; font-size: 16px; touch-action: manipulation; }
+.buttons { min-height: 0; display: grid; gap: 12px; touch-action: none; }
+.button { min-width: 0; min-height: 0; display: grid; place-items: center; border-radius: 60px 44px 66px 48px / 46px 62px 42px 58px; background: #e9dcc0; color: #2b2233; pointer-events: none; }
+.button b { font-size: 30px; }
+.button svg { width: min(56%, 110px); max-height: 70%; fill: none; stroke: currentColor; stroke-width: 15; stroke-linecap: round; stroke-linejoin: round; }
+.button[data-name="jump"] { background: var(--suit); }
+.button[data-name="grab"] { background: #f5b82e; }
+.button[data-held="true"] { transform: scale(.94); filter: brightness(.82); }
+/* The left thumb walks, the right one jumps and grabs, so that both work at the same time. */
+.buttons[data-count="4"] { grid-template: "left right grab" minmax(0, .6fr) "left right jump" minmax(0, 1fr) / 1fr 1fr 1.7fr; }
+.buttons[data-count="3"] { grid-template: "left right jump" minmax(0, 1fr) / 1fr 1fr 1.7fr; }
+.buttons[data-count="4"] .button, .buttons[data-count="3"] .button { grid-area: var(--area); }
+.button[data-name="left"] { --area: left; } .button[data-name="right"] { --area: right; } .button[data-name="jump"] { --area: jump; } .button[data-name="grab"] { --area: grab; }
+.buttons[data-count="2"] { grid-auto-rows: minmax(0, 1fr); }
+@media (orientation: landscape) {
+  .buttons[data-count="4"] { grid-template: "left right . grab jump" minmax(0, 1fr) / 1.15fr 1.15fr .25fr 1fr 1.25fr; }
+  .buttons[data-count="3"] { grid-template: "left right . jump" minmax(0, 1fr) / 1fr 1fr .25fr 1.5fr; }
+  .buttons[data-count="2"] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .line { min-height: 40px; } .line button { min-height: 40px; }
+}

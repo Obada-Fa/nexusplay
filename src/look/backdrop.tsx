@@ -61,6 +61,11 @@ const DRAWINGS: Record<string, Draw> = {
     <path d="M0 0 H1180 L1101 425 L0 520 Z" fill={slate} /><path d="M1101 425 L1920 340 V1080 H980 Z" fill={sand} /><path d="M0 520 L560 472 L540 1080 H0 Z" fill={sage} />
     {band("M1180 0 L980 1080 M0 520 L1101 425 L1920 340 M560 472 L540 1080", 12, thread, { dash: "44 26" })}
   </>,
+  crew: ([star, planet, ring, station]) => <>
+    {[[140, 180], [420, 90], [610, 330], [880, 140], [1010, 420], [1720, 120], [1830, 420], [260, 470], [1180, 90]].map(([x, y], i) => <circle key={x} cx={x} cy={y} r={i % 3 ? 11 : 17} fill={star} />)}
+    <circle cx="1400" cy="390" r="230" fill={planet} /><ellipse cx="1400" cy="410" rx="370" ry="92" fill="none" stroke={ring} strokeWidth="36" transform="rotate(-14 1400 410)" /><path d="M1180 322 A230 230 0 0 1 1620 322 Q1500 420 1180 440 Z" fill={planet} />
+    <path d="M0 800 H620 Q650 800 650 830 V1080 H0 Z M860 860 Q860 830 890 830 H1920 V1080 H860 Z" fill={station} />
+  </>,
   roulette: ([dark, light, red]) => <g transform="translate(700 1300) scale(.78)">
     <circle r="820" fill={dark} />
     {Array.from({ length: 24 }, (_, i) => <path key={i} d="M-94 -714 A720 720 0 0 1 94 -714 L66 -496 A500 500 0 0 0 -66 -496 Z" transform={`rotate(${i * 15 - 180})`} fill={i % 2 ? red : light} />)}

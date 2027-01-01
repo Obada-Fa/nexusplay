@@ -2,6 +2,7 @@ import { placesOf, type Side } from "./evening.ts";
 import type { BlocksEngine } from "@/lib/blocks/engine";
 import type { DashEngine } from "@/lib/dash/engine";
 import type { GhostEngine } from "@/lib/ghost/engine";
+import type { CrewEngine } from "@/lib/crew/engine";
 import type { KartEngine } from "@/lib/kart/engine";
 import type { DotsEngine } from "@/lib/dots/engine";
 import type { PolarEngine } from "@/lib/polar/engine";
@@ -26,4 +27,6 @@ export const WORM_BLITZ = game<WormsEngine>(g => g.phase === "gameover", g => pl
 export const GHOST_HOUSE = game<GhostEngine>(g => g.phase === "matchover", g => placesOf(g.ranking(), (a, b) => b.score - a.score || b.catches - a.catches, a => [a.cpu ? null : a.id]));
 export const BLOCKS_SNAKE = game<BlocksEngine>(g => g.phase === "matchover", g => placesOf(g.standings(), (a, b) => b.wins - a.wins, s => [s.id]));
 export const KART_RACE = game<KartEngine>(g => g.phase === "over", g => placesOf(g.standings(), (a, b) => b.wins - a.wins, s => [s.cpu ? null : s.id]));
+/** One team: everybody shares first place. */
+export const CLAY_CREW = game<CrewEngine>(g => g.phase === "over", g => g.ranking().map(id => ({ ids: [id], place: 1 })));
 export const DOT_WORLD = game<DotsEngine>(g => g.phase === "matchover", g => g.ranking().map((n, i) => ({ ids: n.cpu ? [] : [n.id], place: i + 1 })));

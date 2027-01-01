@@ -55,6 +55,10 @@ const PADS: Record<string, () => React.ReactNode> = {
   roulette: () => <>{([["#b3162b", 44], ["#15151c", 206]] as const).map(([c, x]) => <rect key={x} x={x} y="26" width="150" height="80" rx="8" fill={c} stroke="#fff" strokeWidth="3" />)}
     {[84, 200, 316].map((x, i) => <circle key={x} cx={x} cy="152" r="26" fill={["#6d3a9c", "#1f5fae", "#2f7d42"][i]} stroke="#fff" strokeWidth="6" strokeDasharray="10 7" />)}
     <Thumb x={119} y={82} from="left" className={styles.hold} /></>,
+  // Walking on the left, jump and grab on the right, as on a phone that lies on its side.
+  crew: () => <>{([[22, 84, "M76 74 L50 104 L76 134"], [112, 84, "M142 74 L168 104 L142 134"]] as const).map(([x, w, d]) => <g key={x}><rect x={x} y="36" width={w} height="136" rx="26" fill="#e9dcc0" /><path d={d} fill="none" stroke="#2b2233" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" /></g>)}
+    {([[222, 70, "#f5b82e", "Grab"], [298, 84, "#ff8a5c", "Jump"]] as const).map(([x, w, fill, text]) => <g key={x}><rect x={x} y="36" width={w} height="136" rx="26" fill={fill} /><text x={x + w / 2} y="82" textAnchor="middle" dominantBaseline="central" fontSize="23" fontWeight="800" fontFamily="var(--np-font)" fill="#2b2233">{text}</text></g>)}
+    <Thumb x={154} y={124} from="left" className={styles.hold} /><Thumb x={340} y={130} from="right" className={styles.tap} /></>,
   // Two patches of cloth: hold one to steer that way.
   kart: () => <>{([[34, "M150 104 H72 M100 76 L70 104 L100 132"], [204, "M250 104 H328 M300 76 L330 104 L300 132"]] as const).map(([x, d]) => <g key={x}><rect x={x} y="32" width="162" height="144" rx="12" fill="#c5432e" /><path d={d} fill="none" stroke="#2f3a3c" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" /></g>)}
     <Thumb x={104} y={122} from="left" className={styles.hold} /><Thumb x={296} y={122} from="right" className="" /></>,
