@@ -47,8 +47,8 @@ export function renderPong(ctx: Ctx, g: PongEngine, W: number, H: number, look: 
   const u = unit(W, H), w = W / u, h = H / u;
   ctx.save();
   ctx.scale(u, u);
-  ctx.fillStyle = GROUNDS.pong; ctx.fillRect(0, 0, w, h);
-  if (look === "letters") renderLetters(ctx, g, w, h); else renderBox(ctx, g, w, h);
+  ctx.fillStyle = look === "original" ? NIGHT : GROUNDS.pong; ctx.fillRect(0, 0, w, h);
+  if (look === "original") renderOriginal(ctx, g, w, h, u); else if (look === "letters") renderLetters(ctx, g, w, h); else renderBox(ctx, g, w, h);
   ctx.restore();
 }
 
@@ -81,11 +81,13 @@ function halves(ctx: Ctx, g: PongEngine, c: Court) {
   ctx.fillStyle = INK;
   for (const side of SIDES) if (g[side].paddles.length === 2) ctx.fillRect(side === "left" ? 0 : c.w - 56, c.h / 2 - 4, 56, 8);
 }
+/** The ball lies against this paddle, where its name would be. */
+const serves = (g: PongEngine, side: Side, i: number) => g.serving?.side === side && g.serving.i === i;
 /** Beside the paddles, on the side of the court. */
 function names(ctx: Ctx, g: PongEngine, c: Court, thick: number, size: number, room: number) {
   for (const side of SIDES) g[side].paddles.forEach((p, i) => {
-    const b = paddleBox(g, side, i, c.k, thick), left = side === "left";
-    write(ctx, p.name, left ? b.x + b.w + 26 : b.x - 26, b.y + b.h / 2 + size * 0.35, size, { align: left ? "left" : "right", room });
+    const b = paddleBox(g, side, i, c.k, thick), left = side === "left", off = 26 + (serves(g, side, i) ? 2 * PONG.ball * c.k + LINE : 0);
+    write(ctx, p.name, left ? b.x + b.w + off : b.x - off, b.y + b.h / 2 + size * 0.35, size, { align: left ? "left" : "right", room });
   });
 }
 /** The one that has just hit the ball turns white for a moment. */
@@ -162,4 +164,51 @@ function onPaddles(ctx: Ctx, g: PongEngine, c: Court) {
     const b = paddleBox(g, side, i, c.k, THICK);
     ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(-Math.PI / 2); write(ctx, p.name, 0, 17, 48, { align: "center" }); ctx.restore();
   });
+}
+
+// ── Original ─────────────────────────────────────────────────────────────────
+const NIGHT = "#0d0d1a", WHITE = (alpha: number) => `rgba(255,255,255,${alpha})`, FONT = "Inter, system-ui, sans-serif";
+
+/** The court as PongArena first had it: dark, thin glowing paddles, a dashed line and the score at the top. Drawn in the engine's own lengths, so everything is exactly where it hits. */
+function renderOriginal(ctx: Ctx, g: PongEngine, w: number, h: number, u: number) {
+  const c = wideCourt(w, h, g.width), W = g.width, H = PONG.height, glow = c.k * u; // a shadow doesn't grow with the scale
+  const text = (s: string, x: number, y: number, size: number, color: string, room?: number, weight = 800) => { ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.fillText(s, x, y, room); };
+  ctx.fillStyle = WHITE(0.3); ctx.fillRect(0, c.y - 4, w, 4); ctx.fillRect(0, c.y + c.h, w, 4); // the walls
+  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.k, c.k); ctx.textBaseline = "alphabetic";
+  if (g.phase === "over" && g.winner) {
+    const [title, hint] = verdict(g); ctx.textAlign = "center";
+    text(title, W / 2, H / 2 - 60, 84, g[g.winner].paddles[0].color, W - 80, 900);
+    text(`${g.left.score} – ${g.right.score}`, W / 2, H / 2 + 20, 56, "#ffffff");
+    text(hint, W / 2, H / 2 + 90, 32, WHITE(0.8), W - 80, 700);
+    ctx.restore(); return;
+  }
+  const count = countdown(g);
+  ctx.strokeStyle = WHITE(0.25); ctx.lineWidth = 3; ctx.setLineDash([10, 10]);
+  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke(); ctx.setLineDash([]);
+  for (const side of SIDES) {
+    const team = g[side], left = side === "left", dir = left ? -1 : 1, x = left ? PONG.margin : W - PONG.margin - PONG.paddleW;
+    ctx.textAlign = left ? "right" : "left";
+    text(String(team.score), W / 2 + dir * 40, 84, 84, WHITE(0.55 + 0.45 * g.flash[side]), undefined, 900);
+    // One against one the names stand beside the score, in teams beside the paddles.
+    if (!g.teams) text(team.paddles[0].name, W / 2 + dir * (70 + 52 * String(team.score).length), 78, 32, team.paddles[0].color, W / 2 - 230);
+    team.paddles.forEach((p, i) => {
+      const [top, bottom, len] = g.zone(side, i);
+      if (team.paddles.length === 2) { ctx.globalAlpha = 0.09; ctx.fillStyle = p.color; ctx.fillRect(left ? 0 : W - 130, top, 130, bottom - top); }
+      ctx.globalAlpha = p.away ? 0.5 : 1;
+      ctx.shadowColor = ctx.fillStyle = p.color; ctx.shadowBlur = (6 + 24 * g.flash[side]) * glow;
+      ctx.beginPath(); ctx.roundRect(x, p.y, PONG.paddleW, len, 6); ctx.fill();
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+      if (!g.teams) return;
+      const off = 12 + (serves(g, side, i) ? 2 * PONG.ball : 0);
+      ctx.textAlign = left ? "left" : "right"; text(p.name, left ? x + PONG.paddleW + off : x - off, p.y + len / 2 + 11, 30, p.color, 270);
+    });
+    if (team.paddles.length === 2) {
+      ctx.strokeStyle = WHITE(0.3); ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.moveTo(left ? 0 : W - 130, H / 2); ctx.lineTo(left ? 130 : W, H / 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (count) { ctx.textAlign = "center"; text(String(count), W / 2, H / 2 - 50, 150, "#ffffff", undefined, 900); }
+  ctx.shadowColor = "#8b5cf6"; ctx.shadowBlur = 20 * glow; ctx.fillStyle = "#c084fc";
+  ctx.beginPath(); ctx.arc(g.ball.x, g.ball.y, PONG.ball, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }

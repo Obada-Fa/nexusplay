@@ -93,6 +93,7 @@
 .say { flex: 1; min-width: 0; text-align: right; } .corner[data-narrow="true"] .say { text-align: left; }
 .say > span { display: inline-flex; align-items: center; min-height: calc(72 * var(--np-u)); box-sizing: border-box; padding: calc(6 * var(--np-u)) calc(24 * var(--np-u)); background: var(--np-paper); border: calc(8 * var(--np-u)) solid var(--np-ink); color: var(--np-ink); font-size: var(--np-text); line-height: 1.1; }
 .corner[data-low="true"] { justify-content: flex-end; } .corner[data-low="true"] .sign { background: var(--np-paper); outline: calc(6 * var(--np-u)) solid var(--np-ink); outline-offset: calc(12 * var(--np-u)); box-shadow: 0 0 0 calc(14 * var(--np-u)) var(--np-paper); } .corner[data-low="true"] .say { position: absolute; right: 0; top: calc(200 * var(--np-u)); }
+.corner[data-dark="true"] .sign { color: var(--np-paper); }
 .corner[data-narrow="true"] .say > span { max-width: calc(620 * var(--np-u)); white-space: normal; }
 .turn { display: flex; align-items: center; gap: calc(20 * var(--np-u)); height: calc(72 * var(--np-u)); }
 .turn > button { min-width: calc(56 * var(--np-u)); }

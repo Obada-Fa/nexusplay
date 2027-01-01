@@ -7,7 +7,7 @@ import type { VolumeAction } from "@/lib/sound/level";
 import { pauseStep, type Choice } from "@/lib/swipe-menu";
 import type { GameInfo, RemoteCommand, SessionState } from "@/types/socket";
 import { GameSymbol } from "./game-symbol";
-import { ENDS, ENTRIES, question } from "./pause";
+import { ENDS, entriesOf, question } from "./pause";
 import { BLOCKED } from "./phone-bar";
 import { PhoneDock } from "./phone-parts";
 import styles from "./phone.module.css";
@@ -34,7 +34,7 @@ function Menu({ state, game, command, turn, onInvite }: { onInvite: () => void; 
         <Paused game={game} />
         <div className={styles.side}>
           {asked && <><h2>{asked.title}</h2><p>{ENDS}</p></>}
-          <ul className={styles.choices}>{asked ? [entry("Cancel", choice === "cancel"), entry(asked.yes, choice === "confirm")] : ENTRIES.map(([, text], i) => entry(text, state.menuIndex === i))}</ul>
+          <ul className={styles.choices}>{asked ? [entry("Cancel", choice === "cancel"), entry(asked.yes, choice === "confirm")] : entriesOf(state).map(([, text], i) => entry(text, state.menuIndex === i))}</ul>
           <p aria-hidden>{asked ? "Swipe up or down, then tap." : sound.blocked ? BLOCKED : <>Swipe up or down, then tap.<br />Left or right: volume.</>}</p>
         </div>
       </div>

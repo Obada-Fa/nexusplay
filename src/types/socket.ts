@@ -1,4 +1,5 @@
 // src/types/socket.ts — Shared event & data types for NexusPlay
+import type { PongLook } from "../lib/pong/look";
 import type { RouletteClientEvents, RouletteServerEvents } from "../lib/roulette/types";
 
 export interface Player {
@@ -11,7 +12,7 @@ export interface Player {
 /** `playerKey` lives on the phone and `tabKey` in the tab: together they give a returning phone its seat back. */
 export interface JoinRequest { roomCode: string; playerName: string; playerKey?: string; tabKey?: string; resume?: boolean }
 
-export type RemoteCommand = "menu" | "resume" | "restart" | "lobby" | "up" | "down" | "select" | "confirm" | "cancel";
+export type RemoteCommand = "menu" | "resume" | "restart" | "lobby" | "look" | "up" | "down" | "select" | "confirm" | "cancel";
 /** Token Night. `choose`: how this evening is played. The others: see night-flow.ts. */
 export type NightPhase = "" | "choose" | "bets" | "reveal" | "over" | "payout" | "final";
 export interface NightBet { /** null: no bet */ on: string | null; own: number; done: boolean }
@@ -41,6 +42,8 @@ export interface SessionState {
   rules: boolean;
   /** Volume of the shared screen. `blocked`: its browser waits for a first key or click there. */
   sound: { volume: number; muted: boolean; blocked: boolean };
+  /** How the shared screen draws PongArena's court (lib/pong/look.ts). */
+  pongLook: PongLook;
   /** Score of the evening on the shared screen: games that gave points, and whether it is shown. */
   evening: { games: number; hidden: boolean };
   /** The QR code fills the shared screen, because the main remote asked for it. */
@@ -74,6 +77,7 @@ export interface ClientToServerEvents extends RouletteClientEvents {
   remote_command: (payload: { roomCode: string; action: RemoteCommand }) => void;
   sound_turn: (payload: { roomCode: string; action: "up" | "down" | "mute" }) => void;
   host_sound: (payload: { volume: number; muted: boolean; blocked: boolean }) => void;
+  host_pong_look: (payload: { look: PongLook }) => void;
   /** `end`: Token Night has a winner now. */
   evening_turn: (payload: { roomCode: string; action: "new" | "hide" | "show" | "end" }) => void;
   /** Main remote or the shared screen: the QR code large on the shared screen, between games or while one is paused. */

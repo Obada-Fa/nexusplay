@@ -41,7 +41,7 @@ import { renderSlither } from "@/lib/slither/render";
 import { PongEngine } from "@/lib/pong/engine";
 import { courtWidth, renderPong } from "@/lib/pong/render";
 import { phoneStatus } from "@/lib/pong/phone";
-import { otherLook, savedLook, saveLook, type PongLook } from "@/lib/pong/look";
+import { nextLook, savedLook, saveLook, STANDARD, type PongLook } from "@/lib/pong/look";
 import { DashEngine } from "@/lib/dash/engine";
 import { courseWidth, renderDash } from "@/lib/dash/render";
 import { PolarEngine } from "@/lib/polar/engine";
@@ -131,9 +131,9 @@ export default function HostPage() {
   const lastTimeRef = useRef<number>(0);
 
   const pongRef = useRef<PongEngine | null>(null);
-  const [pongLook, setPongLook] = useState<PongLook>("box"), pongLookRef = useRef<PongLook>("box");
+  const [pongLook, setPongLook] = useState<PongLook>(STANDARD), pongLookRef = useRef<PongLook>(STANDARD);
   const showPongLook = useCallback((look: PongLook) => { pongLookRef.current = look; setPongLook(look); }, []);
-  const turnPongLook = useCallback(() => { if (activeGameRef.current !== "pong") return; const look = otherLook(pongLookRef.current); saveLook(look); showPongLook(look); sound.play("move"); }, [showPongLook]);
+  const turnPongLook = useCallback(() => { const look = nextLook(pongLookRef.current); saveLook(look); showPongLook(look); sound.play("move"); }, [showPongLook]);
   useEffect(() => { const frame = requestAnimationFrame(() => showPongLook(savedLook())); return () => cancelAnimationFrame(frame); }, [showPongLook]);
   const dashRef = useRef<DashEngine | null>(null);
   const dashBestRef = useRef(0);
@@ -246,6 +246,7 @@ export default function HostPage() {
   useEffect(() => {
     if (status === "ready") getSocket().emit("host_sound", { volume: audio.volume, muted: audio.muted, blocked: audio.blocked });
   }, [audio, status]);
+  useEffect(() => { if (status === "ready") getSocket().emit("host_pong_look", { look: pongLook }); }, [pongLook, status]);
   useEffect(() => {
     if (!turned) return;
     const timer = setTimeout(() => setTurned(0), 1800);
@@ -878,7 +879,7 @@ export default function HostPage() {
       {showFps && activeGame && <FpsReadout key={`${activeGame}-${gameEpoch}`} paused={Boolean(session?.paused)} zoom={hudZoom} />}
       <TvHome shown={home} keys={link !== "moved" && !invite} games={GAMES} index={galleryIndex} reason={GAMES[galleryIndex].id === "tower" ? WHY[tower.state] : undefined} holder={session?.controllerName ?? ""} players={playerCount}
         board={score} night={choosing ? "choose" : night} onMode={chooseMode} onSkip={nightSkip} roomCode={roomCode} join={join} now={now} sound={audio} turned={turned > 0} fps={showFps} choose={setGalleryIndex} play={() => launchGame(galleryIndex)} turn={turnSound} toggleFps={() => setShowFps(on => !on)} />
-      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
+      {!home && ground && link !== "moved" && <TvCorner roomCode={roomCode} link={join.link} now={now} sound={audio} turned={turned > 0 && !paused} paused={paused} low={activeGame === "worms" && !paused && !breather} narrow={activeGame === "pong" && pongLook === "box" && !paused} dark={activeGame === "pong" && pongLook === "original" && !paused} turn={turnSound} onMenu={handleGalleryBack} />}
       {!home && !ground && !bare && <TvBar roomCode={roomCode} link={join.link} players={playerCount} now={now} sound={audio} turned={turned > 0} turn={turnSound} zoom={hudZoom} />}
       {bare && <CornerQr link={join.link} roomCode={roomCode} className={look.sewn} />}
 

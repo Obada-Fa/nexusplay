@@ -3,9 +3,14 @@ import type { OnSound } from "@/lib/sound/effects";
 
 /** World units: the court is always 600 high and as wide as the screen's shape, so speed and paddle size look the same on every screen. */
 export const PONG = {
-  height: 600, paddleW: 14, paddleH: 90, margin: 30, ball: 8, win: 5, serveSteps: 45, rematchSteps: 60,
-  /** About 1.6 s from paddle to paddle at the serve on a 16:9 screen, half that after 15 hits. */
+  height: 600, paddleW: 14, paddleH: 90, margin: 30, ball: 8, win: 5, serveSteps: 75, rematchSteps: 60,
+  /** About 1.6 s from paddle to paddle on a 16:9 screen once a rally has warmed up, half that after 15 more hits. */
   ballSpeed: 10, maxVx: 20, maxVy: 15, speedUp: 1.05,
+  /**
+   * Every rally begins gently: a serve flies at this share of the speed, the first one of a game slower still, because it
+   * comes from the middle and has half the way. Every hit then makes the ball `warmUp` times as fast, up to `ballSpeed`.
+   */
+  firstSpeed: 0.5, serveSpeed: 0.6, warmUp: 1.25,
   /** How far up or down a serve goes at most, and how much the end of a paddle turns the ball. */
   serveSpread: 7.5, spin: 2.5,
   /**
@@ -42,6 +47,8 @@ export class PongEngine {
   queue: Paddle[] = [];
   ball = { x: 0, y: 0, vx: 0, vy: 0 };
   timer = 0;
+  /** Who has the ball on their paddle until it is served: whoever let it past. Nobody at the first serve of a game. */
+  serving: { side: Side; i: number } | null = null;
   target = PONG.win;
   winner: Side | null = null;
   winnerName = "";
@@ -73,11 +80,29 @@ export class PongEngine {
     this.target = this.queue.length ? TEAMS.queueWin : PONG.win;
     this.centre(); this.serve();
   }
-  private serve() {
-    const first = this.left.score + this.right.score === 0, rules = this.teams ? TEAMS : PONG;
-    this.phase = "serve"; this.timer = first ? rules.firstServe : PONG.serveSteps;
+  /** `loser`: the side that let the ball past. It serves, from the paddle that should have been there. */
+  private serve(loser?: Side) {
+    const rules = this.teams ? TEAMS : PONG, slow = loser ? PONG.serveSpeed : PONG.firstSpeed, to = loser ? (loser === "left" ? 1 : -1) : this.random() > 0.5 ? 1 : -1;
+    this.phase = "serve"; this.timer = loser ? PONG.serveSteps : rules.firstServe;
     this.plan = { left: null, right: null };
-    this.ball = { x: this.width / 2, y: PONG.height / 2, vx: rules.ballSpeed * (this.random() > 0.5 ? 1 : -1), vy: (this.random() - 0.5) * 2 * rules.serveSpread * (first ? 0.5 : 1) };
+    this.serving = loser ? { side: loser, i: this[loser].paddles.length === 2 && this.ball.y >= PONG.height / 2 ? 1 : 0 } : null;
+    this.ball = { x: this.width / 2, y: PONG.height / 2, vx: rules.ballSpeed * slow * to, vy: (this.random() - 0.5) * 2 * rules.serveSpread * slow * (loser ? 1 : 0.5) };
+    this.carry();
+  }
+  /** Before a serve the ball lies against the paddle and goes along with it. */
+  private carry() {
+    const s = this.serving;
+    if (!s) return null;
+    s.i = Math.min(s.i, this[s.side].paddles.length - 1); // the partner may have left
+    const p = this[s.side].paddles[s.i], off = PONG.margin + PONG.paddleW + PONG.ball;
+    this.ball.x = s.side === "left" ? off : this.width - off; this.ball.y = p.y + this.zone(s.side, s.i)[2] / 2;
+    return p;
+  }
+  /** A paddle that is moving when the ball leaves sends it that way. */
+  private launch() {
+    const p = this.carry(), rules = this.teams ? TEAMS : PONG;
+    if (p && p.dir !== "stop") this.ball.vy = (p.dir === "up" ? -1 : 1) * rules.serveSpread * PONG.serveSpeed * (0.5 + 0.5 * this.random());
+    this.serving = null; this.phase = "playing"; this.onSound?.(this.left.score + this.right.score ? "serve" : "go");
   }
   resize(width: number) {
     this.ball.x *= width / this.width;
@@ -171,7 +196,7 @@ export class PongEngine {
     for (const side of SIDES) this[side].paddles.forEach((p, i) => {
       if (p.id) this.movePaddle(p, this.zone(side, i)); else this.computer(side, p, this.zone(side, i));
     });
-    if (this.phase === "serve") { if (this.timer <= 0) { this.phase = "playing"; this.onSound?.(this.left.score + this.right.score ? "serve" : "go"); } return; }
+    if (this.phase === "serve") { if (this.timer <= 0) this.launch(); else this.carry(); return; }
 
     const b = this.ball, r = PONG.ball;
     b.x += b.vx; b.y += b.vy;
@@ -222,7 +247,8 @@ export class PongEngine {
     const b = this.ball, r = PONG.ball, rules = this.teams ? TEAMS : PONG;
     const i = this[side].paddles.findIndex((p, i) => b.y + r >= p.y && b.y - r <= p.y + this.zone(side, i)[2]);
     if (i < 0) return false;
-    b.vx = Math.max(-rules.maxVx, Math.min(rules.maxVx, -b.vx * rules.speedUp));
+    const v = Math.abs(b.vx), faster = v < rules.ballSpeed ? Math.min(v * PONG.warmUp, rules.ballSpeed * rules.speedUp) : Math.min(v * rules.speedUp, rules.maxVx);
+    b.vx = side === "left" ? faster : -faster;
     b.vy = Math.max(-rules.maxVy, Math.min(rules.maxVy, b.vy + ((b.y - this[side].paddles[i].y) / this.zone(side, i)[2] - 0.5) * 2 * rules.spin));
     this.plan = { left: null, right: null };
     this.flash[side] = 1;
@@ -231,9 +257,9 @@ export class PongEngine {
   }
   private point(side: Side) {
     this[side].score++;
-    if (this[side].score < this.target) { this.onSound?.("point", { pan: side === "left" ? -0.5 : 0.5 }); this.serve(); return; }
+    if (this[side].score < this.target) { this.onSound?.("point", { pan: side === "left" ? -0.5 : 0.5 }); this.serve(other(side)); return; }
     this.onSound?.("win");
-    this.phase = "over"; this.winner = side; this.winnerName = this.names(side); this.timer = TEAMS.nextSteps;
+    this.phase = "over"; this.serving = null; this.winner = side; this.winnerName = this.names(side); this.timer = TEAMS.nextSteps;
     for (const p of this.humans()) p.games++;
   }
 

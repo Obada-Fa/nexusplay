@@ -239,6 +239,8 @@ io.on("connection", (socket) => {
       session: { galleryIndex: 0, paused: false, menuIndex: 0, confirm: null, revision: 0,
         // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
         rules: false, sound: { volume: 8, muted: false, blocked: false },
+        // How the shared screen draws PongArena's court; the screen owns it, the menu names it.
+        pongLook: "box",
         // The score of the evening lives on the shared screen; the main remote only needs to know this much.
         evening: { games: 0, hidden: false },
         // The server restarted under a running game: the screen tells which one was lost.
@@ -372,11 +374,13 @@ io.on("connection", (socket) => {
       const execute = s.confirm; s.confirm = null; s.paused = false;
       io.to(room.hostSocketId).emit("remote_execute", { action: execute });
     } else if (!s.confirm) {
-      if (action === "up" || action === "down") s.menuIndex = (s.menuIndex + (action === "up" ? 2 : 1)) % 3;
+      const entries = ["resume", "restart", "lobby"], n = room.currentGame.gameName === "PongArena" ? entries.push("look") : entries.length;
+      if (action === "up" || action === "down") s.menuIndex = (s.menuIndex + (action === "up" ? n - 1 : 1)) % n;
       else {
-        const selected = action === "select" ? ["resume", "restart", "lobby"][s.menuIndex] : action;
+        const selected = action === "select" ? entries[s.menuIndex] : action;
         if (selected === "resume") s.paused = false;
         else if (selected === "restart" || selected === "lobby") s.confirm = selected;
+        else if (selected === "look" && entries.includes("look")) io.to(room.hostSocketId).emit("player_pong_look", {});
       }
     }
     broadcast(room);
@@ -400,6 +404,11 @@ io.on("connection", (socket) => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id || !Number.isInteger(volume) || volume < 0 || volume > 10) return;
     room.session.sound = { volume, muted: Boolean(muted), blocked: Boolean(blocked) }; broadcast(room);
+  });
+  socket.on("host_pong_look", ({ look }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || room.hostSocketId !== socket.id || !["box", "letters", "original"].includes(look)) return;
+    room.session.pongLook = look; broadcast(room);
   });
   // ── MAIN REMOTE: the score of the evening; the shared screen keeps it ──
   socket.on("evening_turn", ({ roomCode, action }) => {
@@ -489,7 +498,7 @@ io.on("connection", (socket) => {
     });
   });
 
-  // ── MAIN REMOTE: the other look of PongArena's court; the shared screen knows both ──
+  // ── MAIN REMOTE: the next look of PongArena's court; the shared screen knows them all ──
   socket.on("pong_look", ({ roomCode }) => {
     const room = rooms.get(roomCode);
     if (!controls(room, socket) || room.currentGame?.gameName !== "PongArena") return;
